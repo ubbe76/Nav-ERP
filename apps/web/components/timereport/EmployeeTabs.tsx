@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select, Toggle } from "../ui/Field";
 import { DurationInput } from "../ui/DurationInput";
 import { DURATION_HINT, durationFromHours, formatDuration, hoursFromDuration, parseDuration } from "../../lib/duration";
@@ -384,10 +385,10 @@ function AnstallningTab({ employee, onDirtyChange }: { employee: Employee; onDir
 
         <FormRow>
           <Field label="Anställd från" htmlFor="employedFrom">
-            <Input id="employedFrom" type="date" value={employedFrom} onChange={(e) => setEmployedFrom(e.target.value)} />
+            <DateInput id="employedFrom" value={employedFrom} onValueChange={setEmployedFrom} />
           </Field>
           <Field label="Anställd till" htmlFor="employedTo">
-            <Input id="employedTo" type="date" value={employedTo} onChange={(e) => setEmployedTo(e.target.value)} />
+            <DateInput id="employedTo" value={employedTo} onValueChange={setEmployedTo} />
           </Field>
         </FormRow>
 
@@ -704,12 +705,11 @@ function SchemaTab({
           )}
           <FormRow>
             <Field label="Datum" htmlFor="overrideDate">
-              <Input
+              <DateInput
                 id="overrideDate"
-                type="date"
                 required
                 value={overrideDate}
-                onChange={(e) => setOverrideDate(e.target.value)}
+                onValueChange={setOverrideDate}
               />
             </Field>
             <Field label="Dagsschema" htmlFor="overrideDaySchedule">
@@ -932,7 +932,7 @@ function AtfTab({
             </Field>
           </FormRow>
           <Field label="Intjäning från" htmlFor="atfStart">
-            <Input id="atfStart" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <DateInput id="atfStart" value={startDate} onValueChange={setStartDate} />
           </Field>
           <FormHint>
             Tidbank samlar intjäningen till saldot; Veckouttag kvittar den löpande (kortare arbetsvecka läggs i
@@ -971,7 +971,7 @@ function AtfTab({
           )}
           <FormRow>
             <Field label="Datum" htmlFor="txDate">
-              <Input id="txDate" type="date" required value={txDate} onChange={(e) => setTxDate(e.target.value)} />
+              <DateInput id="txDate" required value={txDate} onValueChange={setTxDate} />
             </Field>
             <Field label="Typ" htmlFor="txType">
               <Select id="txType" value={txType} onChange={(e) => setTxType(e.target.value as AtfTransactionType)}>

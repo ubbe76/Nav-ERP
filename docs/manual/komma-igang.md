@@ -261,6 +261,31 @@ Fält där du rapporterar eller anger en tid fylls i som timmar och minuter, **t
 
 Ställtid, stycktid och cykeltid i beredningen har kvar sina enheter (min, sek eller st/h), som står vid fälten. Listor och summor visar tiden som tidigare, i timmar med decimaler.
 
+## Datumfält
+
+Alla datumfält i Nav har samma datumväljare. Klicka i fältet eller på kalenderikonen så öppnas kalendern. Den visar veckonumren till vänster och börjar på måndag. Lördagar, söndagar och de hela fridagarna i [helgdagsregistret](/hjalp/personal-tid#helgdagar) under **Tillverkning → Scheman** är röda, och en halvdag är understruken med prickar. Håll pekaren över en dag för att se dess namn, till exempel *Juldagen*. Datumet sparas som förut, som `2026-12-21`.
+
+Du kan också skriva i fältet:
+
+| Skriv | Blir |
+|---|---|
+| `2026-12-21`, `20261221` eller `261221` | den dagen |
+| `1221`, `21/12` eller `21.12` | 21 december, det år som ligger närmast i dag |
+| `21/12 2027` eller `21/12-27` | 21 december 2027 |
+| `v52` eller `vecka 52` | måndagen i vecka 52, det år som ligger närmast i dag |
+| `v52 2027` eller `v52-27` | måndagen i vecka 52 år 2027 |
+| `+5` eller `-3` | fem dagar fram eller tre dagar bak från i dag |
+| `idag` | dagens datum |
+
+*Närmast i dag* betyder att `v2` i december blir vecka 2 nästa år och att `v50` i januari blir vecka 50 förra året. Har fältet en gräns, som *tidigast i dag*, väljs i första hand ett datum innanför gränsen.
+
+- Medan du skriver visar kalendern vad det blir, till exempel *→ måndag 2026-12-21 · vecka 52*. När du lämnar fältet skrivs datumet ut. Enter skriver ut datumet utan att spara formuläret, och nästa Enter sparar.
+- Text som inte är ett datum blir kvar och fältet markeras rött. Formuläret går inte att spara förrän datumet är rättat.
+- Med tangentbordet: **↓** flyttar in i kalendern, pilarna flyttar en dag eller en vecka, **PgUp**/**PgDn** en månad (med **Shift** ett år), **Enter** väljer dagen och **Esc** stänger kalendern.
+- **I dag** väljer dagens datum och **Töm** tömmer fältet. **Töm** finns inte i fält som måste fyllas i.
+- I listornas datumfilter byts listan först när du lämnar fältet eller trycker Enter, inte för varje tecken.
+- På mobilen och surfplattan öppnas enhetens egen datumväljare.
+
 ## Vanliga knappar
 
 | Knapp | Betydelse |

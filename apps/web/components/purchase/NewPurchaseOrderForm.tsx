@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Toggle } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
 import { apiFetch } from "../../lib/api";
@@ -171,14 +172,13 @@ export function NewPurchaseOrderForm({
 
       <FormRow>
         <Field label="Önskat leveransdatum (valfritt)" htmlFor="expectedDeliveryDate">
-          <Input
+          <DateInput
             id="expectedDeliveryDate"
-            type="date"
             size="sm"
             value={expectedDeliveryDate}
-            onChange={(e) => {
+            onValueChange={(value) => {
               setDateTouched(true);
-              setExpectedDeliveryDate(e.target.value);
+              setExpectedDeliveryDate(value);
             }}
           />
           <DeliveryDateHint summary={summary} warning={warning} />

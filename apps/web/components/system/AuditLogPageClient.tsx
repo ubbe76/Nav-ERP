@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Table } from "../ui/Table";
 import { ListExportLink, ListFilterSelect, ListToolbar, Pagination, useListNavigation } from "../ui/ListControls";
 import { useListColumns } from "../ui/ListColumns";
-import { Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field } from "../ui/Field";
 import { apiFetch } from "../../lib/api";
 import { AUDIT_ENTITY_TYPE_LABELS, auditActionLabel, auditEntityTypeLabel, type AdminUser, type AuditLogEntry, type Paged } from "../../lib/types";
 import shellStyles from "../../components/AppShell.module.css";
@@ -12,7 +13,7 @@ import { HelpLink } from "../ui/HelpLink";
 import { AuditDetail } from "./AuditDetail";
 import { formatStockholmDateTime } from "../../lib/date";
 
-// Date-range filter — plain <input type="date"> bound to the ?from=&to=
+// Date-range filter — two DateInputs bound to the ?from=&to=
 // query params (same useListNavigation the URL-driven list pages already
 // use for search/filter/page), rather than ListFilterSelect (that's a
 // dropdown, not a range).
@@ -21,21 +22,21 @@ function DateRangeFilter() {
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
       <Field label="Från" htmlFor="auditFrom">
-        <Input
+        <DateInput
           id="auditFrom"
-          type="date"
           size="sm"
+          live={false}
           value={params.get("from") ?? ""}
-          onChange={(e) => setFilter("from", e.target.value || null)}
+          onValueChange={(value) => setFilter("from", value || null)}
         />
       </Field>
       <Field label="Till" htmlFor="auditTo">
-        <Input
+        <DateInput
           id="auditTo"
-          type="date"
           size="sm"
+          live={false}
           value={params.get("to") ?? ""}
-          onChange={(e) => setFilter("to", e.target.value || null)}
+          onValueChange={(value) => setFilter("to", value || null)}
         />
       </Field>
     </div>

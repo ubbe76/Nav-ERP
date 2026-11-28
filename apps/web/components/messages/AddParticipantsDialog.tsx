@@ -3,7 +3,8 @@
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint } from "../ui/Form";
 import { apiFetch } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
@@ -86,14 +87,13 @@ function AddParticipantsForm({
       {selection.hasTerminal && (
         <>
           <Field label="Visas på terminalen t.o.m." htmlFor="message-add-board-until">
-            <Input
+            <DateInput
               id="message-add-board-until"
-              type="date"
               size="md"
               value={boardUntil}
               min={today}
               max={addDaysIso(today, BOARD_MAX_DAYS)}
-              onChange={(e) => setBoardUntil(e.target.value)}
+              onValueChange={setBoardUntil}
               required
             />
           </Field>

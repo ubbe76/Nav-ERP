@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Card } from "../ui/Card";
-import { Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field } from "../ui/Field";
 import { FormError, FormRow } from "../ui/Form";
 import { Table } from "../ui/Table";
 import { API_URL, apiFetch } from "../../lib/api";
@@ -124,7 +125,7 @@ export function BalansrakningPageClient({
       <Card>
         <FormRow>
           <Field label="Per datum">
-            <Input type="date" size="sm" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+            <DateInput size="sm" value={asOf} onValueChange={setAsOf} />
           </Field>
           {report && (
             <a

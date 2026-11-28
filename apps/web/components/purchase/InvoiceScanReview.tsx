@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
 import { Modal } from "../ui/Modal";
 import { StatusPill } from "../ui/StatusPill";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
 import { GatedLink } from "../ui/GatedLink";
@@ -986,15 +987,14 @@ function ReviewForm({
           <FieldNote field={result?.invoiceNumber} touched={isTouched("invoiceNumber")} required />
         </Field>
         <Field label="Fakturadatum" htmlFor="scanInvoiceDate">
-          <Input
+          <DateInput
             id="scanInvoiceDate"
-            type="date"
             size="sm"
             required
             value={invoiceDate}
-            onChange={(e) => {
+            onValueChange={(value) => {
               touch("invoiceDate");
-              setInvoiceDate(e.target.value);
+              setInvoiceDate(value);
             }}
           />
           <FieldNote field={result?.invoiceDate} touched={isTouched("invoiceDate")} required />
@@ -1013,14 +1013,13 @@ function ReviewForm({
 
       <FormRow>
         <Field label="Förfallodatum" htmlFor="scanDueDate">
-          <Input
+          <DateInput
             id="scanDueDate"
-            type="date"
             size="sm"
             value={dueDate}
-            onChange={(e) => {
+            onValueChange={(value) => {
               touch("dueDate");
-              setDueDate(e.target.value);
+              setDueDate(value);
             }}
           />
           <FieldNote field={result?.dueDate} touched={isTouched("dueDate")} />

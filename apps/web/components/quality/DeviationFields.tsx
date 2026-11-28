@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select, Textarea } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
 import { ArticlePicker } from "../ui/ArticlePicker";
@@ -127,7 +128,7 @@ export function DeviationFields({
           <Input id="devTitle" required maxLength={200} value={draft.title} onChange={(e) => onChange({ title: e.target.value })} />
         </Field>
         <Field label="Datum" htmlFor="devReported">
-          <Input id="devReported" type="date" size="sm" required value={draft.reportedDate} onChange={(e) => onChange({ reportedDate: e.target.value })} />
+          <DateInput id="devReported" size="sm" required value={draft.reportedDate} onValueChange={(value) => onChange({ reportedDate: value })} />
         </Field>
       </FormRow>
 
@@ -154,7 +155,7 @@ export function DeviationFields({
           </Select>
         </Field>
         <Field label="Åtgärd senast" htmlFor="devDue">
-          <Input id="devDue" type="date" size="sm" value={draft.dueDate} onChange={(e) => onChange({ dueDate: e.target.value })} />
+          <DateInput id="devDue" size="sm" value={draft.dueDate} onValueChange={(value) => onChange({ dueDate: value })} />
         </Field>
       </FormRow>
       {mode === "create" && offered.length === 0 && (

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { UnitSelect, convertQuantityInput, useUnitOptions } from "../ui/UnitSelect";
@@ -196,13 +197,12 @@ export function NewAdjustmentForm({ locations }: { locations: StockLocation[] })
         )}
         {article && batchTracked && batchInfo && baseDelta > 0 && (
           <Field label="Utgångsdatum (valfritt)" htmlFor="adjustmentExpiresOn">
-            <Input
+            <DateInput
               id="adjustmentExpiresOn"
-              type="date"
               size="sm"
               value={expiresOn}
               disabled={batchNumber.trim() === ""}
-              onChange={(e) => setExpiresOn(e.target.value)}
+              onValueChange={setExpiresOn}
             />
           </Field>
         )}
@@ -254,7 +254,7 @@ export function NewAdjustmentForm({ locations }: { locations: StockLocation[] })
         )}
 
         <Field label="Bokför per" htmlFor="valuedOn">
-          <Input id="valuedOn" type="date" size="sm" required max={today} value={valuedOn} onChange={(e) => setValuedOn(e.target.value)} />
+          <DateInput id="valuedOn" size="sm" required max={today} value={valuedOn} onValueChange={setValuedOn} />
         </Field>
         <FormHint attached>
           {valuedOn && valuedOn !== today

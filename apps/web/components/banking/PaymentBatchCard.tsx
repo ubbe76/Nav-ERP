@@ -4,6 +4,7 @@ import { confirmDialog } from "../../lib/confirm";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
@@ -381,7 +382,7 @@ function ItemEditModal({ item, error, pending, onClose, onSave }: { item: Paymen
           {/* min only for a NEW date: an unchanged past date is never sent
               (only changed fields are), and the browser's validation of min
               would otherwise block saving just the amount on such a row. */}
-          <Input id="itemDate" type="date" value={date} min={date === item.executionDate ? undefined : stockholmToday()} onChange={(e) => setDate(e.target.value)} />
+          <DateInput id="itemDate" value={date} min={date === item.executionDate ? undefined : stockholmToday()} onValueChange={setDate} />
         </Field>
         {item.executionDate < stockholmToday() && date === item.executionDate && (
           <FormHint>Betalningsdagen har passerat och flyttas till idag när filen exporteras.</FormHint>
@@ -625,7 +626,7 @@ function ConfirmModal({
         {chosen.size} av {waiting.length} betalningar ({formatCurrencyAmounts(totals)}) bokförs som utbetalda den valda dagen (serie U). Bocka ur de betalningar som banken inte har genomfört.
       </p>
       <Field label="Betalningsdag" htmlFor="confirmDate">
-        <Input id="confirmDate" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        <DateInput id="confirmDate" value={date} max={today} onValueChange={setDate} />
       </Field>
       {batch.exportedAt && date < formatStockholmDate(batch.exportedAt) && <FormNotice>Datumet ligger före exportdagen.</FormNotice>}
       {early.length > 0 && (

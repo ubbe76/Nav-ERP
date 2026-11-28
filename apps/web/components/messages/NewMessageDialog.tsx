@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Textarea } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint } from "../ui/Form";
 import { apiFetch } from "../../lib/api";
@@ -108,14 +109,13 @@ function NewMessageForm({
       {hasTerminal && (
         <>
           <Field label="Visas på terminalen t.o.m." htmlFor="message-board-until">
-            <Input
+            <DateInput
               id="message-board-until"
-              type="date"
               size="md"
               value={boardUntil}
               min={today}
               max={addDaysIso(today, BOARD_MAX_DAYS)}
-              onChange={(e) => setBoardUntil(e.target.value)}
+              onValueChange={setBoardUntil}
               required
             />
           </Field>

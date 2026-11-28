@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint } from "../ui/Form";
 import { apiFetch } from "../../lib/api";
@@ -94,16 +95,15 @@ export function BatchEditDialog({
         }}
       >
         <Field label="Utgångsdatum" htmlFor="batchEditExpires">
-          <Input id="batchEditExpires" type="date" size="sm" value={expires} onChange={(e) => setExpires(e.target.value)} />
+          <DateInput id="batchEditExpires" size="sm" value={expires} onValueChange={setExpires} />
         </Field>
         <Field label="Batchdatum" htmlFor="batchEditDate">
-          <Input
+          <DateInput
             id="batchEditDate"
-            type="date"
             size="sm"
             value={batchDate}
             disabled={!loaded}
-            onChange={(e) => setBatchDate(e.target.value)}
+            onValueChange={setBatchDate}
           />
         </Field>
         <FormHint attached>Tomt batchdatum betyder dagen batchen skapades. Tomt utgångsdatum tar bort datumet.</FormHint>

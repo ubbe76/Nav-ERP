@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { DurationInput } from "../ui/DurationInput";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
@@ -180,7 +181,7 @@ export function FranvaroTab({ employeeId, employeeName, absenceTypes, initialAbs
                 </Select>
               </Field>
               <Field label="Datum" htmlFor="absenceDate">
-                <Input id="absenceDate" type="date" required size="sm" value={date} onChange={(e) => setDate(e.target.value)} />
+                <DateInput id="absenceDate" required size="sm" value={date} onValueChange={setDate} />
               </Field>
             </FormRow>
             <FormRow>

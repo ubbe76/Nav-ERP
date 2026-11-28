@@ -8,6 +8,7 @@ import { Table } from "../ui/Table";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select, Textarea } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow, FormStack } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
@@ -312,7 +313,7 @@ function EditAssetModal({
         </FormRow>
         <FormRow>
           <Field label="Anskaffningsdatum" htmlFor="edit-date">
-            <Input id="edit-date" type="date" value={form.acquisitionDate} disabled={locked || disposed} onChange={(e) => set({ acquisitionDate: e.target.value })} />
+            <DateInput id="edit-date" value={form.acquisitionDate} disabled={locked || disposed} onValueChange={(value) => set({ acquisitionDate: value })} />
             {locked && <FormHint attached>{lockedHint}</FormHint>}
           </Field>
           <Field label="Avskrivningsstart" htmlFor="edit-start">
@@ -433,7 +434,7 @@ function DisposeModal({ open, onClose, asset, accounts }: { open: boolean; onClo
             </Select>
           </Field>
           <Field label="Datum" htmlFor="dispose-date">
-            <Input id="dispose-date" type="date" value={disposalDate} min={asset.acquisitionDate} max={stockholmToday()} onChange={(e) => { setDisposalDate(e.target.value); setPreview(null); }} required />
+            <DateInput id="dispose-date" value={disposalDate} min={asset.acquisitionDate} max={stockholmToday()} onValueChange={(value) => { setDisposalDate(value); setPreview(null); }} required />
           </Field>
         </FormRow>
         {disposalType === "sale" && (

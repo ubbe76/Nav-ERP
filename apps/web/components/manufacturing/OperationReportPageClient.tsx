@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { DurationInput } from "../ui/DurationInput";
@@ -497,7 +498,7 @@ function ReportForm({
       </Field>
       <FormRow>
         <Field label="Datum" htmlFor="or-date">
-          <Input id="or-date" type="date" required size="sm" value={date} onChange={(e) => onDate(e.target.value)} />
+          <DateInput id="or-date" required size="sm" value={date} onValueChange={onDate} />
         </Field>
         <Field label="Tid (tt:mm)" htmlFor="or-hours">
           <DurationInput id="or-hours" required size="sm" value={hours} onValueChange={setTypedHours} />

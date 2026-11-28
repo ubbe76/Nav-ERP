@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Card } from "../ui/Card";
-import { Field, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field, Select } from "../ui/Field";
 import { FormError, FormHint, FormRow, FormStack } from "../ui/Form";
 import { Table } from "../ui/Table";
 import { API_URL, apiFetch } from "../../lib/api";
@@ -145,7 +146,7 @@ export function VarderingPageClient({
         <FormStack>
           <FormRow columns={3}>
             <Field label="Per datum" htmlFor="valAsOf">
-              <Input id="valAsOf" type="date" size="sm" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+              <DateInput id="valAsOf" size="sm" value={asOf} onValueChange={setAsOf} />
             </Field>
             <Field label="Metod" htmlFor="valMethod">
               <Select id="valMethod" value={method} onChange={(e) => setMethod(e.target.value as ValuationMethod)}>

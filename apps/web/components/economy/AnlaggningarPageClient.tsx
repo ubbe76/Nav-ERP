@@ -11,6 +11,7 @@ import { Card } from "../ui/Card";
 import { StatusPill } from "../ui/StatusPill";
 import { ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
 import { useListColumns } from "../ui/ListColumns";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select, Textarea } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
@@ -431,11 +432,10 @@ function NewAssetModal({
         </FormRow>
         <FormRow>
           <Field label="Anskaffningsdatum" htmlFor="asset-date">
-            <Input
+            <DateInput
               id="asset-date"
-              type="date"
               value={form.acquisitionDate}
-              onChange={(e) => set(startTouched ? { acquisitionDate: e.target.value } : { acquisitionDate: e.target.value, depreciationStartMonth: e.target.value.slice(0, 7) })}
+              onValueChange={(value) => set(startTouched ? { acquisitionDate: value } : { acquisitionDate: value, depreciationStartMonth: value.slice(0, 7) })}
               required
             />
           </Field>

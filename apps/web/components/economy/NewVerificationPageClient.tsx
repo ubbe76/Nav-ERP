@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { FormActions, FormError, FormHint, FormRow, FormStack } from "../ui/Form";
 import { SectionHeading } from "../ui/SectionHeading";
@@ -151,7 +152,7 @@ export function NewVerificationPageClient({
               </Select>
             </Field>
             <Field label="Datum" htmlFor="newVerificationDate">
-              <Input id="newVerificationDate" type="date" required size="sm" value={date} onChange={(e) => setDate(e.target.value)} />
+              <DateInput id="newVerificationDate" required size="sm" value={date} onValueChange={setDate} />
             </Field>
           </FormRow>
           <Field label="Beskrivning" htmlFor="newVerificationDescription">

@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Card } from "../ui/Card";
-import { Field, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field, Select } from "../ui/Field";
 import { FormError, FormHint, FormRow } from "../ui/Form";
 import { Table } from "../ui/Table";
 import { API_URL, apiFetch } from "../../lib/api";
@@ -205,10 +206,10 @@ export function ResultatrakningPageClient({
       <Card>
         <FormRow>
           <Field label="Från">
-            <Input type="date" size="sm" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <DateInput size="sm" value={from} onValueChange={setFrom} />
           </Field>
           <Field label="Till">
-            <Input type="date" size="sm" value={to} onChange={(e) => setTo(e.target.value)} />
+            <DateInput size="sm" value={to} onValueChange={setTo} />
           </Field>
           {report && (
             <a

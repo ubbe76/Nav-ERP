@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Field, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field, Select } from "../ui/Field";
 import { FormActions, FormError } from "../ui/Form";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Table } from "../ui/Table";
@@ -97,13 +98,12 @@ function StartClosingCard({ year }: { year: FiscalYear }) {
     <Card maxWidth="none">
       <SectionHeading>Starta bokslut för {year.label}</SectionHeading>
       <Field label="Bokslutsdatum" htmlFor="closingDate">
-        <Input
+        <DateInput
           id="closingDate"
-          type="date"
           min={lastPeriodStart(year)}
           max={year.endDate}
           value={closingDate}
-          onChange={(e) => setClosingDate(e.target.value)}
+          onValueChange={setClosingDate}
         />
       </Field>
       <FormError>{action.error}</FormError>
@@ -143,13 +143,12 @@ function ClosingDateCard({ closing }: { closing: YearEndClosingDetail }) {
       ) : (
         <>
           <Field label="Bokslutsdatum" htmlFor="closingDateEdit">
-            <Input
+            <DateInput
               id="closingDateEdit"
-              type="date"
               min={closing.closingPeriod.startDate}
               max={closing.fiscalYear.endDate}
               value={closingDate}
-              onChange={(e) => setClosingDate(e.target.value)}
+              onValueChange={setClosingDate}
             />
           </Field>
           <FormError>{action.error}</FormError>

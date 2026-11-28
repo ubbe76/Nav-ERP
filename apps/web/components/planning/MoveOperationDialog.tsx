@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "../ui/Button";
-import { Checkbox, Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Checkbox, Field } from "../ui/Field";
 import { FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
 import { Modal } from "../ui/Modal";
 import { ApiError, apiFetch } from "../../lib/api";
@@ -220,7 +221,7 @@ function MoveForm({
       </dl>
 
       <Field label="Dag" htmlFor="moveDate">
-        <Input id="moveDate" type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} disabled={busy || warnings !== null} />
+        <DateInput id="moveDate" min={today} value={date} onValueChange={setDate} disabled={busy || warnings !== null} />
         {freeText && <FormHint>{freeText}</FormHint>}
       </Field>
 

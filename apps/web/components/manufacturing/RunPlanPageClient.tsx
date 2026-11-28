@@ -13,7 +13,8 @@ import { formatQuantity } from "../../lib/format";
 import { shortDate, weekdayShortDate } from "../../lib/planning";
 import type { RunPlanOrderResult, RunPlanResult, RunPlanRow, RunPlanDay } from "../../lib/types";
 import { useCan } from "../PermissionsProvider";
-import { Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Select } from "../ui/Field";
 import { FormError, FormHint, FormNotice } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { SegmentedToggle } from "../ui/SegmentedToggle";
@@ -236,12 +237,12 @@ export function RunPlanPageClient() {
         </label>
         <label className={styles.field}>
           <span className={styles.label}>T.o.m.</span>
-          <Input
+          <DateInput
             size="sm"
-            type="date"
+            live={false}
             value={toDate}
             disabled={!data}
-            onChange={(e) => setFilter("tom", e.target.value || null)}
+            onValueChange={(value) => setFilter("tom", value || null)}
             aria-label="T.o.m."
           />
         </label>

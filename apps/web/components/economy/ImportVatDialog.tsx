@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormLineRow, FormRow } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
@@ -167,7 +168,7 @@ function ImportVatForm({ vatCodes, onClose }: { vatCodes: VatCodeView[]; onClose
 
       <FormRow columns={2}>
         <Field label="Datum" htmlFor="importVatDate">
-          <Input id="importVatDate" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput id="importVatDate" required value={date} onValueChange={setDate} />
         </Field>
         <Field label="Beskrivning" htmlFor="importVatDescription">
           <Input

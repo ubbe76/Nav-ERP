@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
 import { stockholmToday } from "../../lib/date";
@@ -89,7 +90,7 @@ export function ManualShipmentForm({
           <Input id="manualTracking" maxLength={100} value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} />
         </Field>
         <Field label="Skickad" htmlFor="manualShipped">
-          <Input id="manualShipped" type="date" required value={shippedDate} onChange={(e) => setShippedDate(e.target.value)} />
+          <DateInput id="manualShipped" required value={shippedDate} onValueChange={setShippedDate} />
         </Field>
       </FormRow>
       <Field label="Kundpris (kr)" htmlFor="manualPrice">

@@ -7,6 +7,7 @@ import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
 import { ListExportLink, ListToolbar, Pagination, ListMultiFilter } from "../ui/ListControls";
@@ -550,7 +551,7 @@ export function NewSupplierInvoiceForm({
           />
         </Field>
         <Field label="Fakturadatum" htmlFor="invoiceDate">
-          <Input id="invoiceDate" type="date" size="sm" required value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
+          <DateInput id="invoiceDate" size="sm" required value={invoiceDate} onValueChange={setInvoiceDate} />
         </Field>
       </FormRow>
 
@@ -566,7 +567,7 @@ export function NewSupplierInvoiceForm({
 
       <FormRow>
         <Field label="Förfallodatum" htmlFor="dueDate">
-          <Input id="dueDate" type="date" size="sm" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <DateInput id="dueDate" size="sm" value={dueDate} onValueChange={setDueDate} />
         </Field>
         <Field label={`Nettobelopp${foreignCurrency ? ` (${invoiceCurrency})` : ""}`} htmlFor="netAmount">
           <Input id="netAmount" type="number" step="0.01" size="sm" value={netAmount} onChange={(e) => setNetAmount(e.target.value)} />

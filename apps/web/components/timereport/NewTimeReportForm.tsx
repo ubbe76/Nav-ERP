@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { DurationInput } from "../ui/DurationInput";
 import { SearchPicker } from "../ui/SearchPicker";
@@ -170,7 +171,7 @@ export function NewTimeReportForm({
 
       <FormRow>
         <Field label="Datum" htmlFor="date">
-          <Input id="date" type="date" required size="sm" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput id="date" required size="sm" value={date} onValueChange={setDate} />
         </Field>
         <Field label="Tid (tt:mm)" htmlFor="hours">
           <DurationInput id="hours" required size="sm" value={hours} onValueChange={setHours} />

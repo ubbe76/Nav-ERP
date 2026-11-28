@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Table, TableSkeleton } from "../ui/Table";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { FormError, FormRow } from "../ui/Form";
 import { API_URL, apiFetch } from "../../lib/api";
@@ -231,10 +232,10 @@ export function HuvudbokPageClient({
             </Select>
           </Field>
           <Field label="Från" htmlFor="ledgerFrom">
-            <Input id="ledgerFrom" type="date" required size="sm" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <DateInput id="ledgerFrom" required size="sm" value={from} onValueChange={setFrom} />
           </Field>
           <Field label="Till" htmlFor="ledgerTo">
-            <Input id="ledgerTo" type="date" required size="sm" value={to} onChange={(e) => setTo(e.target.value)} />
+            <DateInput id="ledgerTo" required size="sm" value={to} onValueChange={setTo} />
           </Field>
         </FormRow>
 

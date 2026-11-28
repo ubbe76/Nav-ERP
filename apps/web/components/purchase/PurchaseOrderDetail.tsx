@@ -19,6 +19,7 @@ import { Table, shareTrack } from "../ui/Table";
 import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
 import { Modal } from "../ui/Modal";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select, Toggle } from "../ui/Field";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { UnitSelect, convertPriceInput, convertQuantityInput, convertStoredPriceInput, convertStoredQuantityInput, useUnitOptions, type UnitOption } from "../ui/UnitSelect";
@@ -710,12 +711,11 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
                         <label htmlFor={`deliveryDate-${row.id}`} style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Önskat leveransdatum
                         </label>
-                        <Input
+                        <DateInput
                           id={`deliveryDate-${row.id}`}
-                          type="date"
                           size="sm"
                           value={editDeliveryDate}
-                          onChange={(e) => setEditDeliveryDate(e.target.value)}
+                          onValueChange={setEditDeliveryDate}
                         />
                         <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Tomt = som ordern{order.expectedDeliveryDate ? ` (${order.expectedDeliveryDate})` : ""}
@@ -726,12 +726,11 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
                         <label htmlFor={`confirmedDate-${row.id}`} style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Bekräftat leveransdatum
                         </label>
-                        <Input
+                        <DateInput
                           id={`confirmedDate-${row.id}`}
-                          type="date"
                           size="sm"
                           value={editConfirmedDate}
-                          onChange={(e) => setEditConfirmedDate(e.target.value)}
+                          onValueChange={setEditConfirmedDate}
                         />
                         <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Tomt = som ordern{order.confirmedDeliveryDate ? ` (${order.confirmedDeliveryDate})` : ""}
@@ -1021,22 +1020,20 @@ function PurchaseHeaderEditor({
       <HeaderValue label="Leverantör" value={order.supplierName} href={`/leverantorer/${order.supplierId}`} />
       <HeaderCell>
         <Field label="Önskat leveransdatum" htmlFor="headerExpectedDeliveryDate">
-          <Input
+          <DateInput
             id="headerExpectedDeliveryDate"
-            type="date"
             value={expectedDeliveryDate}
-            onChange={(e) => setExpectedDeliveryDate(e.target.value)}
+            onValueChange={setExpectedDeliveryDate}
           />
           <DeliveryDateHint summary={dateHint.summary} warning={dateHint.warning} />
         </Field>
       </HeaderCell>
       <HeaderCell>
         <Field label="Bekräftat leveransdatum" htmlFor="headerConfirmedDeliveryDate">
-          <Input
+          <DateInput
             id="headerConfirmedDeliveryDate"
-            type="date"
             value={confirmedDeliveryDate}
-            onChange={(e) => setConfirmedDeliveryDate(e.target.value)}
+            onValueChange={setConfirmedDeliveryDate}
           />
         </Field>
       </HeaderCell>
@@ -1195,12 +1192,11 @@ function ConfirmRowsForm({
                 </div>
               </div>
               <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Input
-                  type="date"
+                <DateInput
                   size="sm"
                   aria-label={`Bekräftat leveransdatum för ${row.articleNumber}`}
                   value={entry}
-                  onChange={(e) => setEntries((prev) => ({ ...prev, [row.id]: e.target.value }))}
+                  onValueChange={(value) => setEntries((prev) => ({ ...prev, [row.id]: value }))}
                 />
                 <Button
                   type="button"
@@ -1429,14 +1425,13 @@ function AddRowForm({
       </FormRow>
 
       <Field label="Önskat leveransdatum (valfritt)" htmlFor="rowDeliveryDate">
-        <Input
+        <DateInput
           id="rowDeliveryDate"
-          type="date"
           size="sm"
           value={deliveryDate}
-          onChange={(e) => {
+          onValueChange={(value) => {
             setDateTouched(true);
-            setDeliveryDate(e.target.value);
+            setDeliveryDate(value);
           }}
         />
         <FormHint attached>
@@ -1446,12 +1441,11 @@ function AddRowForm({
       </Field>
 
       <Field label="Bekräftat leveransdatum (valfritt)" htmlFor="rowConfirmedDate">
-        <Input
+        <DateInput
           id="rowConfirmedDate"
-          type="date"
           size="sm"
           value={confirmedDate}
-          onChange={(e) => setConfirmedDate(e.target.value)}
+          onValueChange={setConfirmedDate}
         />
         <FormHint attached>
           Tomt = samma som ordern{orderConfirmedDate ? ` (${orderConfirmedDate})` : ""}.
@@ -1596,15 +1590,14 @@ function ReceiveGoodsForm({
           />
         </Field>
         <Field label="Bokför per" htmlFor="receiveDate">
-          <Input
+          <DateInput
             id="receiveDate"
-            type="date"
             size="sm"
             required
             max={today}
             value={legoRow ? today : receivedOn}
             disabled={legoRow}
-            onChange={(e) => setReceivedOn(e.target.value)}
+            onValueChange={setReceivedOn}
           />
         </Field>
       </FormRow>

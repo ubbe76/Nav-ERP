@@ -2,6 +2,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Input, Label, Select } from "../ui/Field";
 import { DurationInput } from "../ui/DurationInput";
 import { FormError, FormHint } from "../ui/Form";
@@ -716,7 +717,7 @@ function ReportTimeRow({
           </Cell>
         )}
         <Cell label="Datum" className={styles.date}>
-          <Input id="reportDate" aria-label="Datum" type="date" required size="sm" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput id="reportDate" aria-label="Datum" required size="sm" value={date} onValueChange={setDate} />
         </Cell>
         <Cell label="Tid (tt:mm)" className={styles.time}>
           <span className={styles.unitField}>

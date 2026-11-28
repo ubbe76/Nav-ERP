@@ -7,6 +7,7 @@ import { Table } from "../ui/Table";
 import { Button } from "../ui/Button";
 import { StatusPill } from "../ui/StatusPill";
 import { SectionHeading } from "../ui/SectionHeading";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
 import { ScanPanel } from "../ui/ScanInput";
@@ -743,16 +744,15 @@ export function GoodsReceiptPageClient({
         )}
         {order && (
           <Field label="Bokför per" htmlFor="receiptDate">
-            <Input
+            <DateInput
               id="receiptDate"
-              type="date"
               size="sm"
               required
               max={today}
               value={hasLegoRows ? today : receivedOn}
               disabled={hasLegoRows}
               title={hasLegoRows ? "Ordern har legorader — de inlevereras alltid per i dag." : undefined}
-              onChange={(e) => setReceivedOn(e.target.value)}
+              onValueChange={setReceivedOn}
             />
           </Field>
         )}
@@ -971,13 +971,12 @@ function RowBatchFields({
         value={value.batchNumber}
         onChange={(e) => onChange({ ...value, batchNumber: e.target.value })}
       />
-      <Input
-        type="date"
+      <DateInput
         size="sm"
         aria-label={`Utgångsdatum — ${row.articleNumber}`}
         title="Utgångsdatum (valfritt)"
         value={value.expiresOn}
-        onChange={(e) => onChange({ ...value, expiresOn: e.target.value })}
+        onValueChange={(next) => onChange({ ...value, expiresOn: next })}
       />
       {value.parts.map((p) => (
         <span key={p.key} style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -1001,13 +1000,12 @@ function RowBatchFields({
             value={p.batchNumber}
             onChange={(e) => setPart(p.key, { batchNumber: e.target.value })}
           />
-          <Input
-            type="date"
+          <DateInput
             size="sm"
             aria-label={`Utgångsdatum för delen — ${row.articleNumber}`}
             title="Utgångsdatum (valfritt)"
             value={p.expiresOn}
-            onChange={(e) => setPart(p.key, { expiresOn: e.target.value })}
+            onValueChange={(value) => setPart(p.key, { expiresOn: value })}
           />
           <Button
             type="button"

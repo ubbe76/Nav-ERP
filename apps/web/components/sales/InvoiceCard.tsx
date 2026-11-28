@@ -11,6 +11,7 @@ import { Table } from "../ui/Table";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Button } from "../ui/Button";
 import { StatusPill } from "../ui/StatusPill";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { UnitSelect, convertPriceInput, convertQuantityInput, useUnitOptions, type UnitOption } from "../ui/UnitSelect";
@@ -694,12 +695,11 @@ export function InvoiceCard({
                 );
               case "deliveryDate":
                 return isEditing ? (
-                  <Input
-                    type="date"
+                  <DateInput
                     size="sm"
                     aria-label="Leveransdatum"
                     value={editDeliveryDate}
-                    onChange={(e) => setEditDeliveryDate(e.target.value)}
+                    onValueChange={setEditDeliveryDate}
                   />
                 ) : (
                   (row.deliveryDate ?? "–")
@@ -1357,7 +1357,7 @@ function AddRowForm({
             </Select>
           </Field>
           <Field label="Leveransdatum (valfritt)" htmlFor="rowDeliveryDate">
-            <Input id="rowDeliveryDate" type="date" size="sm" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
+            <DateInput id="rowDeliveryDate" size="sm" value={deliveryDate} onValueChange={setDeliveryDate} />
           </Field>
         </FormRow>
         <FormHint>

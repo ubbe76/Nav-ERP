@@ -6,6 +6,7 @@ import { Table } from "../ui/Table";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { StatusPill } from "../ui/StatusPill";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
@@ -501,10 +502,10 @@ function ProjectForm({
       </Field>
       <FormRow columns={2}>
         <Field label="Start (valfritt)" htmlFor="projectStart">
-          <Input id="projectStart" type="date" size="sm" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <DateInput id="projectStart" size="sm" value={startDate} onValueChange={setStartDate} />
         </Field>
         <Field label="Slut (valfritt)" htmlFor="projectEnd">
-          <Input id="projectEnd" type="date" size="sm" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          <DateInput id="projectEnd" size="sm" value={endDate} onValueChange={setEndDate} />
         </Field>
       </FormRow>
       <Field label="Status" htmlFor="projectStatus">

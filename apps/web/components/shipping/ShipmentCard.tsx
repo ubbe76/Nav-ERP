@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCan } from "../PermissionsProvider";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
@@ -540,7 +541,7 @@ export function ShipmentCard({ initial }: { initial: ShipmentDetail }) {
                 <fieldset disabled={pending} style={{ border: "none", padding: 0, margin: 0, minWidth: 0 }}>
                   <div className={styles.stack}>
                     <FormRow columns={3}>
-                      <Field label="Datum" htmlFor="pickupDate"><Input id="pickupDate" name="pickupDate" type="date" defaultValue={s.pickupDate} /></Field>
+                      <Field label="Datum" htmlFor="pickupDate"><DateInput id="pickupDate" name="pickupDate" defaultValue={s.pickupDate} /></Field>
                       <Field label="Från" htmlFor="pickupFrom"><Input id="pickupFrom" name="pickupFrom" type="time" size="sm" defaultValue={s.pickupFrom ?? ""} /></Field>
                       <Field label="Till" htmlFor="pickupTo"><Input id="pickupTo" name="pickupTo" type="time" size="sm" defaultValue={s.pickupTo ?? ""} /></Field>
                     </FormRow>

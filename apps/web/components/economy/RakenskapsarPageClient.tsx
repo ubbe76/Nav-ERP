@@ -9,6 +9,7 @@ import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
 import { apiFetch, ApiError } from "../../lib/api";
@@ -128,17 +129,16 @@ function NewFiscalYearForm({ onDone }: { onDone: () => void }) {
 
       <FormRow>
         <Field label="Startdatum" htmlFor="fiscalYearStart">
-          <Input
+          <DateInput
             id="fiscalYearStart"
-            type="date"
             required
             size="sm"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onValueChange={setStartDate}
           />
         </Field>
         <Field label="Slutdatum" htmlFor="fiscalYearEnd">
-          <Input id="fiscalYearEnd" type="date" required size="sm" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          <DateInput id="fiscalYearEnd" required size="sm" value={endDate} onValueChange={setEndDate} />
         </Field>
       </FormRow>
       <FormHint>Systemet skapar automatiskt en period per kalendermånad inom intervallet.</FormHint>

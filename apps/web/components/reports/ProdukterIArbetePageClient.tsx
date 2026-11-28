@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Checkbox, Field, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Checkbox, Field, Select } from "../ui/Field";
 import { FormError, FormHint, FormNotice, FormRow, FormStack } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { Table } from "../ui/Table";
@@ -98,7 +99,7 @@ export function ProdukterIArbetePageClient({ defaultAsOf, defaultBasis, defaultD
         <FormStack>
           <FormRow columns={2}>
             <Field label="Datum" htmlFor="wipAsOf">
-              <Input id="wipAsOf" type="date" size="sm" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+              <DateInput id="wipAsOf" size="sm" value={asOf} onValueChange={setAsOf} />
             </Field>
             <Field label="Underlag" htmlFor="wipBasis">
               <Select id="wipBasis" value={basis} onChange={(e) => setBasis(e.target.value as WipBasis)}>
