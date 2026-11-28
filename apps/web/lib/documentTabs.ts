@@ -207,6 +207,69 @@ export function restoreTabs(raw: string | null, origin: string): { tabs: AppTab[
   }
 }
 
+// Arbetsytan sparas (Nav som program 2, förslag 6): the tabs as saved on
+// the user (GET/PUT /me/open-tabs) — the address, the name, a tab of its
+// own; `active` = the shown tab's index.
+export interface SavedTabs {
+  tabs: { href: string; title: string; own?: boolean }[];
+  active: number | null;
+}
+
+export function toSavedTabs(tabs: readonly AppTab[], activeId: string | null): SavedTabs {
+  const kept = tabs.slice(0, MAX_TABS);
+  const active = kept.findIndex((t) => t.id === activeId);
+  return {
+    tabs: kept.map((t) => ({ href: t.href, title: t.title.slice(0, 80), ...(t.own ? { own: true } : {}) })),
+    active: active === -1 ? null : active,
+  };
+}
+
+// The saved tabs opened beside the ones there are now (the page Nav was
+// opened on): in the saved order, a saved tab whose function already has a
+// tab (or whose address is already open) giving way to that one, the rest
+// after; at most MAX_TABS. `added`: the ids of the tabs that came from the
+// saved ones (Stäng alla closes them). Addresses outside Nav are dropped.
+export function mergeSavedTabs(
+  current: readonly AppTab[],
+  saved: SavedTabs,
+  options: { origin: string; now: number; newId: () => string }
+): { tabs: AppTab[]; added: string[] } {
+  const out: AppTab[] = [];
+  const added: string[] = [];
+  const placed = new Set<string>();
+  for (const entry of saved.tabs) {
+    if (out.length >= MAX_TABS) break;
+    const page = appHref(entry.href, options.origin);
+    if (!page) continue;
+    const fn = functionOf(page);
+    const own = entry.own === true;
+    const existing = current.find((t) => t.href === page || (!own && !t.own && t.fn === fn));
+    if (existing) {
+      if (!placed.has(existing.id)) {
+        out.push(existing);
+        placed.add(existing.id);
+      }
+      continue;
+    }
+    if (out.some((t) => t.href === page || (!own && !t.own && t.fn === fn))) continue;
+    const tab: AppTab = { id: options.newId(), href: page, title: entry.title.slice(0, 80) || page, fn, own, lastUsed: options.now };
+    out.push(tab);
+    added.push(tab.id);
+  }
+  for (const tab of current) {
+    if (placed.has(tab.id)) continue;
+    if (out.length >= MAX_TABS) {
+      // The page Nav was opened on always stays: a saved tab gives way.
+      const drop = [...out].reverse().find((t) => added.includes(t.id));
+      if (!drop) break;
+      out.splice(out.indexOf(drop), 1);
+      added.splice(added.indexOf(drop.id), 1);
+    }
+    out.push(tab);
+  }
+  return { tabs: out, added };
+}
+
 // Inside a tab's iframe the page drops the app frame (sidebar, toolbar,
 // status bar): <html data-embedded>, set before the first paint. Only for a
 // frame of Nav's own origin — reading the parent's origin throws otherwise.

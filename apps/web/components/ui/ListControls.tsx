@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Checkbox, Input } from "./Field";
 import { LIST_PAGE_SIZE, LIST_PAGE_SIZE_OPTIONS } from "../../lib/listQuery";
@@ -11,6 +11,7 @@ import { ExportMenu } from "./ExportMenu";
 import { useUserPrefs } from "../UserPrefsProvider";
 import { listColumnsKey } from "../../lib/listColumns";
 import { effectiveSort } from "../../lib/listSort";
+import { filterPart } from "../../lib/listFilterMemory";
 import { ListViewToggle } from "../split/ListViewToggle";
 import {
   SHOW_FINISHED_PARAM,
@@ -58,6 +59,7 @@ export function useListNavigation() {
   const searchParams = useSearchParams();
   // The navigation as a transition: pending until the new rows have arrived.
   const [pending, startTransition] = useTransition();
+  const { listColumns, setListFilter } = useUserPrefs();
   usePendingFlag(pending);
 
   // Forget the requested query once the URL has caught up (or the page changed).
@@ -79,6 +81,14 @@ export function useListNavigation() {
     if (resetPage) next.delete("page");
     const qs = next.toString();
     requested = { pathname, qs };
+    // Arbetsytan sparas (förslag 6): a changed filter is saved before the
+    // list is read again — a list opened without one gets the saved filter
+    // back on the server, which must not see the one just cleared.
+    const listKey = listColumnsKey(pathname);
+    if (listKey) {
+      const filter = filterPart(next);
+      if (filter !== (listColumns[listKey]?.filter ?? "")) await setListFilter(listKey, filter);
+    }
     startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
     return true;
   }
@@ -93,6 +103,53 @@ export function useListNavigation() {
   };
 }
 
+// Arbetsytan sparas (förslag 6): the filters in force as chips under the
+// toolbar, each with ✕, and Rensa filter — a list may open with its saved
+// filter, and the chips say so. The toolbar's filter controls register
+// their chip (useFilterChip); the search and the page's own fields (dates)
+// show themselves.
+interface FilterChip {
+  text: string;
+  // The address params the chip's ✕ clears.
+  params: string[];
+}
+const FilterChipsContext = createContext<((id: string, chip: FilterChip | null) => void) | null>(null);
+
+function useFilterChip(chip: FilterChip | null) {
+  const register = useContext(FilterChipsContext);
+  const id = useId();
+  const text = chip?.text ?? null;
+  const params = chip?.params.join(",") ?? "";
+  useEffect(() => {
+    if (!register) return;
+    register(id, text === null ? null : { text, params: params.split(",") });
+    return () => register(id, null);
+  }, [register, id, text, params]);
+}
+
+function FilterChips({ chips }: { chips: FilterChip[] }) {
+  const { setFilters } = useListNavigation();
+  const clear = (params: string[]) => void setFilters(Object.fromEntries(params.map((p) => [p, null])));
+  if (chips.length === 0) return null;
+  return (
+    <div className={styles.filterChips} role="group" aria-label="Filter som gäller">
+      {chips.map((chip) => (
+        <span key={chip.params.join(",") + chip.text} className={styles.filterChip}>
+          {chip.text}
+          <button type="button" className={styles.filterChipClear} onClick={() => clear(chip.params)} aria-label={`Ta bort filtret ${chip.text}`} title="Ta bort filtret">
+            ✕
+          </button>
+        </span>
+      ))}
+      {chips.length > 1 && (
+        <button type="button" className={styles.filterChipsClearAll} onClick={() => clear(chips.flatMap((c) => c.params))}>
+          Rensa filter
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface ListToolbarProps {
   placeholder?: string;
   // Keys in the search field go here first; preventDefault() keeps the
@@ -103,6 +160,16 @@ interface ListToolbarProps {
 
 export function ListToolbar({ placeholder = "Sök…", onSearchKeyDown, children }: ListToolbarProps) {
   const { params, setFilter } = useListNavigation();
+  const [chips, setChips] = useState<ReadonlyMap<string, FilterChip>>(() => new Map());
+  const registerChip = useCallback((id: string, chip: FilterChip | null) => {
+    setChips((current) => {
+      if (chip === null && !current.has(id)) return current;
+      const next = new Map(current);
+      if (chip) next.set(id, chip);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   const [value, setValue] = useState(params.get("search") ?? "");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const urlSearch = params.get("search") ?? "";
@@ -163,20 +230,23 @@ export function ListToolbar({ placeholder = "Sök…", onSearchKeyDown, children
   return (
     // data-list-toolbar marks a list page: ↑/↓ move through the table after
     // it (KeyboardShortcuts); elsewhere the arrow keys scroll as usual.
-    <div className={styles.toolbar} data-list-toolbar="">
-      <div className={styles.search}>
-        <Input
-          type="search"
-          value={value}
-          onChange={(e) => onSearchChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={placeholder}
-          aria-label="Sök i listan"
-        />
+    <FilterChipsContext.Provider value={registerChip}>
+      <div className={styles.toolbar} data-list-toolbar="">
+        <div className={styles.search}>
+          <Input
+            type="search"
+            value={value}
+            onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={placeholder}
+            aria-label="Sök i listan"
+          />
+        </div>
+        {children}
+        <ListViewToggle />
       </div>
-      {children}
-      <ListViewToggle />
-    </div>
+      <FilterChips chips={[...chips.values()]} />
+    </FilterChipsContext.Provider>
   );
 }
 
@@ -194,12 +264,14 @@ export function ListFilterSelect({
   ariaLabel: string;
 }) {
   const { params, setFilter } = useListNavigation();
+  const current = params.get(param) ?? "";
+  useFilterChip(current ? { text: options.find((o) => o.value === current)?.label ?? current, params: [param] } : null);
   return (
     <div className={styles.filter}>
       <div className={styles.selectWrap}>
         <select
           className={styles.select}
-          value={params.get(param) ?? ""}
+          value={current}
           onChange={(e) => setFilter(param, e.target.value || null)}
           aria-label={ariaLabel}
         >
@@ -284,6 +356,8 @@ export function ListMultiFilter({ filter, allLabel, ariaLabel }: { filter: Multi
   }
 
   const summary = filterSummary(filter, selected, allLabel);
+  const chipText = [selected.length > 0 ? summary : null, ticked && filter.finished ? filter.finished.label : null].filter(Boolean).join(" · ");
+  useFilterChip(chipText ? { text: chipText, params: [filter.param, SHOW_FINISHED_PARAM] } : null);
   return (
     <>
     <div className={styles.multi} ref={wrapRef}>
@@ -391,6 +465,7 @@ function finishedLabels(filter: MultiFilter): string {
 export function ListToggleFilter({ param, label }: { param: string; label: string }) {
   const { params, setFilter } = useListNavigation();
   const checked = params.get(param) === "true";
+  useFilterChip(checked ? { text: label, params: [param] } : null);
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
       <Checkbox checked={checked} onChange={(e) => setFilter(param, e.target.checked ? "true" : null)} />

@@ -54,6 +54,11 @@ På en bred skärm öppnas varje funktion i en egen **flik** i raden ovanför si
 - **Stäng** en flik med **✕** eller med mittenknappen på musen. Har fliken osparade ändringar frågar Nav först. Stänger du den sista fliken öppnas Översikten.
 - Högst **8** flikar kan vara öppna. Öppnar du fler stängs den flik du använde för längst sedan, men aldrig en med osparade ändringar.
 - **Adressfältet** visar adressen till fliken du står i, så ett bokmärke eller en kopierad länk går till samma sida, och fönstrets namn är flikens namn. Laddar du om sidan finns flikarna kvar, men det du inte hade sparat finns då inte kvar. Flikarna gäller det webbläsarfönstret; ett nytt fönster börjar med sidan du öppnar.
+- **Flikarna sparas på ditt konto.** Öppnar du Nav igen, nästa dag eller på en annan dator, öppnas flikarna du hade bredvid sidan du kommer till. Till höger i flikraden står *Flikarna från förra gången är öppna igen*:
+  - **Stäng alla** stänger dem, så att du kan börja om.
+  - **✕** döljer bara raden.
+
+  Har du Nav öppet i två fönster samtidigt gäller det fönster där du senast ändrade flikarna.
 - **Flikar** i användarmenyn stänger av flikarna (**Av**), så att varje sida öppnas som en vanlig sida igen. Valet sparas på ditt konto.
 - På **mobilen** och i smala fönster (under 1 100 pixlar) finns inga flikar; sidorna öppnas som vanligt. Har du öppnat flikar i ett brett fönster finns de kvar, och de visas igen när fönstret blir brett.
 - Mittenklick eller högerklick → **Öppna i ny flik** på en länk öppnar som vanligt en ny flik i webbläsaren.
@@ -252,6 +257,11 @@ Alla registerlistor (artiklar, kunder, leverantörer, ordrar, saldon, transaktio
   - En kolumn som räknas fram när listan visas, till exempel ett bokfört värde, går inte att sortera på. Dess rubrik är vanlig text.
 - **Markera rader**: **Skift-klick** på en rad markerar den, och ett Skift-klick till tar bort markeringen. **Skift+↑** och **Skift+↓** markerar raderna du flyttar över. Statusraden visar hur många rader som är markerade, och i listor med belopp eller antal summan för de markerade raderna, en summa per valuta eller enhet. **Esc** tar bort markeringen. Att markera öppnar och ändrar ingenting; det är till för att räkna.
 - Sökning, filter, sortering och sida ligger i sidans adress — du kan bokmärka eller dela en filtrerad vy.
+- **Listan minns sitt filter**:
+  - Det du väljer i listans filter, till exempel status, ordertyp, lagerplats eller **Visa avslutade**, sparas på ditt konto för den listan. Sökningen sparas inte.
+  - Öppnar du listan utan filter, till exempel från menyn eller en favorit utan filter, får den tillbaka det du valde senast. Det gäller också den smala listan bredvid kortet, och listan och tabellen delar filtret.
+  - Filtren som gäller står som brickor under verktygsraden. **✕** på en bricka tar bort det filtret, och **Rensa filter** tar bort alla.
+  - En länk med ett eget filter, till exempel en favorit med ett filter eller **Visa alla** från en kund, visar sitt eget filter och ändrar inte det sparade.
 - **Kolumner** längst till höger ovanför tabellen väljer vilka kolumner listan visar. Kolumnen med numret eller namnet du klickar på och kolumnerna för kryssrutor och ⋯-menyn finns alltid kvar. Ikonen på knappen färgas när listan skiljer sig från hur den är byggd.
 - **Kolumnbredd**: dra i kanten till höger om en kolumnrubrik för att göra kolumnen smalare eller bredare; dubbelklicka på kanten för att återställa den. Med tangentbordet: tabba till kanten och tryck **←** eller **→**. Ändringen gäller kolumnen tills du återställer den.
 - **Kolumnordning**: för musen över rubrikraden så syns ett grepp framför varje rubrik som går att flytta — dra det till en annan rubrik (vänstra halvan lägger kolumnen före, högra efter); ett streck visar var den hamnar. I **Kolumner** gör pilarna **↑** och **↓** samma sak. Kolumnen med numret eller namnet och kolumnerna för kryssrutor och ⋯-menyn står kvar på sina platser.

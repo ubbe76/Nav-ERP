@@ -7,7 +7,6 @@ import { listPageView } from "../../../lib/listViewServer";
 import { SalesOrdersPageClient } from "../../../components/sales/SalesOrdersPageClient";
 import { apiGet } from "../../../lib/api";
 import type { PageSearchParams } from "../../../lib/listQuery";
-import { withFinishedRule } from "../../../lib/listFilter";
 import { SALES_ORDER_FILTER } from "../../../lib/statusFilters";
 import { listRequest } from "../../../lib/listPageSize";
 import type { Paged, SalesOrder } from "../../../lib/types";
@@ -29,9 +28,10 @@ export default async function SalesOrdersPage(props: { searchParams: Promise<Pag
   const { source, pageSize } = await listRequest(
     "/forsaljning/ordrar",
     "/api/v1/sales-orders",
-    withFinishedRule(SALES_ORDER_FILTER, searchParams),
+    searchParams,
     ["status"],
-    { kind: "order", withOutlook: "true" }
+    { kind: "order", withOutlook: "true" },
+    { finished: SALES_ORDER_FILTER }
   );
   const orders = await apiGet<Paged<SalesOrder>>(source, cookieHeader);
 

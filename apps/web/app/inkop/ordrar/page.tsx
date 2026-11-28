@@ -6,7 +6,6 @@ import { listPageView } from "../../../lib/listViewServer";
 import { PurchaseOrdersPageClient } from "../../../components/purchase/PurchaseOrdersPageClient";
 import { apiGet } from "../../../lib/api";
 import type { PageSearchParams } from "../../../lib/listQuery";
-import { withFinishedRule } from "../../../lib/listFilter";
 import { PURCHASE_ORDER_FILTER } from "../../../lib/statusFilters";
 import { listRequest } from "../../../lib/listPageSize";
 import type { Paged, PurchaseOrder } from "../../../lib/types";
@@ -20,8 +19,10 @@ export default async function PurchaseOrdersPage(props: { searchParams: Promise<
   const { source, pageSize } = await listRequest(
     "/inkop/ordrar",
     "/api/v1/purchase-orders",
-    withFinishedRule(PURCHASE_ORDER_FILTER, searchParams),
-    ["status", "kind"]
+    searchParams,
+    ["status", "kind"],
+    {},
+    { finished: PURCHASE_ORDER_FILTER }
   );
   const orders = await apiGet<Paged<PurchaseOrder>>(source, cookieHeader);
 

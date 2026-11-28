@@ -6,6 +6,9 @@ import {
   appHref,
   closeTab as closeTabRule,
   documentHref,
+  mergeSavedTabs,
+  toSavedTabs,
+  type SavedTabs,
   isEmbedded,
   moveTab,
   openTab as openTabRule,
@@ -23,6 +26,7 @@ import { registerTabOpener } from "../../lib/tabNavigation";
 import { confirmDialog } from "../../lib/confirm";
 import { notify } from "../../lib/notice";
 import { UNSAVED_MESSAGE } from "../../lib/unsavedGuard";
+import { API_URL, apiFetch } from "../../lib/api";
 import styles from "./DocumentTabs.module.css";
 
 // Flikar per funktion (Programramen, 2026-11-20) — the rules are in
@@ -54,6 +58,11 @@ interface TabsValue {
   open: (href: string, title: string, options?: OpenOptions) => boolean;
   setEnabled: (on: boolean) => void;
   registerShell: () => () => void;
+  // Arbetsytan sparas (förslag 6): how many saved tabs were opened again on
+  // this visit (0 = none, or the line was put away), Stäng alla for them.
+  restoredCount: number;
+  closeRestored: () => void;
+  dismissRestored: () => void;
 }
 
 const TabsContext = createContext<TabsValue>({
@@ -67,6 +76,9 @@ const TabsContext = createContext<TabsValue>({
   open: () => false,
   setEnabled: () => {},
   registerShell: () => () => {},
+  restoredCount: 0,
+  closeRestored: () => {},
+  dismissRestored: () => {},
 });
 
 const STORAGE_KEY = "nav-erp-tabs";
@@ -112,6 +124,14 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
   // loads the restored tabs.
   const [framesOn, setFramesOn] = useState(false);
   const restored = useRef(false);
+  // Arbetsytan sparas: the user's saved tabs — to be read (pending), being
+  // read, or read (done: from then on every change is saved).
+  const savedTabs = useRef<"pending" | "running" | "done">("done");
+  const [restoredIds, setRestoredIds] = useState<string[]>([]);
+  const [savedTick, setSavedTick] = useState(0);
+  const saveTimer = useRef<number | null>(null);
+  const pendingSave = useRef<string | null>(null);
+  const lastSaved = useRef<string | null>(null);
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   // An iframe's src is the address it was opened on — never changed after,
   // or the live page would reload when it reports its own navigation.
@@ -156,6 +176,9 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
     setTabs(restoredTabs.tabs);
     setActiveId(restoredTabs.activeId);
     restored.current = true;
+    // A new visit (nothing in this browser tab): the user's saved tabs are
+    // opened once the tabs come on.
+    savedTabs.current = restoredTabs.tabs.length === 0 ? "pending" : "done";
     return () => query.removeEventListener("change", update);
   }, []);
 
@@ -276,6 +299,87 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
     wasAvailable.current = available;
   }, [available, embedded, openPage, router]);
 
+  // Arbetsytan sparas (Nav som program 2, förslag 6): on a new visit the
+  // tabs saved on the user open beside the page Nav was opened on, which
+  // stays shown (mergeSavedTabs). Never inside a tab (available is false
+  // there), so the rule against nesting holds.
+  useEffect(() => {
+    if (!available || savedTabs.current !== "pending") return;
+    savedTabs.current = "running";
+    apiFetch<SavedTabs>("/api/v1/me/open-tabs")
+      .then((saved) => {
+        const merged = mergeSavedTabs(tabsRef.current, saved, {
+          origin: window.location.origin,
+          now: Date.now(),
+          newId: () => `tab-${++nextId.current}`,
+        });
+        if (merged.added.length === 0) return;
+        tabsRef.current = merged.tabs;
+        setTabs(merged.tabs);
+        setRestoredIds(merged.added);
+      })
+      .catch(() => {})
+      .finally(() => {
+        savedTabs.current = "done";
+        setSavedTick((n) => n + 1);
+      });
+  }, [available]);
+
+  // Every change of the tabs is saved on the user, a moment after it
+  // settles; a pending save goes out as the page is left.
+  useEffect(() => {
+    if (!available || savedTabs.current !== "done") return;
+    const body = JSON.stringify(toSavedTabs(tabs, activeId));
+    if (body === lastSaved.current) return;
+    pendingSave.current = body;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = null;
+      pendingSave.current = null;
+      lastSaved.current = body;
+      void apiFetch("/api/v1/me/open-tabs", { method: "PUT", body }).catch(() => {});
+    }, 1000);
+  }, [available, tabs, activeId, savedTick]);
+  useEffect(() => {
+    function flush() {
+      if (!saveTimer.current || !pendingSave.current) return;
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      void fetch(`${API_URL}/api/v1/me/open-tabs`, {
+        method: "PUT",
+        keepalive: true,
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: pendingSave.current,
+      }).catch(() => {});
+      lastSaved.current = pendingSave.current;
+      pendingSave.current = null;
+    }
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
+
+  // The line about the saved tabs: gone once they are (all closed, put away).
+  const restoredCount = restoredIds.filter((id) => tabs.some((t) => t.id === id)).length;
+  const dismissRestored = useCallback(() => setRestoredIds([]), []);
+  const closeRestored = useCallback(() => {
+    const ids = new Set(restoredIds);
+    for (const id of ids) {
+      frames.current.delete(id);
+      sources.current.delete(id);
+      ready.current.delete(id);
+      pendingGo.current.delete(id);
+    }
+    const remaining = tabsRef.current.filter((t) => !ids.has(t.id));
+    const active = remaining.some((t) => t.id === activeRef.current) ? activeRef.current : (remaining[0]?.id ?? null);
+    tabsRef.current = remaining;
+    activeRef.current = active;
+    setTabs(remaining);
+    setActiveId(active);
+    setRestoredIds([]);
+    if (remaining.length === 0) openPage("/", "Översikt");
+  }, [restoredIds, openPage]);
+
   // The address bar and the window's name follow the shown tab, so a reload
   // or a bookmark gives the same page (history.replaceState is synced with
   // Next's router: usePathname follows, nothing is fetched).
@@ -395,8 +499,22 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
   }, [showLayer, activeId]);
 
   const value = useMemo(
-    () => ({ available, tabs, activeId, activate, activateDigit, move, close, open, setEnabled, registerShell }),
-    [available, tabs, activeId, activate, activateDigit, move, close, open, registerShell]
+    () => ({
+      available,
+      tabs,
+      activeId,
+      activate,
+      activateDigit,
+      move,
+      close,
+      open,
+      setEnabled,
+      registerShell,
+      restoredCount,
+      closeRestored,
+      dismissRestored,
+    }),
+    [available, tabs, activeId, activate, activateDigit, move, close, open, registerShell, restoredCount, closeRestored, dismissRestored]
   );
 
   return (

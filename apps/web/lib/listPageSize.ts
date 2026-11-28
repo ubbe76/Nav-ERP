@@ -1,5 +1,8 @@
 import { cache } from "react";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { restoredQuery } from "./listFilterMemory";
+import { withFinishedRule, type MultiFilter } from "./listFilter";
 import { apiGet } from "./api";
 import { LIST_PAGE_SIZE, listApiQuery, type PageSearchParams } from "./listQuery";
 import { effectiveSort } from "./listSort";
@@ -33,14 +36,23 @@ export const getListPageSize = cache(async (): Promise<number> => (await getSett
 // path, as useListSort saves it). `source` is also what the list's client
 // fetches the next rows from (useListRows). `fixed`: params the page always
 // sends (the bank files' direction, the article list's withAbc).
+// Arbetsytan sparas (förslag 6): a list opened without a filter — none of
+// its extraKeys, no search — while one is saved for it is sent to the
+// address with the saved filter (lib/listFilterMemory), before anything is
+// read. `finished`: the list hides its finished orders (Visa avslutade) —
+// applied here, after that check, so the page passes its address as it is.
 export async function listRequest(
   listPath: string,
   apiPath: string,
   sp: PageSearchParams,
   extraKeys: string[] = [],
-  fixed: Record<string, string> = {}
+  fixed: Record<string, string> = {},
+  options: { finished?: MultiFilter } = {}
 ): Promise<{ source: string; pageSize: number; sort: string | null }> {
   const settings = await getSettings();
+  const restore = restoredQuery(sp, settings?.listColumns?.[listPath]?.filter, extraKeys);
+  if (restore !== null) redirect(`${listPath}?${restore}`);
+  if (options.finished) sp = withFinishedRule(options.finished, sp);
   const pageSize = settings?.listPageSize ?? LIST_PAGE_SIZE;
   const addressSort = typeof sp.sort === "string" ? sp.sort : null;
   const sort = effectiveSort(addressSort, settings?.listColumns?.[listPath]?.sort);

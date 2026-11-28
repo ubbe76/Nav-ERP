@@ -7,6 +7,7 @@ import { apiFetch } from "../../lib/api";
 import type { Paged } from "../../lib/types";
 import {
   SHOW_FINISHED_PARAM,
+  parseFilterValue,
   effectiveFilterValue,
   filterParamValue,
   groupChosen,
@@ -18,6 +19,9 @@ import {
   type MultiFilter,
 } from "../../lib/listFilter";
 import { SPLIT_LISTS, type SplitRow } from "./splitLists";
+import { useUserPrefs } from "../UserPrefsProvider";
+import { listColumnsKey } from "../../lib/listColumns";
+import { filterPart } from "../../lib/listFilterMemory";
 import { TableIcon, useSetListView } from "./ListViewToggle";
 import styles from "./SplitView.module.css";
 
@@ -76,9 +80,16 @@ export function SplitEmpty({ list }: { list: string }) {
 function SplitList({ list, selectedId, renderedAt }: { list: string; selectedId?: string; renderedAt?: number }) {
   const config = SPLIT_LISTS[list]!;
   const saved = cache.get(list);
+  // Arbetsytan sparas (förslag 6): the list's saved filter (the same as its
+  // table's) when this browser tab has not shown the list yet.
+  const prefsKey = listColumnsKey(list);
+  const { listColumns, setListFilter } = useUserPrefs();
+  const savedFilter = prefsKey ? (listColumns[prefsKey]?.filter ?? "") : "";
   const [search, setSearch] = useState(saved?.search ?? "");
-  const [chosen, setChosen] = useState<string[]>(saved?.chosen ?? []);
-  const [ticked, setTicked] = useState(saved?.ticked ?? false);
+  const [chosen, setChosen] = useState<string[]>(
+    () => saved?.chosen ?? (config.filter ? parseFilterValue(config.filter, new URLSearchParams(savedFilter).get(config.filter.param) ?? "") : [])
+  );
+  const [ticked, setTicked] = useState(() => saved?.ticked ?? new URLSearchParams(savedFilter).get(SHOW_FINISHED_PARAM) === "true");
   const chosenKey = `${chosen.join(",")}|${ticked}`;
   const [rows, setRows] = useState<SplitRow[]>(saved?.rows ?? []);
   const [total, setTotal] = useState<number | null>(saved?.total ?? null);
@@ -111,6 +122,19 @@ function SplitList({ list, selectedId, renderedAt }: { list: string; selectedId?
     },
     [config]
   );
+
+  // A changed filter is saved for the list — its own param and Visa
+  // avslutade replaced in the saved one, what the table added kept.
+  useEffect(() => {
+    const f = config.filter;
+    if (!prefsKey || !f) return;
+    const next = new URLSearchParams(savedFilter);
+    next.delete(f.param);
+    next.delete(SHOW_FINISHED_PARAM);
+    for (const [key, value] of listQuery({ search: "", chosen, ticked }, false)) next.set(key, value);
+    const text = filterPart(next);
+    if (text !== savedFilter) void setListFilter(prefsKey, text);
+  }, [chosenKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The scroll position is read while the list is on screen (on unmount the
   // ref is already gone: the last known one stays).
