@@ -7,6 +7,7 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { SectionHeading } from "../ui/SectionHeading";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow, FormSaved } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
@@ -51,10 +52,10 @@ function DateRangeFilter() {
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
       <Field label="Från" htmlFor="ratesFrom">
-        <Input id="ratesFrom" type="date" size="sm" value={from} onChange={(e) => change("from", e.target.value)} />
+        <DateInput id="ratesFrom" size="sm" live={false} value={from} onValueChange={(value) => change("from", value)} />
       </Field>
       <Field label="Till" htmlFor="ratesTo">
-        <Input id="ratesTo" type="date" size="sm" value={to} onChange={(e) => change("to", e.target.value)} />
+        <DateInput id="ratesTo" size="sm" live={false} value={to} onValueChange={(value) => change("to", value)} />
       </Field>
     </div>
   );
@@ -233,10 +234,10 @@ function FetchForm({ onDone }: { onDone: (message: string) => void }) {
       </Field>
       <FormRow>
         <Field label="Från" htmlFor="fetchFrom">
-          <Input id="fetchFrom" type="date" size="sm" required value={from} onChange={(e) => setFrom(e.target.value)} />
+          <DateInput id="fetchFrom" size="sm" required value={from} onValueChange={setFrom} />
         </Field>
         <Field label="Till" htmlFor="fetchTo">
-          <Input id="fetchTo" type="date" size="sm" required value={to} onChange={(e) => setTo(e.target.value)} />
+          <DateInput id="fetchTo" size="sm" required value={to} onValueChange={setTo} />
         </Field>
       </FormRow>
       <FormHint>
@@ -299,7 +300,7 @@ function NewRateForm({ onDone }: { onDone: (message: string) => void }) {
           />
         </Field>
         <Field label="Datum" htmlFor="newRateDate">
-          <Input id="newRateDate" type="date" size="sm" required value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput id="newRateDate" size="sm" required value={date} onValueChange={setDate} />
         </Field>
       </FormRow>
       <Field label="Kurs (SEK per 1 enhet)" htmlFor="newRateRate">

@@ -4,6 +4,7 @@ import { confirmDialog } from "../../../lib/confirm";
 import { useState, type FormEvent } from "react";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { DateInput } from "../../ui/DateInput";
 import { Field, Input, Textarea } from "../../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice } from "../../ui/Form";
 import { Modal } from "../../ui/Modal";
@@ -100,7 +101,7 @@ function ProfitDispositionCard({ closing }: { closing: YearEndClosingDetail }) {
       <SectionHeading>Vinstdisposition</SectionHeading>
       <FormHint>Bokför årsstämmans beslut: årets resultat från 2099 till 2091, och eventuell utdelning till 2898.</FormHint>
       <Field label="Stämmodatum" htmlFor="agmDate">
-        <Input id="agmDate" type="date" value={agmDate} onChange={(e) => { setAgmDate(e.target.value); setPreview(null); }} />
+        <DateInput id="agmDate" value={agmDate} onValueChange={(value) => { setAgmDate(value); setPreview(null); }} />
       </Field>
       <Field label="Utdelning (kr)" htmlFor="dividend">
         <Input id="dividend" type="number" min="0" step="0.01" value={dividend} onChange={(e) => { setDividend(e.target.value); setPreview(null); }} />

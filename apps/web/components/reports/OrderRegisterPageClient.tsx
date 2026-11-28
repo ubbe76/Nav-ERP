@@ -6,7 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { KpiRow, KpiTile } from "../dashboard/KpiTile";
 import { Card } from "../ui/Card";
 import { ArticlePicker, type ArticlePickerValue } from "../ui/ArticlePicker";
-import { Checkbox, Field, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Checkbox, Field, Select } from "../ui/Field";
 import { FormError, FormHint, FormRow, FormStack } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { Table, TableSkeleton } from "../ui/Table";
@@ -240,10 +241,10 @@ export function OrderRegisterPageClient({
               </Select>
             </Field>
             <Field label="Från" htmlFor="registerFrom">
-              <Input id="registerFrom" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DateInput id="registerFrom" value={from} onValueChange={setFrom} />
             </Field>
             <Field label="Till" htmlFor="registerTo">
-              <Input id="registerTo" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <DateInput id="registerTo" value={to} onValueChange={setTo} />
             </Field>
           </FormRow>
           <FormRow columns={3}>

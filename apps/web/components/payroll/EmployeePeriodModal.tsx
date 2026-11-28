@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { DurationInput } from "../ui/DurationInput";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
@@ -721,15 +722,14 @@ function PeriodDetail({
                 </Select>
               </Field>
               <Field label="Datum" htmlFor="detailAbsenceDate">
-                <Input
+                <DateInput
                   id="detailAbsenceDate"
-                  type="date"
                   required
                   size="sm"
                   value={absenceDate}
-                  onChange={(e) => {
+                  onValueChange={(value) => {
                     absenceTouched.current = true;
-                    setAbsenceDate(e.target.value);
+                    setAbsenceDate(value);
                   }}
                 />
               </Field>

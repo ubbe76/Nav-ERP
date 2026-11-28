@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { isoWeekOf } from "./date";
 import { plannedDateLabel, shortDate } from "./planning";
 import type { ApplyDeliveryTimeResult, DeliveryTimeCheckResult, DtcStep } from "./types";
 
@@ -39,15 +40,10 @@ export function applyDeliveryTime(body: {
   });
 }
 
-// ISO 8601 week number of a YYYY-MM-DD date (the API sends Mondays). Pure
-// UTC arithmetic so the browser's timezone never shifts the day.
+// ISO 8601 week number of a YYYY-MM-DD date (the API sends Mondays) — the
+// one implementation in lib/date.ts.
 export function isoWeekNumber(isoDate: string): number {
-  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
-  const date = new Date(Date.UTC(y!, m! - 1, d!));
-  // Thursday of the same week decides the ISO year.
-  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
-  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
-  return Math.ceil(((date.getTime() - yearStart) / 86_400_000 + 1) / 7);
+  return isoWeekOf(isoDate).week;
 }
 
 const QUANTITY = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 4 });

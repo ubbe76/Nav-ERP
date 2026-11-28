@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { DurationInput } from "../ui/DurationInput";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
@@ -162,7 +163,7 @@ export function StampDayPageClient({
             <Button type="button" variant="secondary" aria-label="Föregående dag" onClick={() => go(employeeId, addDaysIso(date, -1))}>
               ◀
             </Button>
-            <Input id="sd-date" type="date" value={date} onChange={(e) => e.target.value && go(employeeId, e.target.value)} />
+            <DateInput id="sd-date" value={date} live={false} onValueChange={(value) => value && go(employeeId, value)} />
             <Button type="button" variant="secondary" aria-label="Nästa dag" onClick={() => go(employeeId, addDaysIso(date, 1))}>
               ▶
             </Button>
@@ -715,7 +716,7 @@ function AbsenceForm({
       </Field>
       <FormRow>
         <Field label="Datum" htmlFor="sd-abs-date">
-          <Input id="sd-abs-date" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
+          <DateInput id="sd-abs-date" required value={day} onValueChange={setDay} />
         </Field>
         <Field label="Tid (tt:mm)" htmlFor="sd-abs-hours">
           <DurationInput id="sd-abs-hours" required placeholder="t.ex. 8:00" value={hours} onValueChange={setHours} />
@@ -1024,7 +1025,7 @@ function ManualReportForm({
       </FormHint>
       <FormRow>
         <Field label="Datum" htmlFor="sd-tr-date">
-          <Input id="sd-tr-date" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
+          <DateInput id="sd-tr-date" required value={day} onValueChange={setDay} />
         </Field>
         <Field label="Tid (tt:mm)" htmlFor="sd-tr-hours">
           <DurationInput id="sd-tr-hours" required value={hours} onValueChange={setHours} />

@@ -7,7 +7,8 @@ import { Table } from "../ui/Table";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { StatusPill } from "../ui/StatusPill";
-import { Checkbox, Field, Input, Select, Toggle } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Checkbox, Field, Select, Toggle } from "../ui/Field";
 import { SelectAllCheckbox } from "../ui/SelectAllCheckbox";
 import { HelpLink } from "../ui/HelpLink";
 import { GatedLink } from "../ui/GatedLink";
@@ -234,7 +235,7 @@ function Routine({
 
       <form onSubmit={applyFilters} className={styles.filters}>
         <Field label="T.o.m. datum" htmlFor="lateAsOf">
-          <Input id="lateAsOf" type="date" size="sm" required max={stockholmToday()} value={fAsOf} onChange={(e) => setFAsOf(e.target.value)} />
+          <DateInput id="lateAsOf" size="sm" required max={stockholmToday()} value={fAsOf} onValueChange={setFAsOf} />
         </Field>
         <Field label="Kund" htmlFor="lateCustomer">
           <Select id="lateCustomer" value={fCustomerId} onChange={(e) => setFCustomerId(e.target.value)}>

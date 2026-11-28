@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Table, TableSkeleton } from "../ui/Table";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { Card } from "../ui/Card";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
@@ -474,13 +475,12 @@ export function PaymentRegistrationForm({
             </Select>
           </Field>
           <Field label="Betalningsdatum" htmlFor="paymentDate">
-            <Input
+            <DateInput
               id="paymentDate"
-              type="date"
               size="sm"
               required
               value={paymentDate}
-              onChange={(e) => setPaymentDate(e.target.value)}
+              onValueChange={setPaymentDate}
             />
           </Field>
           <Field label="Summa" htmlFor="paymentSum">

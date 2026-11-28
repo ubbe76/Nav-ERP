@@ -28,7 +28,8 @@ import {
 } from "../../lib/replanStructure";
 import type { ReplanStructureOrder, ReplanStructureRequest, ReplanStructureResult } from "../../lib/types";
 import { Button } from "../ui/Button";
-import { Checkbox, Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Checkbox, Field } from "../ui/Field";
 import { FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
 import { Modal } from "../ui/Modal";
 import { previewReplanStructure, writeReplanStructure } from "./structureWrites";
@@ -222,15 +223,14 @@ function ReplanForm({ target, onClose, onChanged }: { target: ReplanStructureTar
 
       <div className={styles.dueRow}>
         <Field label="Färdigdatum" htmlFor="replanDueDate">
-          <Input
+          <DateInput
             id="replanDueDate"
-            type="date"
             min={today ?? undefined}
             value={form.dueDate}
             disabled={locked}
-            onChange={(e) => {
+            onValueChange={(value) => {
               dueTouched.current = true;
-              change({ dueDate: e.target.value });
+              change({ dueDate: value });
             }}
           />
         </Field>

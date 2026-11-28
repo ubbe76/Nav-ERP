@@ -10,7 +10,8 @@ import { ArticleNumberInput } from "../ui/ArticleNumberInput";
 import { ArticlePicker, type ArticlePickerValue } from "../ui/ArticlePicker";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Checkbox, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Checkbox, Select } from "../ui/Field";
 import { FormError, FormNotice, FormStack } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { useCan } from "../PermissionsProvider";
@@ -290,13 +291,13 @@ export function PostCalculationBatchPageClient() {
                 <label className={styles.filterLabel} htmlFor="pocb-from">
                   Senaste inleverans från
                 </label>
-                <Input id="pocb-from" type="date" value={receivedFrom} onChange={(e) => setReceivedFrom(e.target.value)} />
+                <DateInput id="pocb-from" value={receivedFrom} onValueChange={setReceivedFrom} />
               </div>
               <div className={styles.compactField}>
                 <label className={styles.filterLabel} htmlFor="pocb-to">
                   Senaste inleverans till
                 </label>
-                <Input id="pocb-to" type="date" value={receivedTo} onChange={(e) => setReceivedTo(e.target.value)} />
+                <DateInput id="pocb-to" value={receivedTo} onValueChange={setReceivedTo} />
               </div>
               <div className={styles.compactField}>
                 <label className={styles.filterLabel} htmlFor="pocb-group">

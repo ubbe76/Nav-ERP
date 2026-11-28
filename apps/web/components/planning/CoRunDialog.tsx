@@ -8,7 +8,8 @@ import { apiErrorMessage } from "../../lib/errorMessages";
 import { weekdayShortDate } from "../../lib/planning";
 import type { CoRunResult, RunPlanRow, RunPlanStation } from "../../lib/types";
 import { Button } from "../ui/Button";
-import { Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field } from "../ui/Field";
 import { FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
 import { Modal } from "../ui/Modal";
 import { previewCoRun, writeCoRun } from "./dayPlanWrites";
@@ -153,14 +154,13 @@ function CoRunForm({
       </p>
 
       <Field label="Dag" htmlFor="coRunDate">
-        <Input
+        <DateInput
           id="coRunDate"
-          type="date"
           min={today}
           value={date}
           required
           disabled={busy || written !== null}
-          onChange={(e) => setDate(e.target.value)}
+          onValueChange={setDate}
         />
       </Field>
 

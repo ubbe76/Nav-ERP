@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { KpiRow, KpiTile } from "../dashboard/KpiTile";
 import { Card } from "../ui/Card";
-import { Field, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field, Select } from "../ui/Field";
 import { FormError, FormHint, FormRow, FormStack } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { SectionHeading } from "../ui/SectionHeading";
@@ -131,10 +132,10 @@ export function ProjectReportPageClient({ defaults }: { defaults: ProjectReportD
               </Select>
             </Field>
             <Field label="Från" htmlFor="projectReportFrom">
-              <Input id="projectReportFrom" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DateInput id="projectReportFrom" value={from} onValueChange={setFrom} />
             </Field>
             <Field label="Till" htmlFor="projectReportTo">
-              <Input id="projectReportTo" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <DateInput id="projectReportTo" value={to} onValueChange={setTo} />
             </Field>
           </FormRow>
           <FormHint>Lämna Från och Till tomma för hela projektets bokföring.</FormHint>

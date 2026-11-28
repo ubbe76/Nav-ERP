@@ -9,6 +9,7 @@ import { Table } from "../ui/Table";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Button } from "../ui/Button";
 import { StatusPill } from "../ui/StatusPill";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { Card } from "../ui/Card";
 import { Modal } from "../ui/Modal";
@@ -606,13 +607,12 @@ function HeaderForm({
             </Select>
           </Field>
           <Field label="Datum" htmlFor="hdrDate">
-            <Input
+            <DateInput
               id="hdrDate"
-              type="date"
               required
               size="sm"
               value={values.date}
-              onChange={(e) => onChange({ ...values, date: e.target.value })}
+              onValueChange={(value) => onChange({ ...values, date: value })}
             />
           </Field>
         </FormRow>

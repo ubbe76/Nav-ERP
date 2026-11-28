@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field } from "../ui/Field";
 import { FormHint } from "../ui/Form";
 import { apiFetch } from "../../lib/api";
 import type { DueDateSuggestion } from "../../lib/types";
@@ -71,7 +72,7 @@ export function SuggestedDueDateField({
 
   return (
     <Field label={label} htmlFor={id}>
-      <Input id={id} type="date" size="sm" value={value} onChange={(e) => onChange(e.target.value)} />
+      <DateInput id={id} size="sm" value={value} onValueChange={onChange} />
       {suggestion && value === suggestion.dueDate && <FormHint attached>{suggestionText(suggestion)}</FormHint>}
     </Field>
   );

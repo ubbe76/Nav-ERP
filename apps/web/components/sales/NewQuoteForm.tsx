@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input } from "../ui/Field";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { ConfigureModal } from "../configurator/ConfigureModal";
@@ -363,14 +364,13 @@ export function NewQuoteForm({
 
       <FormRow>
         <Field label="Förväntat leveransdatum (valfritt)" htmlFor="expectedDeliveryDate">
-          <Input
+          <DateInput
             id="expectedDeliveryDate"
-            type="date"
             size="sm"
             value={expectedDeliveryDate}
-            onChange={(e) => {
+            onValueChange={(value) => {
               setDateTouched(true);
-              setExpectedDeliveryDate(e.target.value);
+              setExpectedDeliveryDate(value);
             }}
           />
           <DeliveryDateHint summary={summary} warning={warning} />
@@ -388,12 +388,11 @@ export function NewQuoteForm({
       {mode !== "order" && (
         <FormRow>
           <Field label="Giltig t.o.m. (valfritt)" htmlFor="quoteValidUntil">
-            <Input
+            <DateInput
               id="quoteValidUntil"
-              type="date"
               size="sm"
               value={quoteValidUntil ?? ""}
-              onChange={(e) => setQuoteValidUntil(e.target.value)}
+              onValueChange={setQuoteValidUntil}
             />
           </Field>
         </FormRow>
@@ -850,12 +849,11 @@ function QuoteRowFields({
       </FormRow>
       {perRowDate && (
         <Field label="Leveransdatum (tomt = som ordern)" htmlFor={`deliveryDate-${index}`}>
-          <Input
+          <DateInput
             id={`deliveryDate-${index}`}
-            type="date"
             size="sm"
             value={row.deliveryDate}
-            onChange={(e) => onChange({ deliveryDate: e.target.value })}
+            onValueChange={(value) => onChange({ deliveryDate: value })}
           />
         </Field>
       )}

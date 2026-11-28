@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormStack } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
@@ -424,10 +425,10 @@ export function BankavstamningPageClient({
             </Field>
           </div>
           <Field label="Från" htmlFor="bankReconFrom">
-            <Input id="bankReconFrom" type="date" size="sm" value={fromInput} onChange={(e) => changeDate("from", e.target.value)} />
+            <DateInput id="bankReconFrom" size="sm" live={false} value={fromInput} onValueChange={(value) => changeDate("from", value)} />
           </Field>
           <Field label="Till" htmlFor="bankReconTo">
-            <Input id="bankReconTo" type="date" size="sm" value={toInput} onChange={(e) => changeDate("to", e.target.value)} />
+            <DateInput id="bankReconTo" size="sm" live={false} value={toInput} onValueChange={(value) => changeDate("to", value)} />
           </Field>
         </div>
       )}
@@ -523,7 +524,7 @@ export function BankavstamningPageClient({
                 </p>
                 <div className={styles.reconcile}>
                   <Field label="Startdatum" htmlFor="bankOpeningDate">
-                    <Input id="bankOpeningDate" type="date" size="sm" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
+                    <DateInput id="bankOpeningDate" size="sm" value={openingDate} onValueChange={setOpeningDate} />
                   </Field>
                   <Field label="Kontoutdragets saldo per datumet" htmlFor="bankOpeningBalance">
                     <Input
@@ -822,13 +823,12 @@ export function BankavstamningPageClient({
           </p>
           <div className={styles.reconcile}>
             <Field label="Datum" htmlFor="bankReconThrough">
-              <Input
+              <DateInput
                 id="bankReconThrough"
-                type="date"
                 size="sm"
                 max={today}
                 value={reconcileDate}
-                onChange={(e) => setReconcileDate(e.target.value)}
+                onValueChange={setReconcileDate}
               />
             </Field>
             <Button type="button" variant="primary" disabled={pending || !isIsoDate(reconcileDate) || reconcileDate > today} onClick={() => void reconcile()}>

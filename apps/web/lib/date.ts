@@ -42,3 +42,38 @@ export function addDaysIso(day: string, days: number): string {
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
+
+// --- ISO 8601 weeks (Monday first; the week with the year's first Thursday
+// is week 1). The one implementation on the web: the date picker, the
+// Leveranstidskontroll and the behovsberäkning's "vecka 48" all read it.
+
+const utcOf = (isoDate: string): Date => {
+  const [y = 0, m = 1, d = 1] = isoDate.slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+};
+
+// 1 = Monday … 7 = Sunday.
+export function isoWeekday(isoDate: string): number {
+  return utcOf(isoDate).getUTCDay() || 7;
+}
+
+// The ISO week and its year (2026-12-31 is week 53 of 2026, 2027-01-01 too).
+export function isoWeekOf(isoDate: string): { year: number; week: number } {
+  const date = utcOf(isoDate);
+  // Thursday of the same week decides the ISO year.
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  const year = date.getUTCFullYear();
+  const week = Math.ceil(((date.getTime() - Date.UTC(year, 0, 1)) / 86_400_000 + 1) / 7);
+  return { year, week };
+}
+
+// Monday of week 1 is the Monday on or before 4 January.
+export function mondayOfIsoWeek(year: number, week: number): string {
+  const jan4 = `${String(year).padStart(4, "0")}-01-04`;
+  return addDaysIso(jan4, (week - 1) * 7 - (isoWeekday(jan4) - 1));
+}
+
+// 52 or 53: a year has week 53 when 28 December (always in the last week) is in it.
+export function weeksInIsoYear(year: number): number {
+  return isoWeekOf(`${String(year).padStart(4, "0")}-12-28`).week;
+}

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { KpiRow, KpiTile } from "../dashboard/KpiTile";
 import { Card } from "../ui/Card";
-import { Field, Input, Select } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field, Select } from "../ui/Field";
 import { FormError, FormHint, FormRow, FormStack } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { SectionHeading } from "../ui/SectionHeading";
@@ -157,10 +158,10 @@ export function QuoteFollowupPageClient({ defaults }: { defaults: QuoteFollowupD
         <FormStack>
           <FormRow columns={3}>
             <Field label="Från" htmlFor="quoteFrom">
-              <Input id="quoteFrom" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DateInput id="quoteFrom" value={from} onValueChange={setFrom} />
             </Field>
             <Field label="Till" htmlFor="quoteTo">
-              <Input id="quoteTo" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <DateInput id="quoteTo" value={to} onValueChange={setTo} />
             </Field>
             <Field label="Kund" htmlFor="quoteCustomer">
               <Select id="quoteCustomer" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>

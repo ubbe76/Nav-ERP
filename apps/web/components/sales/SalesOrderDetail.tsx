@@ -31,6 +31,7 @@ import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
 import fieldStyles from "../ui/Field.module.css";
 import { Modal } from "../ui/Modal";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { ConfigureModal } from "../configurator/ConfigureModal";
@@ -1047,12 +1048,11 @@ export function SalesOrderDetail({
                         <label htmlFor={`deliveryDate-${row.id}`} style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Leveransdatum
                         </label>
-                        <Input
+                        <DateInput
                           id={`deliveryDate-${row.id}`}
-                          type="date"
                           size="sm"
                           value={editDeliveryDate}
-                          onChange={(e) => setEditDeliveryDate(e.target.value)}
+                          onValueChange={setEditDeliveryDate}
                         />
                         <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Tomt = som ordern{order.expectedDeliveryDate ? ` (${order.expectedDeliveryDate})` : ""}
@@ -1868,11 +1868,10 @@ function SalesHeaderEditor({
       {(order.status === "quote" || order.status === "ordered") && (
         <HeaderCell hint={isQuoteExpired(order.status, quoteValidUntil || null) ? <QuoteExpiredBadge /> : undefined}>
           <Field label="Giltig t.o.m." htmlFor="headerQuoteValidUntil">
-            <Input
+            <DateInput
               id="headerQuoteValidUntil"
-              type="date"
               value={quoteValidUntil}
-              onChange={(e) => setQuoteValidUntil(e.target.value)}
+              onValueChange={setQuoteValidUntil}
             />
           </Field>
         </HeaderCell>
@@ -2279,12 +2278,11 @@ function AddRowForm({
       </FormRow>
 
       <Field label="Leveransdatum (valfritt)" htmlFor="rowDeliveryDate">
-        <Input
+        <DateInput
           id="rowDeliveryDate"
-          type="date"
           size="sm"
           value={deliveryDate}
-          onChange={(e) => setDeliveryDate(e.target.value)}
+          onValueChange={setDeliveryDate}
         />
         <FormHint attached>
           Tomt = samma som ordern{orderDeliveryDate ? ` (${orderDeliveryDate})` : ""}.

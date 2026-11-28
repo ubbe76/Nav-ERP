@@ -8,7 +8,7 @@ import { Table } from "../ui/Table";
 import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
 import { StatusPill } from "../ui/StatusPill";
-import { Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
 import { minutesPerUnitToSecondsPerUnit, minutesPerUnitToUnitsPerHour, toUnitQuantity } from "../../lib/units";
 import { useUnsavedGuard } from "../../lib/unsavedGuard";
 import { apiFetch } from "../../lib/api";
@@ -1067,7 +1067,7 @@ function DueDateField({
       <label htmlFor="dueDate" style={{ whiteSpace: "nowrap" }}>
         Planerat färdigdatum:
       </label>
-      <Input id="dueDate" type="date" size="sm" value={value} onChange={(e) => setValue(e.target.value)} />
+      <DateInput id="dueDate" size="sm" value={value} onValueChange={setValue} />
       <Button type="button" size="small" variant="secondary" disabled={pending} onClick={save}>
         {pending ? "Sparar…" : "Spara"}
       </Button>

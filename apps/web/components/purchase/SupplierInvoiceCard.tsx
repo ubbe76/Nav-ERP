@@ -12,6 +12,7 @@ import { Table } from "../ui/Table";
 import { SectionHeading } from "../ui/SectionHeading";
 import { Button } from "../ui/Button";
 import { StatusPill } from "../ui/StatusPill";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { SearchPicker } from "../ui/SearchPicker";
@@ -632,12 +633,12 @@ function HeaderForm({
             <Input id="hdrInvoiceNumber" size="md" required maxLength={50} value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
           </Field>
           <Field label="Fakturadatum" htmlFor="hdrInvoiceDate">
-            <Input id="hdrInvoiceDate" type="date" size="sm" required value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
+            <DateInput id="hdrInvoiceDate" size="sm" required value={invoiceDate} onValueChange={setInvoiceDate} />
           </Field>
         </FormRow>
         <FormRow>
           <Field label="Förfallodatum" htmlFor="hdrDueDate">
-            <Input id="hdrDueDate" type="date" size="sm" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <DateInput id="hdrDueDate" size="sm" value={dueDate} onValueChange={setDueDate} />
           </Field>
           <Field label={`Nettobelopp${foreign ? ` (${invoice.currency})` : ""}`} htmlFor="hdrNet">
             <Input id="hdrNet" type="number" step="0.01" size="sm" value={netAmount} onChange={(e) => setNetAmount(e.target.value)} />

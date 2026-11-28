@@ -4,7 +4,8 @@ import { ListExportLink, ListFilterSelect, ListToolbar, Pagination, useListNavig
 import { useListColumns } from "../ui/ListColumns";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { GatedLink } from "../ui/GatedLink";
-import { Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
+import { Field } from "../ui/Field";
 import { Table } from "../ui/Table";
 import { useCan } from "../PermissionsProvider";
 import { usePlaceLabels } from "./WarehouseMode";
@@ -126,21 +127,21 @@ export function StockTransactionsView({ transactions, locations, article, pageSi
         />
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
           <Field label="Från" htmlFor="logFrom">
-            <Input
+            <DateInput
               id="logFrom"
-              type="date"
               size="sm"
+              live={false}
               value={params.get("from") ?? ""}
-              onChange={(e) => setFilter("from", e.target.value || null)}
+              onValueChange={(value) => setFilter("from", value || null)}
             />
           </Field>
           <Field label="Till" htmlFor="logTo">
-            <Input
+            <DateInput
               id="logTo"
-              type="date"
               size="sm"
+              live={false}
               value={params.get("to") ?? ""}
-              onChange={(e) => setFilter("to", e.target.value || null)}
+              onValueChange={(value) => setFilter("to", value || null)}
             />
           </Field>
         </div>

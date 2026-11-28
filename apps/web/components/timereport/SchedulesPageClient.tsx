@@ -8,6 +8,7 @@ import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select, Toggle } from "../ui/Field";
 import { ClockInput } from "../ui/ClockInput";
 import { apiFetch } from "../../lib/api";
@@ -842,7 +843,7 @@ function HolidayForm({ daySchedules, onDone }: { daySchedules: DaySchedule[]; on
 
       <FormRow>
         <Field label="Datum" htmlFor="holidayDate">
-          <Input id="holidayDate" type="date" required size="sm" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput id="holidayDate" required size="sm" value={date} onValueChange={setDate} />
         </Field>
         <Field label="Namn" htmlFor="holidayName">
           <Input id="holidayName" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />

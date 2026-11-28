@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { apiFetch } from "../../lib/api";
@@ -131,7 +132,7 @@ function BookFormInner({
       </p>
       <FormRow>
         <Field label="Datum" htmlFor="bankBookDate">
-          <Input id="bankBookDate" type="date" required size="sm" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput id="bankBookDate" required size="sm" value={date} onValueChange={setDate} />
         </Field>
         <Field label="Beskrivning" htmlFor="bankBookDescription">
           <Input

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Table } from "../ui/Table";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
@@ -185,10 +186,10 @@ function FetchForm({ today, onDone }: { today: string; onDone: (message: string)
       <FormError>{error}</FormError>
       <FormRow>
         <Field label="Från" htmlFor="refFrom">
-          <Input id="refFrom" type="date" size="sm" required value={from} onChange={(e) => setFrom(e.target.value)} />
+          <DateInput id="refFrom" size="sm" required value={from} onValueChange={setFrom} />
         </Field>
         <Field label="Till" htmlFor="refTo">
-          <Input id="refTo" type="date" size="sm" required value={to} onChange={(e) => setTo(e.target.value)} />
+          <DateInput id="refTo" size="sm" required value={to} onValueChange={setTo} />
         </Field>
       </FormRow>
       <FormHint>

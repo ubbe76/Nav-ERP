@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
+import { DateInput } from "../ui/DateInput";
 import { Field, Input } from "../ui/Field";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { alreadyOnDocumentText } from "../../lib/orderRowDuplicates";
@@ -110,12 +111,11 @@ export function NewInquiryForm({
 
       <FormRow>
         <Field label="Önskat leveransdatum (valfritt)" htmlFor="inquiryDeliveryDate">
-          <Input
+          <DateInput
             id="inquiryDeliveryDate"
-            type="date"
             size="sm"
             value={expectedDeliveryDate}
-            onChange={(e) => setExpectedDeliveryDate(e.target.value)}
+            onValueChange={setExpectedDeliveryDate}
           />
         </Field>
         <Field label="Anteckning (valfritt)" htmlFor="inquiryNote">
