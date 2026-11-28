@@ -17,6 +17,7 @@ import styles from "../../app/tillverkning/tidrapporter/page.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
 import { apiErrorMessage } from "../../lib/errorMessages";
+import { TopbarLink } from "../ui/TopbarLink";
 
 const TYPE_LABELS: Record<WorkCenter["type"], string> = {
   machine: "Maskin",
@@ -55,9 +56,7 @@ export function ProductionGroupsPageClient({
           <div className={shellStyles.meta}>{groups.length} grupper</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/tillverkning/resurser" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Resurser
-          </Link>
+          <TopbarLink href="/tillverkning/resurser">Resurser</TopbarLink>
           <Link href="/tillverkning/resurser/import" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
             Importera
           </Link>

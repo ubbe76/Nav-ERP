@@ -34,6 +34,7 @@ import { Checkbox } from "../ui/Field";
 import { SelectAllCheckbox } from "../ui/SelectAllCheckbox";
 import { LabelPrintDialog } from "../stock/LabelPrintDialog";
 import { useNewFromQuery } from "../../lib/useNewFromQuery";
+import { TopbarLink } from "../ui/TopbarLink";
 
 // The four columns that can be edited in the list; "" stands for "no group".
 type EditField = "name" | "type" | "groupId" | "unitId";
@@ -382,9 +383,7 @@ export function ArticlesPageClient({
           <div className={shellStyles.meta}>{articles.total.toLocaleString("sv-SE")} artiklar</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/varugrupper" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Varugrupper
-          </Link>
+          <TopbarLink href="/varugrupper">Varugrupper</TopbarLink>
           {selectedIds.length > 0 && (
             <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
               Skriv ut etiketter ({selectedIds.length})

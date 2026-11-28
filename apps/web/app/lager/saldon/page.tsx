@@ -12,6 +12,7 @@ import shellStyles from "../../../components/AppShell.module.css";
 import { HelpLink } from "../../../components/ui/HelpLink";
 import { placeName } from "../../../lib/stockLocations";
 import { loadMultipleWarehouses } from "../../../lib/warehouseMode";
+import { TopbarLink } from "../../../components/ui/TopbarLink";
 
 
 export default async function StockPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -39,9 +40,7 @@ export default async function StockPage(props: { searchParams: Promise<PageSearc
           <div className={shellStyles.meta}>{balancesPage.total.toLocaleString("sv-SE")} saldorader</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/lager/platser" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Lagerplatser
-          </Link>
+          <TopbarLink href="/lager/platser">Lagerplatser</TopbarLink>
           <Link href="/lager/transaktioner" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
             Transaktioner
           </Link>

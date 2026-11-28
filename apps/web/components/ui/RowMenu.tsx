@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ToggleEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type ToggleEvent } from "react";
 import styles from "./RowMenu.module.css";
 
 export interface RowMenuItem {
@@ -43,7 +43,7 @@ export function RowMenu({
 }: {
   items: (RowMenuItem | false | null | undefined)[];
   label?: string;
-  button?: { text: string; className: string };
+  button?: { text: string; className: string; icon?: ReactNode };
 }) {
   const visible = items.filter((i): i is RowMenuItem => Boolean(i));
   const id = useId();
@@ -135,6 +135,7 @@ export function RowMenu({
           aria-expanded={open}
           aria-controls={id}
         >
+          {button.icon}
           {button.text}
         </button>
       ) : (

@@ -79,8 +79,10 @@ export const overviewCardsSchema = z
     message: "Samma kort kan bara väljas en gång",
   });
 
-// Täthet (Nav som program, punkt 6): the row height of every table.
-export const TABLE_DENSITIES = ["normal", "compact"] as const;
+// Täthet (Nav som program, punkt 6; hela Nav sedan 2026-11-28, förslag 1 i
+// omgång 2): compact = Kompakt, the default — tighter type, air and rows on
+// a computer; normal = Bekväm, Nav's look before. Kompakt first in the menu.
+export const TABLE_DENSITIES = ["compact", "normal"] as const;
 export type TableDensity = (typeof TABLE_DENSITIES)[number];
 export const tableDensitySchema = z.enum(TABLE_DENSITIES);
 

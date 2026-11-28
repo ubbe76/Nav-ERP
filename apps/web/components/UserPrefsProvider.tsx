@@ -29,7 +29,7 @@ interface UserPrefsValue {
 }
 
 const UserPrefsContext = createContext<UserPrefsValue>({
-  density: "normal",
+  density: "compact",
   setDensity: () => {},
   listColumns: {},
   setListColumns: () => {},

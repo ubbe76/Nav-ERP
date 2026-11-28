@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import Link from "next/link";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Field, Input, Select } from "../ui/Field";
@@ -38,11 +37,11 @@ import type {
   BudgetGridLine,
   FiscalYear,
 } from "../../lib/types";
-import buttonStyles from "../ui/Button.module.css";
 import shellStyles from "../AppShell.module.css";
 import { AccountCell } from "./VerificationRowsEditor";
 import styles from "./Budget.module.css";
 import { ExportMenu } from "../ui/ExportMenu";
+import { TopbarLink } from "../ui/TopbarLink";
 
 // "total" = the read-only sum over every cost centre, "none" = Ej fördelat,
 // anything else is a cost centre id.
@@ -345,9 +344,7 @@ export function BudgetDetailPageClient({
           <div className={shellStyles.meta}>Räkenskapsår {detail.fiscalYearLabel}</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/ekonomi/budget" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Alla budgetar
-          </Link>
+          <TopbarLink href="/ekonomi/budget">Alla budgetar</TopbarLink>
           <HelpLink chapter="ekonomi" anchor="budget" label="Hjälp om budget" />
         </div>
       </div>

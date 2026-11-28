@@ -11,6 +11,7 @@ import { STOCK_TRANSACTION_TYPE_LABELS, type Article, type Paged, type StockLoca
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import shellStyles from "../../../components/AppShell.module.css";
 import { HelpLink } from "../../../components/ui/HelpLink";
+import { TopbarLink } from "../../../components/ui/TopbarLink";
 
 export default async function StockTransactionsPage(props: { searchParams: Promise<PageSearchParams> }) {
   const searchParams = await props.searchParams;
@@ -60,9 +61,7 @@ export default async function StockTransactionsPage(props: { searchParams: Promi
           <div className={shellStyles.meta}>{transactions.total.toLocaleString("sv-SE")} transaktioner</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/lager/saldon" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Lager
-          </Link>
+          <TopbarLink href="/lager/saldon">Lager</TopbarLink>
           <Link href="/lager/justering" className={`${buttonStyles.button} ${buttonStyles.primary}`}>
             + Justering
           </Link>

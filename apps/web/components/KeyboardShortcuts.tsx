@@ -20,6 +20,8 @@ import styles from "./KeyboardShortcuts.module.css";
 // - 1–9 switch tab (flikar per funktion): tab n in the strip — from inside
 //   a tab too (the page there asks the frame around it). Ctrl+Tab and
 //   Ctrl+1–9 stay the browser's.
+// And with the mouse (Nav som program 2, förslag 2): in a list, the rows the
+// arrows move through, the whole row opens its document — see listRowLink.
 export const SHORTCUTS: { keys: string[]; text: string }[] = [
   { keys: ["Ctrl", "K"], text: "Sök eller gå till" },
   { keys: ["N"], text: "Ny (sidans + Ny …)" },
@@ -57,6 +59,19 @@ function listRows(): HTMLElement[] {
   );
   if (!table) return [];
   return [...table.querySelectorAll<HTMLElement>(":scope > [data-row]")].filter((row) => row.querySelector("a[href]"));
+}
+
+// A click anywhere on a list row but on a control is the row's first link
+// clicked, with the same keys held (Ctrl/⌘ gives the document a tab of its
+// own, as on the number); a middle click opens it in a new browser tab.
+const ROW_CONTROLS =
+  "a, button, input, select, textarea, label, summary, [role='button'], [role='menuitem'], [role='checkbox'], [contenteditable='true'], [data-row-menu]";
+function listRowLink(target: EventTarget | null): HTMLAnchorElement | null {
+  const el = target instanceof Element ? target : null;
+  if (!el || el.closest(ROW_CONTROLS)) return null;
+  const row = el.closest<HTMLElement>("[data-row]");
+  if (!row || !listRows().includes(row)) return null;
+  return row.querySelector<HTMLAnchorElement>("a[href]");
 }
 
 function newButton(): HTMLElement | null {
@@ -147,6 +162,37 @@ export function KeyboardShortcuts() {
       }
     }
 
+    const checkedRows = new WeakSet<HTMLElement>();
+
+    function onRowClick(e: MouseEvent) {
+      if (e.button !== 0 || e.defaultPrevented) return;
+      // Text being selected with the mouse is not a click on the row.
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.toString().trim() !== "") return;
+      const link = listRowLink(e.target);
+      if (!link) return;
+      link.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          button: 0,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          shiftKey: e.shiftKey,
+          altKey: e.altKey,
+        })
+      );
+    }
+
+    function onRowAuxClick(e: MouseEvent) {
+      if (e.button !== 1) return;
+      const link = listRowLink(e.target);
+      if (!link) return;
+      e.preventDefault();
+      window.open(link.href, "_blank", "noopener");
+    }
+
     function onContextMenu(e: MouseEvent) {
       const target = e.target as HTMLElement | null;
       if (!target || target.closest("a[href]")) return;
@@ -162,6 +208,13 @@ export function KeyboardShortcuts() {
     // rather than on render, since the pages draw their "+ Ny …" themselves
     // and some only after their data has arrived. A title of its own is kept.
     function onPointOrFocus(e: Event) {
+      // A list row under the pointer shows that it opens (the hand); each
+      // row is looked at once.
+      const row = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-row]");
+      if (row && !checkedRows.has(row)) {
+        checkedRows.add(row);
+        if (listRows().includes(row)) row.setAttribute("data-row-link", "");
+      }
       const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("a[href], button");
       if (!el || el.hasAttribute("data-kbd-hint") || el !== newButton()) return;
       el.setAttribute("data-kbd-hint", "");
@@ -171,11 +224,15 @@ export function KeyboardShortcuts() {
 
     document.addEventListener("keydown", onKey);
     document.addEventListener("contextmenu", onContextMenu);
+    document.addEventListener("click", onRowClick);
+    document.addEventListener("auxclick", onRowAuxClick);
     document.addEventListener("mouseover", onPointOrFocus);
     document.addEventListener("focusin", onPointOrFocus);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("contextmenu", onContextMenu);
+      document.removeEventListener("click", onRowClick);
+      document.removeEventListener("auxclick", onRowAuxClick);
       document.removeEventListener("mouseover", onPointOrFocus);
       document.removeEventListener("focusin", onPointOrFocus);
     };

@@ -4,7 +4,7 @@
   justify-content: center;
   gap: 6px;
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: var(--font-size-button);
   font-weight: 500;
   border-radius: var(--radius-control);
   padding: var(--space-btn-padding);
@@ -25,7 +25,7 @@
 .small {
   border-radius: var(--radius-control-sm);
   padding: var(--space-btn-padding-sm);
-  font-size: 12.5px;
+  font-size: var(--font-size-button-sm);
 }
 
 .primary {
@@ -50,7 +50,7 @@
   background: transparent;
   color: var(--color-text-label);
   border-color: transparent;
-  padding: 10px 14px;
+  padding: var(--space-btn-ghost-padding);
 }
 .ghost:hover:not(:disabled) {
   background: var(--color-divider);

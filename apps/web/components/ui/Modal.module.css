@@ -38,14 +38,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 22px var(--space-card-padding) 18px;
+  padding: var(--space-modal-header-top) var(--space-card-padding) var(--space-modal-header-bottom);
   border-bottom: 1px solid var(--color-divider);
   flex-shrink: 0;
 }
 
 .title {
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: var(--font-size-modal-title);
   font-weight: 600;
   letter-spacing: -0.02em;
   margin: 0;
