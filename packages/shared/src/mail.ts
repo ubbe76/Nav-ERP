@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listQuerySchema, statusListParam } from "./list.js";
+import { listQuerySchema, sortParam, statusListParam } from "./list.js";
 
 // Outbound email — documents are always sent as PDF attachments; the body is
 // a short plain-text message the user can edit in the send dialog.
@@ -77,5 +77,7 @@ export const listEmailLogQuerySchema = listQuerySchema.extend({
   status: statusListParam(emailStatuses),
   documentType: z.enum(emailDocumentTypes).optional(),
   documentId: z.string().uuid().optional(),
+  // Sortering (sortParam): the E-postlogg columns.
+  sort: sortParam(["createdAt", "documentType", "recipient", "subject", "status"]),
 });
 export type ListEmailLogQuery = z.infer<typeof listEmailLogQuerySchema>;

@@ -6,7 +6,8 @@ import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { Checkbox, Field, Input, Select, Toggle } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormRow } from "../ui/Form";
@@ -32,8 +33,10 @@ function formatAccountError(err: unknown): string {
   return apiErrorMessage(err, "Kunde inte spara kontot");
 }
 
-export function KontoplanPageClient({ accounts, pageSize }: { accounts: Paged<Account>; pageSize: number }) {
+export function KontoplanPageClient({ accounts, source, pageSize }: { accounts: Paged<Account>; source: string; pageSize: number }) {
   const router = useRouter();
+  const list = useListRows(accounts, source);
+  const sort = useListSort();
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
   const [seedNotice, setSeedNotice] = useState<string | null>(null);
@@ -60,11 +63,11 @@ export function KontoplanPageClient({ accounts, pageSize }: { accounts: Paged<Ac
   }
 
   const view = useListColumns([
-    { key: "number", label: "Nummer", width: "140px" },
-    { key: "name", label: "Namn", width: "1fr" },
-    { key: "vatBox", label: "Momsruta", width: "220px" },
-    { key: "costCenter", label: "Kräver kostnadsställe", width: "130px" },
-    { key: "active", label: "Status", width: "120px" },
+    { key: "number", label: "Nummer", width: "140px", sortKey: "number" },
+    { key: "name", label: "Namn", width: "1fr", sortKey: "name" },
+    { key: "vatBox", label: "Momsruta", width: "220px", sortKey: "vatBox" },
+    { key: "costCenter", label: "Kräver kostnadsställe", width: "130px", sortKey: "costCenter" },
+    { key: "active", label: "Status", width: "120px", sortKey: "active" },
   ]);
 
   return (
@@ -105,7 +108,8 @@ export function KontoplanPageClient({ accounts, pageSize }: { accounts: Paged<Ac
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={accounts.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga konton matchar sökningen"
         renderCell={(account, key) => {
           switch (key) {
@@ -144,7 +148,7 @@ export function KontoplanPageClient({ accounts, pageSize }: { accounts: Paged<Ac
         }}
       />
 
-      <Pagination total={accounts.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Nytt konto">
         <AccountForm

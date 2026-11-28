@@ -1,4 +1,5 @@
 import { and, count, desc, eq, getTableColumns, ilike, inArray, or, sql } from "drizzle-orm";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { emailLog, invoices, type Db } from "@navet/db";
 import {
   ilikePattern,
@@ -77,7 +78,14 @@ export function createMailRepository(db: Db) {
           .from(emailLog)
           .leftJoin(invoices, eq(invoices.id, emailLog.documentId))
           .where(where)
-          .orderBy(desc(emailLog.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              { createdAt: emailLog.createdAt, documentType: emailLog.documentType, recipient: emailLog.recipient, subject: emailLog.subject, status: emailLog.status },
+              [desc(emailLog.createdAt)],
+              emailLog.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db.select({ total: count() }).from(emailLog).where(where),

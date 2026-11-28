@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { dimensionFields } from "./dimensions.js";
 import { vatRateSchema } from "./vat.js";
-import { listQuerySchema, salesOrderStatusListParam, statusListParam } from "./list.js";
+import { listQuerySchema, salesOrderStatusListParam, sortParam, statusListParam } from "./list.js";
 import { configuratorSelectionSchema, orderRowConfigurationInputSchema } from "./configurator.js";
 
 import { blankSafe, numericMax, numericStep } from "./coerce.js";
@@ -89,7 +89,10 @@ export const listSalesOrdersQuerySchema = listQuerySchema.extend({
   // before that day (inclusive — late ones too; undated never), and
   // sort=delivery lists them earliest first (then the order number).
   deliveryTo: z.string().date().optional(),
-  sort: z.enum(["delivery"]).optional(),
+  // Sortering (sortParam): the list's columns; delivery = Nästa leveransdatum
+  // (Översikten's cards use sort=delivery), displayNumber = what Offert shows
+  // (the OF- number once there is one).
+  sort: sortParam(["orderNumber", "displayNumber", "customerName", "status", "currency", "delivery", "quoteValidUntil"]),
   // Adds openRowCount (rows still short of their ordered quantity) to each
   // row — an extra correlated subquery, so it's opt-in. Mirrors
   // listPurchaseOrdersQuerySchema's withOpenRows (see its comment for the
@@ -660,7 +663,15 @@ export type InvoiceStatus = z.infer<typeof invoiceStatusSchema>;
 export const invoiceTypeSchema = z.enum(["invoice", "credit"]);
 export type InvoiceType = z.infer<typeof invoiceTypeSchema>;
 
+// Kunder: the plain list query plus a sort (also GET /customers/csv).
+export const listCustomersQuerySchema = listQuerySchema.extend({
+  sort: sortParam(["customerNumber", "name", "city", "currency", "active"]),
+});
+export type ListCustomersQuery = z.infer<typeof listCustomersQuerySchema>;
+
 export const listInvoicesQuerySchema = listQuerySchema.extend({
+  // Sortering (sortParam): amount = Belopp (net + moms).
+  sort: sortParam(["invoiceNumber", "type", "customerName", "invoiceDate", "dueDate", "amount", "status", "einvoiceStatus"]),
   status: statusListParam(invoiceStatusSchema.options),
   type: invoiceTypeSchema.optional(),
   customerId: z.string().uuid().optional(),
@@ -765,6 +776,8 @@ export type CreateCreditInvoiceInput = z.infer<typeof createCreditInvoiceSchema>
 // z.coerce.boolean() for overdueOnly — that turns the string "false" into true
 // (same pitfall as the kontoplan's includeInactive query param).
 export const listOpenInvoicesQuerySchema = listQuerySchema.extend({
+  // Sortering (sortParam): the amounts are the derived ones (open = what is left).
+  sort: sortParam(["invoiceNumber", "customerName", "type", "dueDate", "grossAmount", "openAmount", "openAmountSek", "reminderCount"]),
   customerId: z.string().uuid().optional(),
   overdueOnly: z
     .enum(["true", "false"])
@@ -774,6 +787,8 @@ export const listOpenInvoicesQuerySchema = listQuerySchema.extend({
 export type ListOpenInvoicesQuery = z.infer<typeof listOpenInvoicesQuerySchema>;
 
 export const listPaymentsQuerySchema = listQuerySchema.extend({
+  // Sortering (sortParam): status = registered/cancelled, verificationDisplayNumber = series, year, number.
+  sort: sortParam(["paymentNumber", "paymentDate", "customerName", "amount", "amountSek", "bankAccountNumber", "verificationDisplayNumber", "status"]),
   customerId: z.string().uuid().optional(),
 });
 export type ListPaymentsQuery = z.infer<typeof listPaymentsQuerySchema>;
@@ -866,7 +881,10 @@ export const updatePriceListSchema = createPriceListSchema
   .refine((data) => Object.keys(data).length > 0, "At least one field must be provided");
 export type UpdatePriceListInput = z.infer<typeof updatePriceListSchema>;
 
-export const listPriceListsQuerySchema = listQuerySchema;
+export const listPriceListsQuerySchema = listQuerySchema.extend({
+  // Sortering (sortParam)
+  sort: sortParam(["code", "name", "description", "currency", "rowCount"]),
+});
 export type ListPriceListsQuery = z.infer<typeof listPriceListsQuerySchema>;
 
 // Row prices are entered and stored in the article's BASE unit.

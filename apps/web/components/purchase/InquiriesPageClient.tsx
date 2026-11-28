@@ -6,7 +6,8 @@ import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { ListExportLink, ListToolbar, Pagination, ListMultiFilter } from "../ui/ListControls";
+import { ListExportLink, ListToolbar, ListMultiFilter } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { INQUIRY_FILTER } from "../../lib/statusFilters";
 import { useListColumns } from "../ui/ListColumns";
 import { NewInquiryForm } from "./NewInquiryForm";
@@ -17,16 +18,18 @@ import { HelpLink } from "../ui/HelpLink";
 import { useNewFromQuery } from "../../lib/useNewFromQuery";
 import { TopbarLink } from "../ui/TopbarLink";
 
-export function InquiriesPageClient({ inquiries, pageSize }: { inquiries: Paged<Inquiry>; pageSize: number }) {
+export function InquiriesPageClient({ inquiries, source, pageSize }: { inquiries: Paged<Inquiry>; source: string; pageSize: number }) {
+  const list = useListRows(inquiries, source);
+  const sort = useListSort();
   const [modalOpen, setModalOpen] = useState(false);
   // + Ny … from a favourite or a hub link (?ny=1).
   useNewFromQuery(() => setModalOpen(true));
 
   const view = useListColumns([
-    { key: "inquiryNumber", label: "Nummer", width: "140px" },
-    { key: "supplierName", label: "Leverantör", width: "1fr" },
-    { key: "status", label: "Status", width: "160px" },
-    { key: "expectedDeliveryDate", label: "Önskat leveransdatum", width: "180px" },
+    { key: "inquiryNumber", label: "Nummer", width: "140px", sortKey: "inquiryNumber" },
+    { key: "supplierName", label: "Leverantör", width: "1fr", sortKey: "supplierName" },
+    { key: "status", label: "Status", width: "160px", sortKey: "status" },
+    { key: "expectedDeliveryDate", label: "Önskat leveransdatum", width: "180px", sortKey: "expectedDeliveryDate" },
   ]);
 
   return (
@@ -55,7 +58,8 @@ export function InquiriesPageClient({ inquiries, pageSize }: { inquiries: Paged<
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={inquiries.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga förfrågningar matchar sökningen"
         renderCell={(inquiry, key) => {
           switch (key) {
@@ -79,7 +83,7 @@ export function InquiriesPageClient({ inquiries, pageSize }: { inquiries: Paged<
         }}
       />
 
-      <Pagination total={inquiries.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny förfrågan">
         <NewInquiryForm />

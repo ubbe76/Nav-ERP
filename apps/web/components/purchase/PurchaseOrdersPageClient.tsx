@@ -8,7 +8,8 @@ import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { NewPurchaseOrderForm } from "./NewPurchaseOrderForm";
-import { FINISHED_HIDDEN_HINT, ListExportLink, ListFilterSelect, ListToolbar, Pagination, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
+import { FINISHED_HIDDEN_HINT, ListExportLink, ListFilterSelect, ListToolbar, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { PURCHASE_ORDER_FILTER } from "../../lib/statusFilters";
 import { useListColumns } from "../ui/ListColumns";
 import { PURCHASE_ORDER_STATUS_PILL, type Paged, type PurchaseOrder, type SupplierConfirmation } from "../../lib/types";
@@ -28,21 +29,23 @@ const SUPPLIER_CONFIRMATION: Record<SupplierConfirmation, string> = {
   none: "Nej",
 };
 
-export function PurchaseOrdersPageClient({ orders, pageSize }: { orders: Paged<PurchaseOrder>; pageSize: number }) {
+export function PurchaseOrdersPageClient({ orders, source, pageSize }: { orders: Paged<PurchaseOrder>; source: string; pageSize: number }) {
   // ?ny=1 (the "+ Ny inköpsorder" link on the Inköp page) opens the form at once.
   const [modalOpen, setModalOpen] = useState(useSearchParams().get("ny") === "1");
 
   const finishedHidden = useFinishedHidden(PURCHASE_ORDER_FILTER);
+  const list = useListRows(orders, source);
+  const sort = useListSort();
   const view = useListColumns([
     // As tight as the contents allow, so the table fits beside the module
     // panel at 1280 px; Leverantör takes the rest. The long heading of
     // Bekräftad av leverantör wraps over its Ja/Delvis/Nej.
-    { key: "orderNumber", label: "Ordernummer", width: "100px" },
-    { key: "supplierName", label: "Leverantör", width: "minmax(140px, 1fr)" },
-    { key: "status", label: "Status", width: "130px" },
-    { key: "currency", label: "Valuta", width: "60px" },
-    { key: "expectedDeliveryDate", label: "Leveransdatum", width: "110px" },
-    { key: "supplierConfirmation", label: "Bekräftad av leverantör", width: "130px" },
+    { key: "orderNumber", label: "Ordernummer", width: "100px", sortKey: "orderNumber" },
+    { key: "supplierName", label: "Leverantör", width: "minmax(140px, 1fr)", sortKey: "supplierName" },
+    { key: "status", label: "Status", width: "130px", sortKey: "status" },
+    { key: "currency", label: "Valuta", width: "60px", sortKey: "currency" },
+    { key: "expectedDeliveryDate", label: "Leveransdatum", width: "110px", sortKey: "delivery" },
+    { key: "supplierConfirmation", label: "Bekräftad av leverantör", width: "130px", sortKey: "supplierConfirmation" },
   ]);
 
   return (
@@ -80,7 +83,8 @@ export function PurchaseOrdersPageClient({ orders, pageSize }: { orders: Paged<P
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={orders.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText={`Inga ordrar matchar sökningen${finishedHidden ? `. ${FINISHED_HIDDEN_HINT}` : ""}`}
         renderCell={(order, key) => {
           switch (key) {
@@ -113,7 +117,7 @@ export function PurchaseOrdersPageClient({ orders, pageSize }: { orders: Paged<P
         }}
       />
 
-      <Pagination total={orders.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny inköpsorder">
         <NewPurchaseOrderForm />

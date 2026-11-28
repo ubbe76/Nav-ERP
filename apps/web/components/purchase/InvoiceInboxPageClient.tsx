@@ -8,7 +8,8 @@ import { StatusPill } from "../ui/StatusPill";
 import { Button } from "../ui/Button";
 import { GatedLink } from "../ui/GatedLink";
 import { FormError } from "../ui/Form";
-import { ListFilterSelect, ListToolbar, Pagination, useListNavigation } from "../ui/ListControls";
+import { ListFilterSelect, ListToolbar, useListNavigation } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
@@ -49,7 +50,9 @@ async function uploadScans(files: File[]): Promise<InvoiceScanUploadResult> {
   return payload as InvoiceScanUploadResult;
 }
 
-export function InvoiceInboxPageClient({ scans, pageSize }: { scans: Paged<InvoiceScanListRow>; pageSize: number }) {
+export function InvoiceInboxPageClient({ scans, source, pageSize }: { scans: Paged<InvoiceScanListRow>; source: string; pageSize: number }) {
+  const list = useListRows(scans, source);
+  const sort = useListSort();
   const router = useRouter();
   const can = useCan();
   const canWrite = can(["inkop"]);
@@ -94,13 +97,13 @@ export function InvoiceInboxPageClient({ scans, pageSize }: { scans: Paged<Invoi
   const waiting = tab === "pending";
 
   const view = useListColumns([
-    { key: "scanNumber", label: "Nr", width: "90px" },
-    { key: "received", label: "Inkommen", width: "110px" },
-    { key: "source", label: "Källa", width: "minmax(0, 1fr)" },
-    { key: "filename", label: "Fil", width: "minmax(0, 1.2fr)" },
-    { key: "supplierName", label: "Leverantör", width: "minmax(0, 1.2fr)" },
-    { key: "invoiceNumber", label: "Fakturanr", width: "120px" },
-    { key: "grossAmount", label: "Att betala", width: "130px", align: "right" as const },
+    { key: "scanNumber", label: "Nr", width: "90px", sortKey: "scanNumber" },
+    { key: "received", label: "Inkommen", width: "110px", sortKey: "received" },
+    { key: "source", label: "Källa", width: "minmax(0, 1fr)", sortKey: "source" },
+    { key: "filename", label: "Fil", width: "minmax(0, 1.2fr)", sortKey: "filename" },
+    { key: "supplierName", label: "Leverantör", width: "minmax(0, 1.2fr)", sortKey: "supplierName" },
+    { key: "invoiceNumber", label: "Fakturanr", width: "120px", sortKey: "invoiceNumber" },
+    { key: "grossAmount", label: "Att betala", width: "130px", align: "right" as const, sortKey: "grossAmount" },
     { key: "status", label: "Status", width: "minmax(130px, 1fr)" },
   ]);
 
@@ -229,7 +232,11 @@ export function InvoiceInboxPageClient({ scans, pageSize }: { scans: Paged<Invoi
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={scans.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{
+          grossAmount: (scan) => (scan.grossAmount === null ? null : { value: Number(scan.grossAmount), kind: "money", unit: scan.currency ?? "SEK" }),
+        }}
         emptyText={
           waiting ? "Inga fakturor att granska — ladda upp en faktura ovan" : "Inga fakturor matchar sökningen"
         }
@@ -285,7 +292,7 @@ export function InvoiceInboxPageClient({ scans, pageSize }: { scans: Paged<Invoi
         }}
       />
 
-      <Pagination total={scans.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

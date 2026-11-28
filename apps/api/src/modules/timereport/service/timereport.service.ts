@@ -6,6 +6,7 @@ import type {
   CreateEmployeeInput,
   CreateTimeReportInput,
   ListQuery,
+  ListTimeReportsQuery,
   SessionHistoryQuery,
   StampInInput,
   StampOutInput,
@@ -657,7 +658,7 @@ export function createTimeReportService(
       return repo.createTimeReport(input, createdBy);
     },
 
-    async listTimeReports(query: ListQuery) {
+    async listTimeReports(query: ListTimeReportsQuery) {
       return repo.listTimeReports(query);
     },
 

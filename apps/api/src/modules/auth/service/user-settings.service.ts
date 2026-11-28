@@ -113,11 +113,18 @@ export function decodeOverviewCards(raw: string | undefined): OverviewCard[] | n
 // entry is the same as none. Unparseable = {}.
 // One list's entry as stored: duplicates dropped, an empty order left out,
 // nothing at all (null) when it says nothing — that is the list as built.
+// The sort (Nav som program 2, förslag 4) is kept as given — the list's API
+// checks it against its own keys when the list is read.
 function normalizeEntry(entry: ListColumnsEntry): ListColumnsEntry | null {
   const hidden = [...new Set(entry.hidden)];
   const order = [...new Set(entry.order ?? [])];
-  if (hidden.length === 0 && Object.keys(entry.widths).length === 0 && order.length === 0) return null;
-  return order.length > 0 ? { hidden, widths: entry.widths, order } : { hidden, widths: entry.widths };
+  if (hidden.length === 0 && Object.keys(entry.widths).length === 0 && order.length === 0 && !entry.sort) return null;
+  return {
+    hidden,
+    widths: entry.widths,
+    ...(order.length > 0 ? { order } : {}),
+    ...(entry.sort ? { sort: entry.sort } : {}),
+  };
 }
 
 export function decodeListColumns(raw: string | undefined): Record<string, ListColumnsEntry> {

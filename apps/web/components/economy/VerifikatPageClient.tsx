@@ -10,7 +10,8 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Field, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint } from "../ui/Form";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { API_URL, apiFetch } from "../../lib/api";
@@ -32,15 +33,19 @@ import { ExportMenu } from "../ui/ExportMenu";
 
 export function VerifikatPageClient({
   verifications,
+  source,
   fiscalYears,
   series,
   pageSize,
 }: {
   verifications: Paged<VerificationListRow>;
+  source: string;
   fiscalYears: FiscalYear[];
   series: VerificationSeries[];
   pageSize: number;
 }) {
+  const list = useListRows(verifications, source);
+  const sort = useListSort();
   const [templateOpen, setTemplateOpen] = useState(false);
   const [allocateOpen, setAllocateOpen] = useState(false);
   const searchParams = useSearchParams();
@@ -55,12 +60,12 @@ export function VerifikatPageClient({
   }
 
   const view = useListColumns([
-    { key: "displayNumber", label: "Nummer", width: "140px" },
-    { key: "date", label: "Datum", width: "110px" },
-    { key: "description", label: "Beskrivning", width: "1.4fr" },
-    { key: "seriesCode", label: "Serie", width: "90px" },
-    { key: "yearLabel", label: "Räkenskapsår", width: "130px" },
-    { key: "status", label: "Status", width: "120px" },
+    { key: "displayNumber", label: "Nummer", width: "140px", sortKey: "displayNumber" },
+    { key: "date", label: "Datum", width: "110px", sortKey: "date" },
+    { key: "description", label: "Beskrivning", width: "1.4fr", sortKey: "description" },
+    { key: "seriesCode", label: "Serie", width: "90px", sortKey: "seriesCode" },
+    { key: "yearLabel", label: "Räkenskapsår", width: "130px", sortKey: "yearLabel" },
+    { key: "status", label: "Status", width: "120px", sortKey: "status" },
   ]);
 
   return (
@@ -133,7 +138,8 @@ export function VerifikatPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={verifications.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga verifikat matchar sökningen"
         renderCell={(v, key) => {
           switch (key) {
@@ -161,7 +167,7 @@ export function VerifikatPageClient({
         }}
       />
 
-      <Pagination total={verifications.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={templateOpen} onClose={() => setTemplateOpen(false)} title="Ny från mall" compact>
         <NewFromTemplateForm />

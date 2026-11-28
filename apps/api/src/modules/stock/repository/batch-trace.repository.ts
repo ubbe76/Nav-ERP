@@ -24,6 +24,7 @@ import { ilikePattern, type ListStockBatchesQuery, type StockBatchListRow, type 
 import type { BatchTraceReader, TraceMoEdge } from "../service/batch-trace.js";
 import { isBatchExpired } from "../service/outflow-allocation.js";
 import { trackedSql } from "../service/batch-tracking.js";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { addDays } from "../../system/service/delivery-days.js";
 import { batchExpiryHorizon, expiringBatchCondition } from "./batch-expiry.js";
 import { receiptReceivedAt } from "./valued-at.js";
@@ -407,10 +408,27 @@ export async function listStockBatches(
       .innerJoin(units, eq(units.id, articles.unitId))
       .where(where)
       .orderBy(
-        // With the filter: the date first (the avisering's order).
-        ...(query.expiry ? [asc(stockBatches.expiresOn), asc(articles.articleNumber)] : [desc(stockBatches.createdAt)]),
-        asc(stockBatches.batchNumber),
-        asc(stockBatches.id)
+        ...listSortOrder(
+          query.sort,
+          {
+            batchNumber: stockBatches.batchNumber,
+            articleNumber: [articles.articleNumber, articles.name],
+            kind: stockBatches.kind,
+            origin: stockBatches.origin,
+            expiresOn: stockBatches.expiresOn,
+            createdAt: stockBatches.createdAt,
+            // The physical balance, the same sum the page shows (a scalar
+            // subquery — the list itself is not grouped).
+            quantity: sql`(select coalesce(sum(st.quantity_delta), 0) from stock_transactions st where st.batch_id = ${stockBatches.id})`,
+          },
+          [
+            // With the filter: the date first (the avisering's order).
+            ...(query.expiry ? [asc(stockBatches.expiresOn), asc(articles.articleNumber)] : [desc(stockBatches.createdAt)]),
+            asc(stockBatches.batchNumber),
+            asc(stockBatches.id),
+          ],
+          stockBatches.id
+        )
       )
       .limit(query.limit)
       .offset(query.offset),

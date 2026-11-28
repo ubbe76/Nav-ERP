@@ -11,7 +11,8 @@ import { Table } from "../ui/Table";
 import { useCan } from "../PermissionsProvider";
 import { apiFetch } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
-import { ListExportLink, ListFilterSelect, ListToggleFilter, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToggleFilter, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { currencyLabel, formatRate, SEK } from "../../lib/currency";
@@ -44,27 +45,31 @@ function unpayable(row: OpenSupplierInvoiceRow): string | null {
 
 export function OpenSupplierInvoicesPageClient({
   openInvoices,
+  source,
   suppliers,
   pageSize,
   bankMissing,
 }: {
   openInvoices: Paged<OpenSupplierInvoiceRow>;
+  source: string;
   suppliers: Supplier[];
   pageSize: number;
   bankMissing: string[];
 }) {
   const router = useRouter();
   const can = useCan();
+  const list = useListRows(openInvoices, source);
+  const sort = useListSort();
   // Kept as rows (not ids) so the selection survives paging and filtering.
   const [selected, setSelected] = useState<Map<string, OpenSupplierInvoiceRow>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const selectedRows = [...selected.values()];
-  const visibleIds = new Set(openInvoices.rows.map((r) => r.id));
+  const visibleIds = new Set(list.rows.map((r) => r.id));
   const offPage = selectedRows.filter((r) => !visibleIds.has(r.id)).length;
   // Never one sum over several currencies.
   const selectedTotal = formatCurrencyAmounts(sumByCurrency(selectedRows, (r) => ({ currency: r.currency, amount: r.openAmount })));
-  const anyForeign = openInvoices.rows.some((r) => r.currency !== SEK);
+  const anyForeign = list.rows.some((r) => r.currency !== SEK);
 
   function toggle(row: OpenSupplierInvoiceRow) {
     setSelected((current) => {
@@ -92,16 +97,16 @@ export function OpenSupplierInvoicesPageClient({
 
   const view = useListColumns([
     { key: "select", label: "", width: "40px" },
-    { key: "registrationNumber", label: "Faktura", width: "1fr" },
-    { key: "supplierName", label: "Leverantör", width: "1.4fr" },
-    { key: "dueDate", label: "Förfallodatum", width: "150px" },
-    { key: "grossAmount", label: "Belopp", width: "130px", align: "right" as const },
-    { key: "openAmount", label: "Öppet belopp", width: "130px", align: "right" as const },
+    { key: "registrationNumber", label: "Faktura", width: "1fr", sortKey: "registrationNumber" },
+    { key: "supplierName", label: "Leverantör", width: "1.4fr", sortKey: "supplierName" },
+    { key: "dueDate", label: "Förfallodatum", width: "150px", sortKey: "dueDate" },
+    { key: "grossAmount", label: "Belopp", width: "130px", align: "right" as const, sortKey: "grossAmount" },
+    { key: "openAmount", label: "Öppet belopp", width: "130px", align: "right" as const, sortKey: "openAmount" },
     // Valuta: the open amount's booked SEK value — the column to add up.
     // Only when the page has an invoice in another currency; for SEK it
     // would repeat Öppet belopp.
-    ...(anyForeign ? [{ key: "openAmountSek", label: "Öppet i SEK", width: "130px", align: "right" as const }] : []),
-    { key: "paymentBatch", label: "Betalfil", width: "110px" },
+    ...(anyForeign ? [{ key: "openAmountSek", label: "Öppet i SEK", width: "130px", align: "right" as const, sortKey: "openAmountSek" }] : []),
+    { key: "paymentBatch", label: "Betalfil", width: "110px", sortKey: "paymentBatch" },
   ]);
 
   return (
@@ -149,7 +154,13 @@ export function OpenSupplierInvoicesPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={openInvoices.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{
+          grossAmount: (row) => ({ value: row.grossAmount, kind: "money", unit: row.currency }),
+          openAmount: (row) => ({ value: row.openAmount, kind: "money", unit: row.currency }),
+          openAmountSek: (row) => (row.openAmountSek === null ? null : { value: row.openAmountSek, kind: "money", unit: SEK }),
+        }}
         emptyText="Inga öppna poster matchar sökningen"
         renderCell={(row, key) => {
           switch (key) {
@@ -211,7 +222,7 @@ export function OpenSupplierInvoicesPageClient({
         }}
       />
 
-      <Pagination total={openInvoices.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

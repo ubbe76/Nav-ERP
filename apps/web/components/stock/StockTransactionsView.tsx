@@ -1,6 +1,7 @@
 "use client";
 
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination, useListNavigation } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar, useListNavigation } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { GatedLink } from "../ui/GatedLink";
@@ -22,6 +23,7 @@ interface Props {
   transactions: Paged<StockTransaction>;
   locations: StockLocation[];
   article: { id: string; articleNumber: string; name: string } | null;
+  source: string;
   pageSize: number;
 }
 
@@ -59,29 +61,34 @@ const money = (value: string | null) =>
 // value stays at two.
 const unitPrice = (value: string | null) => (value === null ? "—" : formatUnitPrice(value));
 
-export function StockTransactionsView({ transactions, locations, article, pageSize }: Props) {
+export function StockTransactionsView({ transactions, locations, article, source, pageSize }: Props) {
+  const list = useListRows(transactions, source);
+  const sort = useListSort();
   const placeLabels = usePlaceLabels();
   const { params, setFilter } = useListNavigation();
   const can = useCan();
   const showCost = can(["ekonomi"]);
-  // Saldo only exists with an article filter (the API sends null otherwise).
-  const showBalance = article !== null;
+  // Saldo only exists with an article filter (the API sends null otherwise),
+  // and it is the running balance in the log's own order (newest first): in
+  // any other sort the rows are not neighbours in time and a column of
+  // balances reads as a running one — it is hidden then.
+  const showBalance = article !== null && (sort.value === null || sort.value.replace(/^-/, "") === "date");
 
   // Batch (#8): the column appears once a row carries a batch or the log is
   // filtered on one — an installation without batches looks as before.
   const batchFilter = params.get("batch");
-  const showBatch = batchFilter !== null || transactions.rows.some((r) => r.batchNumber);
+  const showBatch = batchFilter !== null || list.rows.some((r) => r.batchNumber);
 
   const columns = [
-    { key: "createdAt", label: "Datum", width: "150px" },
-    { key: "articleNumber", label: "Artikel", width: "minmax(160px, 1fr)" },
-    { key: "locationName", label: "Lagerplats", width: "140px" },
-    ...(showBatch ? [{ key: "batch", label: "Batch", width: "120px" }] : []),
-    { key: "transactionType", label: "Typ", width: "170px" },
-    { key: "quantityDelta", label: "Mängd", width: "80px", align: "right" as const },
+    { key: "createdAt", label: "Datum", width: "150px", sortKey: "date" },
+    { key: "articleNumber", label: "Artikel", width: "minmax(160px, 1fr)", sortKey: "articleNumber" },
+    { key: "locationName", label: "Lagerplats", width: "140px", sortKey: "locationName" },
+    ...(showBatch ? [{ key: "batch", label: "Batch", width: "120px", sortKey: "batchNumber" }] : []),
+    { key: "transactionType", label: "Typ", width: "170px", sortKey: "type" },
+    { key: "quantityDelta", label: "Mängd", width: "80px", align: "right" as const, sortKey: "quantityDelta" },
     ...(showBalance ? [{ key: "balance", label: "Saldo", width: "80px", align: "right" as const }] : []),
     { key: "reference", label: "Källa", width: "130px" },
-    { key: "createdByName", label: "Vem", width: "120px" },
+    { key: "createdByName", label: "Vem", width: "120px", sortKey: "createdByName" },
     ...(showCost
       ? [
           { key: "unitCost", label: "À-pris", width: "90px", align: "right" as const },
@@ -169,7 +176,13 @@ export function StockTransactionsView({ transactions, locations, article, pageSi
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={transactions.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{
+          quantityDelta: (row) => ({ value: Number(row.quantityDelta), kind: "quantity", unit: row.unitCode }),
+          // null when the cost is hidden (no ekonomi) or the row has none.
+          value: (row) => (row.value === null ? null : { value: Number(row.value), kind: "money", unit: "SEK" }),
+        }}
         emptyText="Inga transaktioner matchar filtren"
         renderCell={(row, key) => {
           switch (key) {
@@ -230,7 +243,7 @@ export function StockTransactionsView({ transactions, locations, article, pageSi
         }}
       />
 
-      <Pagination total={transactions.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

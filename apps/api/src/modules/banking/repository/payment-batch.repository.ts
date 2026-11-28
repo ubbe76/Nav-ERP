@@ -9,6 +9,7 @@ import {
   type Db,
   type Tx,
 } from "@navet/db";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { ilikePattern, type ListPaymentBatchesQuery } from "@navet/shared";
 
 export type Executor = Db | Tx;
@@ -190,6 +191,11 @@ export function createPaymentBatchRepository(db: Db) {
       if (query.status) conditions.push(eq(paymentBatches.status, query.status));
       if (query.search) conditions.push(or(ilike(paymentBatches.batchNumber, ilikePattern(query.search)))!);
       const where = conditions.length > 0 ? and(...conditions) : undefined;
+      // Aggregates, shared by the select and the sort (the query is grouped).
+      const itemCount = sql<number>`COUNT(${paymentBatchItems.id}) FILTER (WHERE ${paymentBatchItems.status} <> 'cancelled')`;
+      const confirmedCount = sql<number>`COUNT(${paymentBatchItems.id}) FILTER (WHERE ${paymentBatchItems.status} = 'confirmed')`;
+      const totalAmount = sql<string>`COALESCE(SUM(${paymentBatchItems.amount}) FILTER (WHERE ${paymentBatchItems.status} <> 'cancelled' AND ${paymentBatchItems.currency} = 'SEK'), 0)`;
+      const earliestExecutionDate = min(paymentBatchItems.executionDate);
       const [rows, totals] = await Promise.all([
         db
           .select({
@@ -198,22 +204,37 @@ export function createPaymentBatchRepository(db: Db) {
             status: paymentBatches.status,
             createdAt: paymentBatches.createdAt,
             exportedAt: paymentBatches.exportedAt,
-            itemCount: sql<number>`COUNT(${paymentBatchItems.id}) FILTER (WHERE ${paymentBatchItems.status} <> 'cancelled')`,
-            confirmedCount: sql<number>`COUNT(${paymentBatchItems.id}) FILTER (WHERE ${paymentBatchItems.status} = 'confirmed')`,
+            itemCount,
+            confirmedCount,
             // SEK rows only — rows in another currency are in totalsByCurrency.
-            totalAmount: sql<string>`COALESCE(SUM(${paymentBatchItems.amount}) FILTER (WHERE ${paymentBatchItems.status} <> 'cancelled' AND ${paymentBatchItems.currency} = 'SEK'), 0)`,
+            totalAmount,
             totalsByCurrency: sql<{ currency: string; amount: string }[] | null>`(
               SELECT json_agg(json_build_object('currency', t.currency, 'amount', t.amount) ORDER BY t.currency)
               FROM (SELECT i.currency, SUM(i.amount)::text AS amount FROM payment_batch_items i
                     WHERE i.batch_id = "payment_batches"."id" AND i.status <> 'cancelled' GROUP BY i.currency) t
             )`,
-            earliestExecutionDate: min(paymentBatchItems.executionDate),
+            earliestExecutionDate,
           })
           .from(paymentBatches)
           .leftJoin(paymentBatchItems, eq(paymentBatchItems.batchId, paymentBatches.id))
           .where(where)
           .groupBy(paymentBatches.id)
-          .orderBy(desc(paymentBatches.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                batchNumber: paymentBatches.batchNumber,
+                status: paymentBatches.status,
+                itemCount,
+                totalAmount,
+                earliestExecutionDate,
+                exportedAt: paymentBatches.exportedAt,
+                confirmedCount,
+              },
+              [desc(paymentBatches.createdAt)],
+              paymentBatches.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db.select({ total: count() }).from(paymentBatches).where(where),

@@ -57,7 +57,7 @@ import {
   type CreateSalesOrderRowInput,
   type CustomerPriceInput,
   type ListPriceListsQuery,
-  type ListQuery,
+  type ListCustomersQuery,
   type ListSalesOrdersQuery,
   splitLateFilter,
   type NewDeliveryAddressInput,
@@ -638,6 +638,8 @@ function overDeliveryUpdate(
   };
 }
 
+import { listSortOrder } from "../../system/repository/list-sort.js";
+
 export function createSalesRepository(db: Db) {
   return {
     // The customer number comes from the "customer" number series unless the
@@ -773,7 +775,7 @@ export function createSalesRepository(db: Db) {
       return row !== undefined;
     },
 
-    async listCustomers(query: ListQuery) {
+    async listCustomers(query: ListCustomersQuery) {
       const pattern = query.search ? ilikePattern(query.search) : null;
       const where = pattern
         ? or(
@@ -786,7 +788,26 @@ export function createSalesRepository(db: Db) {
           )
         : undefined;
       const [rows, totalRows] = await Promise.all([
-        db.select().from(customers).where(where).orderBy(asc(customers.name)).limit(query.limit).offset(query.offset),
+        db
+          .select()
+          .from(customers)
+          .where(where)
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                customerNumber: customers.customerNumber,
+                name: customers.name,
+                city: customers.city,
+                currency: customers.currency,
+                active: customers.active,
+              },
+              [asc(customers.name)],
+              customers.id
+            )
+          )
+          .limit(query.limit)
+          .offset(query.offset),
         db.select({ total: count() }).from(customers).where(where),
       ]);
       return { rows, total: totalRows[0]!.total };
@@ -1389,9 +1410,21 @@ export function createSalesRepository(db: Db) {
           .leftJoin(lostByUser, eq(lostByUser.id, salesOrders.lostBy))
           .where(where)
           .orderBy(
-            ...(query.sort === "delivery"
-              ? [sql`${nextDeliveryDateSql} asc nulls last`, asc(salesOrders.orderNumber)]
-              : [desc(salesOrders.orderNumber)])
+            ...listSortOrder(
+              query.sort,
+              {
+                orderNumber: salesOrders.orderNumber,
+                // Offert shows the OF- number once the quote has one.
+                displayNumber: sql`coalesce(${salesOrders.quoteNumber}, ${salesOrders.orderNumber})`,
+                customerName: customers.name,
+                status: salesOrders.status,
+                currency: salesOrders.currency,
+                delivery: [nextDeliveryDateSql, salesOrders.orderNumber],
+                quoteValidUntil: salesOrders.quoteValidUntil,
+              },
+              [desc(salesOrders.orderNumber)],
+              salesOrders.id
+            )
           )
           .limit(query.limit)
           .offset(query.offset),
@@ -2851,6 +2884,7 @@ export function createSalesRepository(db: Db) {
     },
 
     async listPriceLists(query: ListPriceListsQuery) {
+      const rowCountSql = sql<number>`(select count(*)::int from ${priceListRows} r where r.price_list_id = ${priceLists}.id)`;
       const conditions = [];
       if (query.search) {
         const pattern = ilikePattern(query.search);
@@ -2865,11 +2899,24 @@ export function createSalesRepository(db: Db) {
             // Same correlated-subquery shape as listProductionGroups'
             // workCenterCount — the table-qualified `.id` matters, an
             // unqualified one would resolve against the subquery's own table.
-            rowCount: sql<number>`(select count(*)::int from ${priceListRows} r where r.price_list_id = ${priceLists}.id)`,
+            rowCount: rowCountSql,
           })
           .from(priceLists)
           .where(where)
-          .orderBy(asc(priceLists.code))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                code: priceLists.code,
+                name: priceLists.name,
+                description: priceLists.description,
+                currency: priceLists.currency,
+                rowCount: rowCountSql,
+              },
+              [asc(priceLists.code)],
+              priceLists.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db.select({ total: count() }).from(priceLists).where(where),

@@ -11,7 +11,8 @@ import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow, FormSaved } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
-import { ListFilterSelect, ListToolbar, Pagination, useListNavigation } from "../ui/ListControls";
+import { ListFilterSelect, ListToolbar, useListNavigation } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { apiFetch } from "../../lib/api";
 import { isIsoDate } from "../../lib/bankReconciliation";
@@ -63,27 +64,31 @@ function DateRangeFilter() {
 
 export function ValutakurserPageClient({
   rates,
+  source,
   settings,
   pageSize,
 }: {
   rates: Paged<ExchangeRateEntry>;
+  source: string;
   // null for anyone but an administrator (the settings are admin-only).
   settings: ExchangeRateSettings | null;
   pageSize: number;
 }) {
   const router = useRouter();
+  const list = useListRows(rates, source);
+  const sort = useListSort();
   const [fetchOpen, setFetchOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const hasRiksbankRates = rates.rows.some((rate) => rate.source === "riksbank");
+  const hasRiksbankRates = list.rows.some((rate) => rate.source === "riksbank");
 
   const view = useListColumns([
-    { key: "date", label: "Datum", width: "120px" },
-    { key: "currency", label: "Valuta", width: "90px" },
-    { key: "rate", label: "Kurs (SEK per enhet)", width: "170px", align: "right" as const },
-    { key: "source", label: "Källa", width: "120px" },
-    { key: "createdByName", label: "Inlagd av", width: "1fr" },
-    { key: "updatedAt", label: "Ändrad", width: "120px" },
+    { key: "date", label: "Datum", width: "120px", sortKey: "date" },
+    { key: "currency", label: "Valuta", width: "90px", sortKey: "currency" },
+    { key: "rate", label: "Kurs (SEK per enhet)", width: "170px", sortKey: "rate", align: "right" as const },
+    { key: "source", label: "Källa", width: "120px", sortKey: "source" },
+    { key: "createdByName", label: "Inlagd av", width: "1fr", sortKey: "createdByName" },
+    { key: "updatedAt", label: "Ändrad", width: "120px", sortKey: "updatedAt" },
   ]);
 
   return (
@@ -127,7 +132,8 @@ export function ValutakurserPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={rates.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga kurser matchar sökningen — hämta kurser från Riksbanken eller lägg in en egen kurs."
         renderCell={(rate, key) => {
           switch (key) {
@@ -155,7 +161,7 @@ export function ValutakurserPageClient({
         </FormHint>
       )}
 
-      <Pagination total={rates.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       {settings && <SettingsCard settings={settings} />}
 

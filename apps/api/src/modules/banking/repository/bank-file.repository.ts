@@ -11,6 +11,7 @@ import {
   type Db,
   type Tx,
 } from "@navet/db";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { ilikePattern, type ListBankFilesQuery } from "@navet/shared";
 
 // THE bank files of this module: the bank's camt.054 notifications. The
@@ -140,17 +141,30 @@ export function createBankFileRepository(db: Db) {
       const which = query.direction === "debit" ? outgoingEntry : query.direction === "credit" ? incomingEntry : sql`true`;
       const handled =
         query.direction === "debit" ? outgoingHandledSql : query.direction === "credit" ? incomingBookedSql : sql`(${incomingBookedSql} OR ${outgoingHandledSql})`;
+      const entries = sql<number>`(SELECT COUNT(*) FROM bank_file_entries WHERE bank_file_entries.bank_file_id = "bank_files"."id" AND ${which})`;
+      const booked = sql<number>`(SELECT COUNT(*) FROM bank_file_entries WHERE bank_file_entries.bank_file_id = "bank_files"."id" AND ${which} AND ${handled})`;
+      const ignored = sql<number>`(SELECT COUNT(*) FROM bank_file_entries WHERE bank_file_entries.bank_file_id = "bank_files"."id" AND ${which} AND bank_file_entries.ignored_at IS NOT NULL AND NOT ${handled})`;
       const [rows, totals] = await Promise.all([
         db
-          .select({
-            ...fileMeta,
-            entries: sql<number>`(SELECT COUNT(*) FROM bank_file_entries WHERE bank_file_entries.bank_file_id = "bank_files"."id" AND ${which})`,
-            booked: sql<number>`(SELECT COUNT(*) FROM bank_file_entries WHERE bank_file_entries.bank_file_id = "bank_files"."id" AND ${which} AND ${handled})`,
-            ignored: sql<number>`(SELECT COUNT(*) FROM bank_file_entries WHERE bank_file_entries.bank_file_id = "bank_files"."id" AND ${which} AND bank_file_entries.ignored_at IS NOT NULL AND NOT ${handled})`,
-          })
+          .select({ ...fileMeta, entries, booked, ignored })
           .from(bankFiles)
           .where(where)
-          .orderBy(desc(bankFiles.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                filename: bankFiles.filename,
+                bankCreatedAt: bankFiles.bankCreatedAt,
+                createdAt: bankFiles.createdAt,
+                entries,
+                // The Hanterade column shows booked + ignored.
+                booked: sql`(${booked} + ${ignored})`,
+                unhandled: sql`(${entries} - ${booked} - ${ignored})`,
+              },
+              [desc(bankFiles.createdAt)],
+              bankFiles.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db.select({ total: count() }).from(bankFiles).where(where),

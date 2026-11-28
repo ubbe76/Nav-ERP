@@ -5,8 +5,8 @@ import { TableView } from "../../../components/split/ListViewToggle";
 import { listPageView } from "../../../lib/listViewServer";
 import { InquiriesPageClient } from "../../../components/purchase/InquiriesPageClient";
 import { apiGet } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { Inquiry, Paged } from "../../../lib/types";
 
 export default async function InquiriesPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -15,16 +15,13 @@ export default async function InquiriesPage(props: { searchParams: Promise<PageS
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/inkop/forfragningar", searchParams)) === "list") return <SplitListPage list="/inkop/forfragningar" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
-  const inquiries = await apiGet<Paged<Inquiry>>(
-    `/api/v1/inquiries${listApiQuery(searchParams, ["status"], pageSize)}`,
-    cookieHeader
-  );
+  const { source, pageSize } = await listRequest("/inkop/forfragningar", "/api/v1/inquiries", searchParams, ["status"]);
+  const inquiries = await apiGet<Paged<Inquiry>>(source, cookieHeader);
 
   return (
     <AppShell>
       <TableView list="/inkop/forfragningar">
-        <InquiriesPageClient inquiries={inquiries} pageSize={pageSize} />
+        <InquiriesPageClient inquiries={inquiries} source={source} pageSize={pageSize} />
       </TableView>
     </AppShell>
   );

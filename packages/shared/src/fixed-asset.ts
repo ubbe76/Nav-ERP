@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 import { blankSafe, INT4_MAX, numericMax, numericStep } from "./coerce.js";
 
 // Anläggningsregister (ekonomi etapp 2, delprojekt 2). Months travel as
@@ -47,6 +47,8 @@ export type UpdateFixedAssetCategoryInput = z.infer<typeof updateFixedAssetCateg
 export const listFixedAssetsQuerySchema = listQuerySchema.extend({
   status: fixedAssetStatusSchema.optional(),
   categoryId: z.string().uuid().optional(),
+  // Sortering (sortParam): the register's columns; Bokfört värde is cost minus the active depreciation, in SQL.
+  sort: sortParam(["assetNumber", "name", "categoryName", "acquisitionDate", "acquisitionCost", "accumulated", "bookValue", "status"]),
 });
 export type ListFixedAssetsQuery = z.infer<typeof listFixedAssetsQuerySchema>;
 

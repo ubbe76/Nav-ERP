@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { alias } from "drizzle-orm/pg-core";
 import {
   accountingPeriods,
@@ -359,7 +360,20 @@ export function createEconomyRepository(db: Db) {
       const where = conditions.length > 0 ? and(...conditions) : undefined;
 
       const [rows, totalRows] = await Promise.all([
-        db.select().from(accounts).where(where).orderBy(asc(accounts.number)).limit(query.limit).offset(query.offset),
+        db
+          .select()
+          .from(accounts)
+          .where(where)
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              { number: accounts.number, name: accounts.name, vatBox: accounts.vatBox, costCenter: accounts.costCenterRequired, active: accounts.active },
+              [asc(accounts.number)],
+              accounts.id
+            )
+          )
+          .limit(query.limit)
+          .offset(query.offset),
         db.select({ total: count() }).from(accounts).where(where),
       ]);
       return { rows, total: totalRows[0]!.total };
@@ -595,7 +609,21 @@ export function createEconomyRepository(db: Db) {
           .innerJoin(verificationSeries, eq(verificationSeries.id, verifications.seriesId))
           .innerJoin(fiscalYears, eq(fiscalYears.id, verifications.fiscalYearId))
           .where(where)
-          .orderBy(desc(verifications.date), desc(verifications.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                displayNumber: [verificationSeries.code, fiscalYears.label, verifications.verificationNumber],
+                date: verifications.date,
+                description: verifications.description,
+                seriesCode: verificationSeries.code,
+                yearLabel: fiscalYears.label,
+                status: verifications.status,
+              },
+              [desc(verifications.date), desc(verifications.createdAt)],
+              verifications.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

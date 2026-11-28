@@ -256,3 +256,20 @@
     font-size: 16px;
   }
 }
+
+/* Under a list that fills the window (ListMore): only while more rows are
+   on their way, or when fetching them failed. */
+.moreStatus {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+.moreRetry {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent-fg);
+  text-decoration: underline;
+  cursor: pointer;
+}

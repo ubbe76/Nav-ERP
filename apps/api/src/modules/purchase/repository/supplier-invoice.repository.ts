@@ -24,6 +24,7 @@ import {
   type Db,
   type Tx,
 } from "@navet/db";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import {
   ilikePattern,
   SEK,
@@ -413,7 +414,22 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
           .leftJoin(verificationSeries, eq(verificationSeries.id, verifications.seriesId))
           .leftJoin(fiscalYears, eq(fiscalYears.id, verifications.fiscalYearId))
           .where(where)
-          .orderBy(desc(supplierInvoices.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                registrationNumber: supplierInvoices.createdAt,
+                invoiceNumber: supplierInvoices.invoiceNumber,
+                supplierName: suppliers.name,
+                invoiceDate: supplierInvoices.invoiceDate,
+                status: supplierInvoices.status,
+                grossAmount: supplierInvoices.grossAmount,
+                verificationDisplayNumber: [verificationSeries.code, fiscalYears.label, verifications.verificationNumber],
+              },
+              [desc(supplierInvoices.createdAt)],
+              supplierInvoices.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

@@ -8,7 +8,8 @@ import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { NewQuoteForm } from "./NewQuoteForm";
-import { FINISHED_HIDDEN_HINT, ListExportLink, ListToolbar, Pagination, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
+import { FINISHED_HIDDEN_HINT, ListExportLink, ListToolbar, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { QUOTE_FILTER, SALES_ORDER_FILTER } from "../../lib/statusFilters";
 import { listOutlookMark } from "../../lib/deliveryRisk";
 import { useListColumns } from "../ui/ListColumns";
@@ -24,10 +25,12 @@ import { TopbarLink } from "../ui/TopbarLink";
 
 export function SalesOrdersPageClient({
   orders,
+  source,
   pageSize,
   kind,
 }: {
   orders: Paged<SalesOrder>;
+  source: string;
   pageSize: number;
   kind: "quote" | "order";
 }) {
@@ -37,14 +40,16 @@ export function SalesOrdersPageClient({
   const detailBase = isQuote ? "/forsaljning/offerter" : "/forsaljning/ordrar";
   const statusFilter = isQuote ? QUOTE_FILTER : SALES_ORDER_FILTER;
   const finishedHidden = useFinishedHidden(statusFilter);
+  const list = useListRows(orders, source);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "orderNumber", label: isQuote ? "Offert" : "Ordernummer", width: "140px" },
-    { key: "customerName", label: "Kund", width: "1fr" },
+    { key: "orderNumber", label: isQuote ? "Offert" : "Ordernummer", width: "140px", sortKey: isQuote ? "displayNumber" : "orderNumber" },
+    { key: "customerName", label: "Kund", width: "1fr", sortKey: "customerName" },
     // Wider on the order list: the status and the leveransläge mark side by side.
-    { key: "status", label: "Status", width: isQuote ? "160px" : "280px" },
-    { key: "currency", label: "Valuta", width: "90px" },
-    { key: "expectedDeliveryDate", label: "Leveransdatum", width: "150px" },
-    ...(isQuote ? [{ key: "quoteValidUntil", label: "Giltig t.o.m.", width: "170px" }] : []),
+    { key: "status", label: "Status", width: isQuote ? "160px" : "280px", sortKey: "status" },
+    { key: "currency", label: "Valuta", width: "90px", sortKey: "currency" },
+    { key: "expectedDeliveryDate", label: "Leveransdatum", width: "150px", sortKey: "delivery" },
+    ...(isQuote ? [{ key: "quoteValidUntil", label: "Giltig t.o.m.", width: "170px", sortKey: "quoteValidUntil" }] : []),
   ]);
 
   return (
@@ -79,7 +84,8 @@ export function SalesOrdersPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={orders.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText={isQuote ? "Inga offerter matchar sökningen" : `Inga ordrar matchar sökningen${finishedHidden ? `. ${FINISHED_HIDDEN_HINT}` : ""}`}
         renderCell={(order, key) => {
           switch (key) {
@@ -124,7 +130,7 @@ export function SalesOrdersPageClient({
         }}
       />
 
-      <Pagination total={orders.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal
         open={modalOpen}

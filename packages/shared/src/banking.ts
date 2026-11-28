@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { blankSafe, numericMax, numericStep } from "./coerce.js";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 import { EU_COUNTRY_CODES } from "./vat-codes.js";
 
 // Bankfiler (ISO 20022, ekonomi etapp 2 delprojekt 4) — the shared constants,
@@ -399,7 +399,11 @@ export type UpdateBankSettingsInput = z.infer<typeof updateBankSettingsSchema>;
 export const PAYMENT_BATCH_STATUSES = ["draft", "exported", "confirmed", "cancelled"] as const;
 export type PaymentBatchStatus = (typeof PAYMENT_BATCH_STATUSES)[number];
 
-export const listPaymentBatchesQuerySchema = listQuerySchema.extend({ status: z.enum(PAYMENT_BATCH_STATUSES).optional() });
+export const listPaymentBatchesQuerySchema = listQuerySchema.extend({
+  status: z.enum(PAYMENT_BATCH_STATUSES).optional(),
+  // Sortering (sortParam): the list's columns.
+  sort: sortParam(["batchNumber", "status", "itemCount", "totalAmount", "earliestExecutionDate", "exportedAt", "confirmedCount"]),
+});
 export type ListPaymentBatchesQuery = z.infer<typeof listPaymentBatchesQuerySchema>;
 
 export const createPaymentBatchSchema = z.object({
@@ -457,7 +461,10 @@ export type NotPayableReason = "not_found" | "not_approved" | "not_open" | "cred
 
 // Bankfiler (camt.054). `direction` filters on files with entries in that
 // direction: credit = incoming payments, debit = our payments and returns.
-export const listBankFilesQuerySchema = listQuerySchema.extend({ direction: z.enum(["credit", "debit"]).optional() });
+export const listBankFilesQuerySchema = listQuerySchema.extend({
+  direction: z.enum(["credit", "debit"]).optional(),
+  sort: sortParam(["filename", "bankCreatedAt", "createdAt", "entries", "booked", "unhandled"]),
+});
 export type ListBankFilesQuery = z.infer<typeof listBankFilesQuerySchema>;
 
 export const bookIncomingEntriesSchema = z.object({

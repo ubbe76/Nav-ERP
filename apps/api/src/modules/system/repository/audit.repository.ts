@@ -1,4 +1,5 @@
 import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { listSortOrder } from "./list-sort.js";
 import { auditLog, users, type Db } from "@navet/db";
 import { ilikePattern, type ListAuditLogQuery } from "@navet/shared";
 
@@ -99,7 +100,14 @@ export function createAuditRepository(db: Db) {
           .from(auditLog)
           .leftJoin(users, eq(users.id, auditLog.userId))
           .where(where)
-          .orderBy(desc(auditLog.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              { createdAt: auditLog.createdAt, userName: users.name, entityType: auditLog.entityType, entityId: auditLog.entityId, action: auditLog.action },
+              [desc(auditLog.createdAt)],
+              auditLog.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db.select({ total: count() }).from(auditLog).where(where),

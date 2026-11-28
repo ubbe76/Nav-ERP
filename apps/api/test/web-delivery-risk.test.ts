@@ -74,9 +74,11 @@ describe("the kundorder list's Leverans i fara", () => {
       }
     };
     for (const dir of ["app", "components", "lib"]) walk(`${root}${dir}`);
-    const asking = files.filter((f) => readFileSync(f, "utf8").includes("withOutlook=true")).map((f) => f.slice(root.length)).sort();
+    // In a query string, or as a fixed param of the list's request (listRequest).
+    const asks = (text: string) => text.includes("withOutlook=true") || text.includes('withOutlook: "true"');
+    const asking = files.filter((f) => asks(readFileSync(f, "utf8"))).map((f) => f.slice(root.length)).sort();
     expect(asking).toEqual(["app/forsaljning/ordrar/page.tsx", "components/sales/SalesOrdersPageClient.tsx", "components/split/splitLists.tsx"]);
-    expect(readFileSync(`${root}app/forsaljning/ordrar/page.tsx`, "utf8")).toContain("&kind=order&withOutlook=true");
+    expect(readFileSync(`${root}app/forsaljning/ordrar/page.tsx`, "utf8")).toContain('{ kind: "order", withOutlook: "true" }');
     expect(readFileSync(`${root}components/split/splitLists.tsx`, "utf8")).toContain('api: "/api/v1/sales-orders?kind=order&withOutlook=true"');
     // The export: the kundorder list's link only (the offert list has no column).
     expect(readFileSync(`${root}components/sales/SalesOrdersPageClient.tsx`, "utf8")).toContain('${isQuote ? "" : "&withOutlook=true"}');

@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { alias } from "drizzle-orm/pg-core";
 import {
   articles,
@@ -2343,7 +2344,20 @@ export function createManufacturingRepository(db: Db) {
           .innerJoin(articles, eq(articles.id, manufacturingOrders.articleId))
           .innerJoin(units, eq(units.id, articles.unitId))
           .where(where)
-          .orderBy(query.order === "asc" ? asc(manufacturingOrders.orderNumber) : desc(manufacturingOrders.orderNumber))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                orderNumber: manufacturingOrders.orderNumber,
+                articleNumber: articles.articleNumber,
+                quantity: manufacturingOrders.quantity,
+                dueDate: manufacturingOrders.dueDate,
+                status: manufacturingOrders.status,
+              },
+              [query.order === "asc" ? asc(manufacturingOrders.orderNumber) : desc(manufacturingOrders.orderNumber)],
+              manufacturingOrders.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

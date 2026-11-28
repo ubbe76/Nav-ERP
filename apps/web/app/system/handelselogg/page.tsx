@@ -2,8 +2,8 @@ import { headers } from "next/headers";
 import { AppShell } from "../../../components/AppShell";
 import { AuditLogPageClient } from "../../../components/system/AuditLogPageClient";
 import { apiGet, getCurrentUser } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { AuditLogEntry, Paged } from "../../../lib/types";
 
 export default async function AuditLogPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -22,15 +22,12 @@ export default async function AuditLogPage(props: { searchParams: Promise<PageSe
     );
   }
 
-  const pageSize = await getListPageSize();
-  const log = await apiGet<Paged<AuditLogEntry>>(
-    `/api/v1/audit-log${listApiQuery(searchParams, ["entityType", "userId", "from", "to"], pageSize)}`,
-    cookieHeader
-  );
+  const { source, pageSize } = await listRequest("/system/handelselogg", "/api/v1/audit-log", searchParams, ["entityType", "userId", "from", "to"]);
+  const log = await apiGet<Paged<AuditLogEntry>>(source, cookieHeader);
 
   return (
     <AppShell>
-      <AuditLogPageClient log={log} pageSize={pageSize} />
+      <AuditLogPageClient log={log} source={source} pageSize={pageSize} />
     </AppShell>
   );
 }

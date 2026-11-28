@@ -5,10 +5,10 @@ import { TableView } from "../../../components/split/ListViewToggle";
 import { listPageView } from "../../../lib/listViewServer";
 import { ManufacturingOrdersPageClient } from "../../../components/manufacturing/ManufacturingOrdersPageClient";
 import { apiGet } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
+import type { PageSearchParams } from "../../../lib/listQuery";
 import { withFinishedRule } from "../../../lib/listFilter";
 import { MANUFACTURING_ORDER_FILTER } from "../../../lib/statusFilters";
-import { getListPageSize } from "../../../lib/listPageSize";
+import { listRequest } from "../../../lib/listPageSize";
 import type { ManufacturingOrder, Paged } from "../../../lib/types";
 
 export default async function ManufacturingOrdersPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -17,16 +17,18 @@ export default async function ManufacturingOrdersPage(props: { searchParams: Pro
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/tillverkning/ordrar", searchParams)) === "list") return <SplitListPage list="/tillverkning/ordrar" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
-  const orders = await apiGet<Paged<ManufacturingOrder>>(
-    `/api/v1/manufacturing-orders${listApiQuery(withFinishedRule(MANUFACTURING_ORDER_FILTER, searchParams), ["status"], pageSize)}`,
-    cookieHeader
+  const { source, pageSize } = await listRequest(
+    "/tillverkning/ordrar",
+    "/api/v1/manufacturing-orders",
+    withFinishedRule(MANUFACTURING_ORDER_FILTER, searchParams),
+    ["status"]
   );
+  const orders = await apiGet<Paged<ManufacturingOrder>>(source, cookieHeader);
 
   return (
     <AppShell>
       <TableView list="/tillverkning/ordrar">
-        <ManufacturingOrdersPageClient orders={orders} pageSize={pageSize} />
+        <ManufacturingOrdersPageClient orders={orders} source={source} pageSize={pageSize} />
       </TableView>
     </AppShell>
   );

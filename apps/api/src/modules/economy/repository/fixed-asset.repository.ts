@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, getTableColumns, gt, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { alias } from "drizzle-orm/pg-core";
 import {
   accountingPeriods,
@@ -233,7 +234,24 @@ export async function listAssets(
     .innerJoin(fixedAssetCategories, eq(fixedAssetCategories.id, fixedAssets.categoryId))
     .where(where)
     // Created order = AN-number order ("AN-10" would sort before "AN-2" as text).
-    .orderBy(asc(fixedAssets.createdAt))
+    .orderBy(
+      ...listSortOrder(
+        query.sort,
+        {
+          // AN-number sorts as created order for the same reason.
+          assetNumber: fixedAssets.createdAt,
+          name: fixedAssets.name,
+          categoryName: fixedAssetCategories.name,
+          acquisitionDate: fixedAssets.acquisitionDate,
+          acquisitionCost: fixedAssets.acquisitionCost,
+          accumulated: activeDepreciationSum,
+          bookValue: sql`${fixedAssets.acquisitionCost} - (${activeDepreciationSum})`,
+          status: fixedAssets.status,
+        },
+        [asc(fixedAssets.createdAt)],
+        fixedAssets.id
+      )
+    )
     .limit(query.limit)
     .offset(query.offset);
   const [totalRow] = await executor.select({ total: count() }).from(fixedAssets).where(where);

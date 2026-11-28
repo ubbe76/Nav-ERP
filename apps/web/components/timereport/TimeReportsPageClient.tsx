@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Table } from "../ui/Table";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { ListExportLink, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import buttonStyles from "../ui/Button.module.css";
 import { NewTimeReportForm } from "./NewTimeReportForm";
@@ -20,30 +21,34 @@ import { useNewFromQuery } from "../../lib/useNewFromQuery";
 
 export function TimeReportsPageClient({
   reports,
+  source,
   employees,
   pageSize,
   timeKindSplit,
 }: {
   reports: Paged<TimeReport>;
+  source: string;
   employees: EmployeeDirectoryEntry[];
   pageSize: number;
   timeKindSplit: boolean;
 }) {
   const router = useRouter();
+  const list = useListRows(reports, source);
+  const sort = useListSort();
   const canOpenPersonal = useCanOpenPersonal();
   const [modalOpen, setModalOpen] = useState(false);
   // + Ny … from a favourite or a hub link (?ny=1).
   useNewFromQuery(() => setModalOpen(true));
 
   const view = useListColumns([
-    { key: "employeeName", label: "Anställd", width: "1fr" },
-    { key: "manufacturingOrderNumber", label: "Tillverkningsorder", width: "160px" },
-    { key: "operationSequenceNo", label: "Operation", width: "160px" },
-    { key: "date", label: "Datum", width: "120px" },
-    { key: "hours", label: "Timmar", width: "100px", align: "right" as const },
-    { key: "kind", label: "Typ", width: "110px" },
-    { key: "source", label: "Källa", width: "110px" },
-    { key: "note", label: "Anteckning", width: "1fr" },
+    { key: "employeeName", label: "Anställd", width: "1fr", sortKey: "employeeName" },
+    { key: "manufacturingOrderNumber", label: "Tillverkningsorder", width: "160px", sortKey: "manufacturingOrderNumber" },
+    { key: "operationSequenceNo", label: "Operation", width: "160px", sortKey: "operationSequenceNo" },
+    { key: "date", label: "Datum", width: "120px", sortKey: "date" },
+    { key: "hours", label: "Timmar", width: "100px", align: "right" as const, sortKey: "hours" },
+    { key: "kind", label: "Typ", width: "110px", sortKey: "kind" },
+    { key: "source", label: "Källa", width: "110px", sortKey: "source" },
+    { key: "note", label: "Anteckning", width: "1fr", sortKey: "note" },
   ]);
 
   return (
@@ -75,7 +80,9 @@ export function TimeReportsPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={reports.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{ hours: (r) => ({ value: Number(r.hours), kind: "quantity", unit: "h" }) }}
         emptyText="Inga tidrapporter matchar sökningen"
         renderCell={(row, key) => {
           switch (key) {
@@ -101,7 +108,7 @@ export function TimeReportsPageClient({
         }}
       />
 
-      <Pagination total={reports.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny tidrapport">
         <NewTimeReportForm

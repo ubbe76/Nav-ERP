@@ -7,7 +7,8 @@ import { Checkbox } from "../ui/Field";
 import { GatedLink } from "../ui/GatedLink";
 import buttonStyles from "../ui/Button.module.css";
 import { HelpLink } from "../ui/HelpLink";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination, useListNavigation } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar, useListNavigation } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { useCan } from "../PermissionsProvider";
 import shellStyles from "../AppShell.module.css";
@@ -42,30 +43,34 @@ function OverdueFilter() {
 
 export function DeviationsPageClient({
   deviations,
+  source,
   pageSize,
   reasons,
   responsible,
 }: {
   deviations: Paged<DeviationListRow>;
+  source: string;
   pageSize: number;
   reasons: DeviationReason[];
   responsible: ResponsibleCandidate[];
 }) {
+  const list = useListRows(deviations, source);
+  const sort = useListSort();
   const can = useCan();
   const canWrite = can(["kvalitet"]);
   const showCost = can(["office"]);
 
   const view = useListColumns([
-    { key: "deviationNumber", label: "Nr", width: "70px" },
-    { key: "reportedDate", label: "Datum", width: "90px" },
-    { key: "type", label: "Typ", width: "110px" },
-    { key: "title", label: "Rubrik", width: "minmax(140px, 2fr)" },
-    { key: "counterpartyName", label: "Motpart", width: "minmax(110px, 1.2fr)" },
-    { key: "article", label: "Artikel", width: "minmax(80px, 0.8fr)" },
-    { key: "reasonName", label: "Orsak", width: "minmax(80px, 1fr)" },
-    { key: "responsibleUserName", label: "Ansvarig", width: "minmax(80px, 1fr)" },
-    { key: "dueDate", label: "Åtgärd senast", width: "100px" },
-    { key: "status", label: "Status", width: "110px" },
+    { key: "deviationNumber", label: "Nr", width: "70px", sortKey: "deviationNumber" },
+    { key: "reportedDate", label: "Datum", width: "90px", sortKey: "reportedDate" },
+    { key: "type", label: "Typ", width: "110px", sortKey: "type" },
+    { key: "title", label: "Rubrik", width: "minmax(140px, 2fr)", sortKey: "title" },
+    { key: "counterpartyName", label: "Motpart", width: "minmax(110px, 1.2fr)", sortKey: "counterpartyName" },
+    { key: "article", label: "Artikel", width: "minmax(80px, 0.8fr)", sortKey: "article" },
+    { key: "reasonName", label: "Orsak", width: "minmax(80px, 1fr)", sortKey: "reasonName" },
+    { key: "responsibleUserName", label: "Ansvarig", width: "minmax(80px, 1fr)", sortKey: "responsibleUserName" },
+    { key: "dueDate", label: "Åtgärd senast", width: "100px", sortKey: "dueDate" },
+    { key: "status", label: "Status", width: "110px", sortKey: "status" },
     ...(showCost ? [{ key: "netCost", label: "Nettokostnad", width: "100px", align: "right" as const }] : []),
   ]);
 
@@ -125,7 +130,9 @@ export function DeviationsPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={deviations.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{ netCost: (d) => (d.netCost === null ? null : { value: d.netCost, kind: "money", unit: "SEK" }) }}
         emptyText="Inga avvikelser matchar urvalet"
         renderCell={(row, key) => {
           switch (key) {
@@ -193,7 +200,7 @@ export function DeviationsPageClient({
         }}
       />
 
-      <Pagination total={deviations.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

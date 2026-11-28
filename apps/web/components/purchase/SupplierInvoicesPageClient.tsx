@@ -10,7 +10,8 @@ import { Button } from "../ui/Button";
 import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
-import { ListExportLink, ListToolbar, Pagination, ListMultiFilter } from "../ui/ListControls";
+import { ListExportLink, ListToolbar, ListMultiFilter } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { SUPPLIER_INVOICE_FILTER } from "../../lib/statusFilters";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
@@ -49,22 +50,26 @@ import { useNewFromQuery } from "../../lib/useNewFromQuery";
 
 export function SupplierInvoicesPageClient({
   invoices,
+  source,
   pageSize,
 }: {
   invoices: Paged<SupplierInvoice>;
+  source: string;
   pageSize: number;
 }) {
+  const list = useListRows(invoices, source);
+  const sort = useListSort();
   const [modalOpen, setModalOpen] = useState(false);
   // + Ny … from a favourite or a hub link (?ny=1).
   useNewFromQuery(() => setModalOpen(true));
 
   const view = useListColumns([
-    { key: "registrationNumber", label: "Reg.nr", width: "120px" },
-    { key: "invoiceNumber", label: "Leverantörens fakturanr", width: "1fr" },
-    { key: "supplierName", label: "Leverantör", width: "1.4fr" },
-    { key: "invoiceDate", label: "Fakturadatum", width: "130px" },
-    { key: "status", label: "Status", width: "140px" },
-    { key: "grossAmount", label: "Belopp", width: "140px", align: "right" as const },
+    { key: "registrationNumber", label: "Reg.nr", width: "120px", sortKey: "registrationNumber" },
+    { key: "invoiceNumber", label: "Leverantörens fakturanr", width: "1fr", sortKey: "invoiceNumber" },
+    { key: "supplierName", label: "Leverantör", width: "1.4fr", sortKey: "supplierName" },
+    { key: "invoiceDate", label: "Fakturadatum", width: "130px", sortKey: "invoiceDate" },
+    { key: "status", label: "Status", width: "140px", sortKey: "status" },
+    { key: "grossAmount", label: "Belopp", width: "140px", align: "right" as const, sortKey: "grossAmount" },
   ]);
 
   return (
@@ -92,7 +97,9 @@ export function SupplierInvoicesPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={invoices.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{ grossAmount: (row) => ({ value: Number(row.grossAmount), kind: "money", unit: row.currency }) }}
         emptyText="Inga leverantörsfakturor matchar sökningen"
         renderCell={(invoice, key) => {
           switch (key) {
@@ -137,7 +144,7 @@ export function SupplierInvoicesPageClient({
         }}
       />
 
-      <Pagination total={invoices.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny leverantörsfaktura">
         <NewSupplierInvoiceForm />

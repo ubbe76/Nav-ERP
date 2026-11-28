@@ -12,6 +12,27 @@ export const listQuerySchema = z.object({
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
 
+// Sortering (Nav som program 2, förslag 4): a list sorts on one of its own
+// columns — `sort=<key>` ascending, `sort=-<key>` descending. Each list
+// names the keys it takes (sortParam) and its repository maps each key to
+// the expression it sorts by (listSortOrder in the API); an unknown key is a
+// 400. Absent = the list's own order. The web saves the choice per list
+// (ListColumnsEntry.sort, same pattern).
+export const LIST_SORT_PATTERN = /^-?[a-zA-Z][a-zA-Z0-9]{0,39}$/;
+export type SortValue<K extends string> = K | `-${K}`;
+export function sortParam<const K extends readonly [string, ...string[]]>(keys: K) {
+  const values = [...keys, ...keys.map((k) => `-${k}`)] as unknown as readonly [SortValue<K[number]>, ...SortValue<K[number]>[]];
+  return z.enum(values).optional();
+}
+export interface ListSortChoice<K extends string> {
+  key: K;
+  desc: boolean;
+}
+export function parseSort<K extends string>(value: SortValue<K> | undefined): ListSortChoice<K> | null {
+  if (!value) return null;
+  return value.startsWith("-") ? { key: value.slice(1) as K, desc: true } : { key: value as K, desc: false };
+}
+
 export interface Paged<T> {
   rows: T[];
   total: number;

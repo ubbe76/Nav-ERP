@@ -3,19 +3,16 @@ import { AppShell } from "../../../components/AppShell";
 import { SupplierPaymentsPageClient } from "../../../components/purchase/SupplierPaymentsPageClient";
 import { apiGet, getCurrentUser } from "../../../lib/api";
 import { canOpen } from "../../../lib/pageAccess";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { AccountOption, Paged, Supplier, SupplierPaymentHeader, SystemSettings } from "../../../lib/types";
 
 export default async function SupplierPaymentsPage(props: { searchParams: Promise<PageSearchParams> }) {
   const searchParams = await props.searchParams;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
+  const { source, pageSize } = await listRequest("/inkop/betalningar", "/api/v1/supplier-payments", searchParams, ["supplierId"]);
   const [payments, suppliers, accounts, settings, user] = await Promise.all([
-    apiGet<Paged<SupplierPaymentHeader>>(
-      `/api/v1/supplier-payments${listApiQuery(searchParams, ["supplierId"], pageSize)}`,
-      cookieHeader
-    ),
+    apiGet<Paged<SupplierPaymentHeader>>(source, cookieHeader),
     // Form dropdown data — fetched in full until a searchable picker exists.
     apiGet<Paged<Supplier>>("/api/v1/suppliers?limit=1000", cookieHeader),
     apiGet<AccountOption[]>("/api/v1/account-options", cookieHeader),
@@ -33,6 +30,7 @@ export default async function SupplierPaymentsPage(props: { searchParams: Promis
     <AppShell>
       <SupplierPaymentsPageClient
         payments={payments}
+        source={source}
         suppliers={suppliers.rows}
         accounts={accounts}
         defaultBankAccount={settings.postingBank}

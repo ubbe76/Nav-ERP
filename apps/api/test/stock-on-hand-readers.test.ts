@@ -36,8 +36,8 @@ const ALLOWED: Record<string, { reads: number; why: string }> = {
     why: "physical: countArticlesInStock (Översiktens artiklar i lager, over every place incl. blocked), getBalances (rows + count, with locationBlocked), balancesForArticles (with blocked), the transfer's overdraw check on one place, the log's running balance, the block response's articles with stock on the place, the lagerplatsregister's sums per place and unit",
   },
   "modules/stock/repository/batch-trace.repository.ts": {
-    reads: 5,
-    why: "physical per batch (#8, Spårbarhet): what a TO received into / drew from a batch (net of undone rows), what a batch has left per place (blocked places flagged) and the batch register's balance — a trace follows the goods wherever they stand",
+    reads: 6,
+    why: "physical per batch (#8, Spårbarhet): what a TO received into / drew from a batch (net of undone rows), what a batch has left per place (blocked places flagged) and the batch register's balance (and its sort on it) — a trace follows the goods wherever they stand",
   },
   "modules/stock/repository/article-locations.ts": {
     reads: 1,

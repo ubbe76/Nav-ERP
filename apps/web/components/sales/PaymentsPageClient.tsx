@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { Table } from "../ui/Table";
 import { Button } from "../ui/Button";
 import { StatusPill } from "../ui/StatusPill";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { FormNotice } from "../ui/Form";
@@ -24,6 +25,7 @@ const CANCELLED_TEXT = { color: "var(--color-text-muted)", textDecoration: "line
 
 export function PaymentsPageClient({
   payments,
+  source,
   customers,
   accounts,
   defaultBankAccount,
@@ -33,6 +35,7 @@ export function PaymentsPageClient({
   pageSize,
 }: {
   payments: Paged<PaymentHeader>;
+  source: string;
   customers: Customer[];
   accounts: AccountOption[];
   defaultBankAccount: string;
@@ -43,7 +46,9 @@ export function PaymentsPageClient({
 }) {
   const router = useRouter();
   // Valuta: the SEK column only when the page has a payment in another currency.
-  const anyForeign = payments.rows.some((p) => p.currency !== SEK);
+  const list = useListRows(payments, source);
+  const sort = useListSort();
+  const anyForeign = list.rows.some((p) => p.currency !== SEK);
   // Opens straight into the registration panel when linked with ?invoice=
   // (an invoice's "Registrera betalning" action, Task 8).
   const [panelOpen, setPanelOpen] = useState(Boolean(initialInvoiceId));
@@ -64,14 +69,14 @@ export function PaymentsPageClient({
   }
 
   const view = useListColumns([
-    { key: "paymentNumber", label: "BET-nr", width: "110px" },
-    { key: "paymentDate", label: "Datum", width: "120px" },
-    { key: "customerName", label: "Kund", width: "1.4fr" },
-    { key: "amount", label: "Belopp", width: "130px", align: "right" as const },
-    ...(anyForeign ? [{ key: "amountSek", label: "Insatt i SEK", width: "130px", align: "right" as const }] : []),
-    { key: "bankAccountNumber", label: "Konto", width: "110px" },
-    { key: "verificationDisplayNumber", label: "Verifikat", width: "120px" },
-    { key: "status", label: "Status", width: "130px" },
+    { key: "paymentNumber", label: "BET-nr", width: "110px", sortKey: "paymentNumber" },
+    { key: "paymentDate", label: "Datum", width: "120px", sortKey: "paymentDate" },
+    { key: "customerName", label: "Kund", width: "1.4fr", sortKey: "customerName" },
+    { key: "amount", label: "Belopp", width: "130px", align: "right" as const, sortKey: "amount" },
+    ...(anyForeign ? [{ key: "amountSek", label: "Insatt i SEK", width: "130px", align: "right" as const, sortKey: "amountSek" }] : []),
+    { key: "bankAccountNumber", label: "Konto", width: "110px", sortKey: "bankAccountNumber" },
+    { key: "verificationDisplayNumber", label: "Verifikat", width: "120px", sortKey: "verificationDisplayNumber" },
+    { key: "status", label: "Status", width: "130px", sortKey: "status" },
   ]);
 
   return (
@@ -117,7 +122,13 @@ export function PaymentsPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={payments.rows}
+        rows={list.rows}
+        sort={sort}
+        // A cancelled payment moved no money, so it adds up to nothing.
+        sums={{
+          amount: (p) => (p.cancelledAt !== null ? null : { value: Number(p.amount), kind: "money", unit: p.currency }),
+          amountSek: (p) => (p.cancelledAt !== null || p.currency === SEK ? null : { value: Number(p.amountSek), kind: "money", unit: SEK }),
+        }}
         emptyText="Inga betalningar matchar sökningen"
         renderCell={(payment, key) => {
           switch (key) {
@@ -161,7 +172,7 @@ export function PaymentsPageClient({
         }}
       />
 
-      <Pagination total={payments.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

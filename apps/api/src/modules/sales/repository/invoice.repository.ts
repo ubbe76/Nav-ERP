@@ -52,6 +52,7 @@ import {
   type OrderRowConfiguration,
 } from "@navet/shared";
 import { getNextOrderNumber } from "../../system/service/number-series.js";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { computeOcrNumber } from "../../system/service/ocr.js";
 import { pluginEvents } from "../../system/service/plugin-events.js";
 import { readPostingSettings } from "../../system/service/posting-settings.js";
@@ -1077,7 +1078,24 @@ export function createInvoiceRepository(db: Db) {
           .leftJoin(verificationSeries, eq(verificationSeries.id, verifications.seriesId))
           .leftJoin(fiscalYears, eq(fiscalYears.id, verifications.fiscalYearId))
           .where(where)
-          .orderBy(desc(invoices.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                invoiceNumber: invoices.invoiceNumber,
+                type: invoices.type,
+                customerName,
+                invoiceDate: invoices.invoiceDate,
+                dueDate: invoices.dueDate,
+                // Belopp = what the list shows: net + moms.
+                amount: sql`(${netAmount} + ${vatAmount})`,
+                status: invoices.status,
+                einvoiceStatus,
+              },
+              [desc(invoices.createdAt)],
+              invoices.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

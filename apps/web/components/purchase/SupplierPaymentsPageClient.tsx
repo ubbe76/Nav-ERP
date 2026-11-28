@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { Table } from "../ui/Table";
 import { Button } from "../ui/Button";
 import { StatusPill } from "../ui/StatusPill";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { FormNotice } from "../ui/Form";
@@ -24,6 +25,7 @@ const CANCELLED_TEXT = { color: "var(--color-text-muted)", textDecoration: "line
 
 export function SupplierPaymentsPageClient({
   payments,
+  source,
   suppliers,
   accounts,
   defaultBankAccount,
@@ -33,6 +35,7 @@ export function SupplierPaymentsPageClient({
   pageSize,
 }: {
   payments: Paged<SupplierPaymentHeader>;
+  source: string;
   suppliers: Supplier[];
   accounts: AccountOption[];
   defaultBankAccount: string;
@@ -42,8 +45,10 @@ export function SupplierPaymentsPageClient({
   pageSize: number;
 }) {
   const router = useRouter();
+  const list = useListRows(payments, source);
+  const sort = useListSort();
   // Valuta: the SEK column only when the page has a payment in another currency.
-  const anyForeign = payments.rows.some((p) => p.currency !== SEK);
+  const anyForeign = list.rows.some((p) => p.currency !== SEK);
   // Opens straight into the registration panel when linked with ?invoice=
   // (a supplier invoice's "Registrera betalning" action).
   const [panelOpen, setPanelOpen] = useState(Boolean(initialInvoiceId));
@@ -64,14 +69,14 @@ export function SupplierPaymentsPageClient({
   }
 
   const view = useListColumns([
-    { key: "paymentNumber", label: "UTB-nr", width: "110px" },
-    { key: "paymentDate", label: "Datum", width: "120px" },
-    { key: "supplierName", label: "Leverantör", width: "1.4fr" },
-    { key: "amount", label: "Belopp", width: "130px", align: "right" as const },
-    ...(anyForeign ? [{ key: "amountSek", label: "Draget i SEK", width: "130px", align: "right" as const }] : []),
-    { key: "bankAccountNumber", label: "Konto", width: "110px" },
-    { key: "verificationDisplayNumber", label: "Verifikat", width: "120px" },
-    { key: "status", label: "Status", width: "130px" },
+    { key: "paymentNumber", label: "UTB-nr", width: "110px", sortKey: "paymentNumber" },
+    { key: "paymentDate", label: "Datum", width: "120px", sortKey: "paymentDate" },
+    { key: "supplierName", label: "Leverantör", width: "1.4fr", sortKey: "supplierName" },
+    { key: "amount", label: "Belopp", width: "130px", align: "right" as const, sortKey: "amount" },
+    ...(anyForeign ? [{ key: "amountSek", label: "Draget i SEK", width: "130px", align: "right" as const, sortKey: "amountSek" }] : []),
+    { key: "bankAccountNumber", label: "Konto", width: "110px", sortKey: "bankAccountNumber" },
+    { key: "verificationDisplayNumber", label: "Verifikat", width: "120px", sortKey: "verificationDisplayNumber" },
+    { key: "status", label: "Status", width: "130px", sortKey: "status" },
   ]);
 
   return (
@@ -117,7 +122,15 @@ export function SupplierPaymentsPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={payments.rows}
+        rows={list.rows}
+        sort={sort}
+        // A cancelled payment is not money paid — left out of a marked sum.
+        sums={{
+          amount: (row) => (row.cancelledAt === null ? { value: Number(row.amount), kind: "money", unit: row.currency } : null),
+          // Only what the column shows: a SEK payment's cell is "–".
+          amountSek: (row) =>
+            row.cancelledAt === null && row.currency !== SEK ? { value: Number(row.amountSek), kind: "money", unit: SEK } : null,
+        }}
         emptyText="Inga betalningar matchar sökningen"
         renderCell={(payment, key) => {
           switch (key) {
@@ -161,7 +174,7 @@ export function SupplierPaymentsPageClient({
         }}
       />
 
-      <Pagination total={payments.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

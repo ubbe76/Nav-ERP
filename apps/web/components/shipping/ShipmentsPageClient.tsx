@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { HelpLink } from "../ui/HelpLink";
-import { ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { StatusPill } from "../ui/StatusPill";
 import { Table } from "../ui/Table";
@@ -13,22 +14,26 @@ import type { Customer, Paged, ShipmentListRow } from "../../lib/types";
 
 export function ShipmentsPageClient({
   shipments,
+  source,
   customers,
   pageSize,
 }: {
   shipments: Paged<ShipmentListRow>;
+  source: string;
   customers: Customer[];
   pageSize: number;
 }) {
+  const list = useListRows(shipments, source);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "shipmentNumber", label: "Försändelse", width: "120px" },
-    { key: "customerName", label: "Kund", width: "1.4fr" },
-    { key: "deliveryNumbers", label: "Följesedlar", width: "1fr" },
-    { key: "carrier", label: "Transportör", width: "1.2fr" },
-    { key: "trackingNumber", label: "Fraktsedelsnr", width: "1fr" },
-    { key: "pickupDate", label: "Upphämtning", width: "120px" },
-    { key: "status", label: "Status", width: "120px" },
-    { key: "tracking", label: "Spårning", width: "1.2fr" },
+    { key: "shipmentNumber", label: "Försändelse", width: "120px", sortKey: "shipmentNumber" },
+    { key: "customerName", label: "Kund", width: "1.4fr", sortKey: "customerName" },
+    { key: "deliveryNumbers", label: "Följesedlar", width: "1fr", sortKey: "deliveryNumbers" },
+    { key: "carrier", label: "Transportör", width: "1.2fr", sortKey: "carrier" },
+    { key: "trackingNumber", label: "Fraktsedelsnr", width: "1fr", sortKey: "trackingNumber" },
+    { key: "pickupDate", label: "Upphämtning", width: "120px", sortKey: "pickupDate" },
+    { key: "status", label: "Status", width: "120px", sortKey: "status" },
+    { key: "tracking", label: "Spårning", width: "1.2fr", sortKey: "tracking" },
   ]);
 
   return (
@@ -61,7 +66,8 @@ export function ShipmentsPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={shipments.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga försändelser matchar sökningen"
         renderCell={(s, key) => {
           switch (key) {
@@ -95,7 +101,7 @@ export function ShipmentsPageClient({
           }
         }}
       />
-      <Pagination total={shipments.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

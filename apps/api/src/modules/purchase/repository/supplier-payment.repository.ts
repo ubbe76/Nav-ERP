@@ -28,6 +28,7 @@ import {
   type Db,
   type Tx,
 } from "@navet/db";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import {
   applyPaymentTolerance,
   ilikePattern,
@@ -249,7 +250,22 @@ export function createSupplierPaymentRepository(db: Db) {
           // insertion order matches numbering order (numbers are minted
           // sequentially at creation) and createdAt sorts correctly
           // regardless of digit count.
-          .orderBy(sql`${supplierInvoices.dueDate} ASC NULLS LAST`, asc(supplierInvoices.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                registrationNumber: supplierInvoices.createdAt,
+                supplierName: suppliers.name,
+                dueDate: supplierInvoices.dueDate,
+                grossAmount: supplierInvoices.grossAmount,
+                openAmount: agg.openExpr,
+                openAmountSek: agg.openSekExpr,
+                paymentBatch: liveBatch.batchNumber,
+              },
+              [sql`${supplierInvoices.dueDate} ASC NULLS LAST`, asc(supplierInvoices.createdAt)],
+              supplierInvoices.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db
@@ -295,7 +311,23 @@ export function createSupplierPaymentRepository(db: Db) {
           .leftJoin(cancelSeries, eq(cancelSeries.id, cancelVerifications.seriesId))
           .leftJoin(cancelYears, eq(cancelYears.id, cancelVerifications.fiscalYearId))
           .where(where)
-          .orderBy(desc(supplierPayments.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                paymentNumber: supplierPayments.createdAt,
+                paymentDate: supplierPayments.paymentDate,
+                supplierName: suppliers.name,
+                amount: supplierPayments.amount,
+                amountSek: supplierPayments.amountSek,
+                bankAccountNumber: supplierPayments.bankAccountNumber,
+                verificationDisplayNumber: [verificationSeries.code, fiscalYears.label, verifications.verificationNumber],
+                status: sql`(${supplierPayments.cancelledAt} IS NOT NULL)`,
+              },
+              [desc(supplierPayments.createdAt)],
+              supplierPayments.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db
