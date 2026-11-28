@@ -9,13 +9,13 @@ import { Button } from "../ui/Button";
 import { ListExportLink, ListToolbar, Pagination, ListMultiFilter } from "../ui/ListControls";
 import { INQUIRY_FILTER } from "../../lib/statusFilters";
 import { useListColumns } from "../ui/ListColumns";
-import buttonStyles from "../ui/Button.module.css";
 import { NewInquiryForm } from "./NewInquiryForm";
 import { INQUIRY_STATUS_PILL, type Inquiry, type Paged } from "../../lib/types";
 import shellStyles from "../../components/AppShell.module.css";
 import styles from "../../app/inkop/ordrar/page.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { useNewFromQuery } from "../../lib/useNewFromQuery";
+import { TopbarLink } from "../ui/TopbarLink";
 
 export function InquiriesPageClient({ inquiries, pageSize }: { inquiries: Paged<Inquiry>; pageSize: number }) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -37,9 +37,7 @@ export function InquiriesPageClient({ inquiries, pageSize }: { inquiries: Paged<
           <div className={shellStyles.meta}>{inquiries.total.toLocaleString("sv-SE")} förfrågningar</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/inkop/ordrar" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Inköpsorder
-          </Link>
+          <TopbarLink href="/inkop/ordrar">Inköpsorder</TopbarLink>
           <Button type="button" variant="primary" onClick={() => setModalOpen(true)}>
             + Ny förfrågan
           </Button>

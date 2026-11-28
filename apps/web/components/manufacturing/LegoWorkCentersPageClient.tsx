@@ -13,6 +13,7 @@ import type { Supplier, WorkCenter } from "../../lib/types";
 import shellStyles from "../../components/AppShell.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
+import { TopbarLink } from "../ui/TopbarLink";
 
 // Legoresurser — subcontract resources: external suppliers performing an
 // operation. Same register pattern as /tillverkning/resurser but without
@@ -41,9 +42,7 @@ export function LegoWorkCentersPageClient({
           <div className={shellStyles.meta}>{workCenters.length} legoresurser</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/tillverkning/resurser" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Resurser
-          </Link>
+          <TopbarLink href="/tillverkning/resurser">Resurser</TopbarLink>
           {/* The import page is admin-only (it says so to anyone else). */}
           {canImport && (
             <Link href="/tillverkning/resurser/import" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>

@@ -19,6 +19,7 @@ import shellStyles from "../../components/AppShell.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
 import { apiErrorMessage } from "../../lib/errorMessages";
+import { TopbarLink } from "../ui/TopbarLink";
 
 // The row-edit draft (NOTES.md #5): the fields a planner tunes often —
 // cost rate, TO markup, group and capacity — editable straight in the list.
@@ -147,9 +148,7 @@ export function WorkCentersPageClient({
           <div className={shellStyles.meta}>{workCenters.length} resurser</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/tillverkning/grupper" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Produktionsgrupper
-          </Link>
+          <TopbarLink href="/tillverkning/grupper">Produktionsgrupper</TopbarLink>
           <Link href="/tillverkning/legoresurser" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
             Legoresurser
           </Link>

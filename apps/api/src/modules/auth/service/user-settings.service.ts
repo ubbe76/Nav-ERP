@@ -155,8 +155,9 @@ export function mergeListColumns(
   return Object.fromEntries(Object.entries(next).slice(-MAX_LIST_COLUMN_LISTS));
 }
 
+// No choice saved = Kompakt (the default since 2026-11-28).
 function decodeDensity(raw: string | undefined): TableDensity {
-  return (TABLE_DENSITIES as readonly string[]).includes(raw ?? "") ? (raw as TableDensity) : "normal";
+  return (TABLE_DENSITIES as readonly string[]).includes(raw ?? "") ? (raw as TableDensity) : "compact";
 }
 
 function decodeNavLabels(raw: string | undefined): NavLabels {

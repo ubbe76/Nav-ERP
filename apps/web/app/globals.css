@@ -22,6 +22,78 @@
     --app-statusbar-height: 0px;
   }
 }
+/* Täthet (Nav som program 2, förslag 1; användarens val 2026-11-28): the
+   sizes the shared components read (Field, Button, Modal, AppShell, and the
+   spacing and radius tokens in tokens.css). These defaults are Bekväm — Nav's
+   look before. Kompakt, the default, tightens type and air on the app frame
+   above phone width: UserPrefsProvider puts data-density on the frame, and a
+   custom property set there reaches everything inside it (dialogs and
+   popovers too; the tabs' pages have frames of their own). Theme-independent,
+   so not in tokens.css. */
+:root {
+  --font-size-control: 14px;
+  --font-size-label: 12.5px;
+  --space-label-gap: 7px;
+  --font-size-button: 14px;
+  --font-size-button-sm: 12.5px;
+  --space-btn-ghost-padding: 10px 14px;
+  --font-size-page-title: 26px;
+  --font-size-document-title: 24px;
+  --space-main-padding: 24px 40px 48px;
+  --space-topbar-gap: 24px;
+  --font-size-modal-title: 19px;
+  --space-modal-header-top: 22px;
+  --space-modal-header-bottom: 18px;
+}
+@media (max-width: 1024px) {
+  :root {
+    --space-main-padding: 20px 20px 32px;
+  }
+}
+@media (max-width: 640px) {
+  :root {
+    --space-main-padding: 16px 16px 40px;
+    --font-size-page-title: 22px;
+  }
+}
+@media (min-width: 641px) {
+  [data-app-frame][data-density="compact"] {
+    font-size: 13.5px;
+    line-height: 1.4;
+    --font-size-control: 13px;
+    --font-size-label: 12px;
+    --space-label-gap: 4px;
+    --font-size-button: 13px;
+    --font-size-button-sm: 12px;
+    --space-btn-ghost-padding: 6px 10px;
+    --font-size-page-title: 19px;
+    --font-size-document-title: 19px;
+    --space-main-padding: 14px 20px 28px;
+    --space-topbar-gap: 14px;
+    --font-size-modal-title: 16px;
+    --space-modal-header-top: 14px;
+    --space-modal-header-bottom: 12px;
+    --space-4: 12px;
+    --space-5: 18px;
+    --space-6: 24px;
+    --space-7: 28px;
+    --space-8: 36px;
+    --space-section-gap: 48px;
+    --space-card-grid-gap: 12px;
+    --space-dashboard-grid-gap: 10px;
+    --space-card-padding: 18px;
+    --space-dashboard-card-padding: 14px;
+    --space-btn-padding: 6px 12px;
+    --space-btn-padding-sm: 4px 9px;
+    --space-input-padding: 6px 9px;
+    --radius-card: 10px;
+    --radius-frame: 12px;
+    --radius-kpi-card: 10px;
+    --radius-control: 7px;
+    --radius-control-sm: 6px;
+  }
+}
+
 html[data-tabs] {
   --app-tabstrip-height: 36px;
 }
@@ -69,4 +141,25 @@ select {
 
 a {
   color: inherit;
+}
+
+/* Knappar och rader, inte länkar (Nav som program 2, förslag 2): dragging the
+   mouse over the controls and the frame does not mark them as text, as in a
+   program. Data — fields, tables, headings, cards — can still be selected
+   and copied. */
+button,
+[role="button"],
+[role="tab"],
+[role="menu"],
+[role="menuitem"],
+[data-app-chrome] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The search field in the frame stays a field (Safari would not let it be
+   typed in under user-select: none). */
+[data-app-chrome] input,
+[data-app-chrome] textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }

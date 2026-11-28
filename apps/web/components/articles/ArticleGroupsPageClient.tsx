@@ -1,18 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Table } from "../ui/Table";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import buttonStyles from "../ui/Button.module.css";
 import { NewArticleGroupForm } from "./NewArticleGroupForm";
 import { apiFetch } from "../../lib/api";
 import type { ArticleGroup, ArticleNumberSeriesOption } from "../../lib/types";
 import shellStyles from "../../components/AppShell.module.css";
 import { groupMarkupsText } from "../../lib/markupLevels";
 import { HelpLink } from "../ui/HelpLink";
+import { TopbarLink } from "../ui/TopbarLink";
 
 export function ArticleGroupsPageClient({ groups }: { groups: ArticleGroup[] }) {
   const router = useRouter();
@@ -35,9 +34,7 @@ export function ArticleGroupsPageClient({ groups }: { groups: ArticleGroup[] }) 
           <div className={shellStyles.meta}>{groups.length} varugrupper</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/artiklar/register" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Artiklar
-          </Link>
+          <TopbarLink href="/artiklar/register">Artiklar</TopbarLink>
           <Button type="button" variant="primary" onClick={() => setModalOpen(true)}>
             + Ny varugrupp
           </Button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Download } from "lucide-react";
 import buttonStyles from "./Button.module.css";
 import { RowMenu } from "./RowMenu";
 
@@ -33,7 +34,7 @@ export function ExportMenu({
   return (
     <RowMenu
       label="Exportera"
-      button={{ text: "Exportera", className }}
+      button={{ text: "Exportera", className, icon: <Download size={15} aria-hidden /> }}
       items={[
         { label: "CSV", href: csvHref, download: true },
         { label: "Excel", href: xlsxHrefOf(csvHref), download: true },

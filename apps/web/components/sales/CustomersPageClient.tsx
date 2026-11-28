@@ -16,6 +16,7 @@ import shellStyles from "../../components/AppShell.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
 import { useNewFromQuery } from "../../lib/useNewFromQuery";
+import { TopbarLink } from "../ui/TopbarLink";
 
 export function CustomersPageClient({ customers, pageSize }: { customers: Paged<Customer>; pageSize: number }) {
   const router = useRouter();
@@ -40,9 +41,7 @@ export function CustomersPageClient({ customers, pageSize }: { customers: Paged<
           <div className={shellStyles.meta}>{customers.total.toLocaleString("sv-SE")} kunder</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/forsaljning/ordrar" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Kundordrar
-          </Link>
+          <TopbarLink href="/forsaljning/ordrar">Kundordrar</TopbarLink>
           {canImport && (
             <Link href="/kunder/import" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
               Importera

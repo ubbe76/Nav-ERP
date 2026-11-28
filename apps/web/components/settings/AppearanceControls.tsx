@@ -42,7 +42,8 @@ export function AppearanceControls({ classes }: { classes: { section?: string; l
           <ThemeToggle />
         </div>
       )}
-      {/* Täthet (Nav som program, punkt 6): the row height of the tables. */}
+      {/* Täthet (Nav som program, punkt 6; hela Nav sedan 2026-11-28): Kompakt
+          or Bekväm — type, air and table rows on a computer. */}
       <div className={classes.section}>
         <span className={classes.label}>Täthet</span>
         <div className={segmentedStyles.segmented} role="radiogroup" aria-label="Täthet">

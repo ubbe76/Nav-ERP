@@ -3,9 +3,10 @@
 // — the web can't import @navet/shared (see lib/units.ts); the constants are
 // compared by web-list-columns.test.ts.
 
-export const TABLE_DENSITIES = ["normal", "compact"] as const;
+export const TABLE_DENSITIES = ["compact", "normal"] as const;
 export type TableDensity = (typeof TABLE_DENSITIES)[number];
-export const DENSITY_LABELS: Record<TableDensity, string> = { normal: "Normal", compact: "Kompakt" };
+// Kompakt is the default; Bekväm is Nav's look before 2026-11-28.
+export const DENSITY_LABELS: Record<TableDensity, string> = { compact: "Kompakt", normal: "Bekväm" };
 
 export const LIST_COLUMN_MIN_WIDTH = 40;
 export const LIST_COLUMN_MAX_WIDTH = 1600;

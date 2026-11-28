@@ -156,6 +156,24 @@
   margin: 0;
 }
 
+/* Knappar och rader, inte länkar (Nav som program 2, förslag 2): a link in a
+   cell is not underlined — the number is bold where the page says so — and a
+   list's whole row opens its document (KeyboardShortcuts marks those rows
+   data-row-link). The column heads are not text to select. */
+.cell a {
+  text-decoration: none;
+}
+.cell a:hover:not([data-variant]) {
+  text-decoration: underline;
+}
+.row[data-row-link] {
+  cursor: pointer;
+}
+.headerCell {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* hover-capable devices only — prevents the highlight sticking to the last
    tapped row on touch screens */
 @media (hover: hover) {
@@ -301,8 +319,9 @@
   }
 }
 
-/* Täthet (Nav som program, punkt 6): Kompakt on the app frame tightens the
-   rows; the phone's stacked cards keep their own spacing. */
+/* Täthet (Nav som program, punkt 6; hela Nav sedan 2026-11-28): Kompakt on
+   the app frame tightens the rows and writes the column heads in plain
+   letters, not spaced capitals; the phone's stacked cards keep their own. */
 @media (min-width: 641px) {
   :global([data-density="compact"]) .cell {
     padding-top: 5px;
@@ -311,6 +330,9 @@
   :global([data-density="compact"]) .headerCell {
     padding-top: 7px;
     padding-bottom: 5px;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: 0;
   }
   :global([data-density="compact"]) .footerRow > .cell {
     padding-top: 9px;

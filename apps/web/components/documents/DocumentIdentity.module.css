@@ -33,7 +33,7 @@
 .title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: var(--font-size-document-title);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;

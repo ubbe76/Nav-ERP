@@ -16,6 +16,7 @@ import { safeReturnTo, SUPPLIER_PREFILL_KEYS, type SupplierPrefill } from "../..
 import shellStyles from "../../components/AppShell.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
+import { TopbarLink } from "../ui/TopbarLink";
 
 export function SuppliersPageClient({ suppliers, pageSize }: { suppliers: Paged<Supplier>; pageSize: number }) {
   const router = useRouter();
@@ -53,9 +54,7 @@ export function SuppliersPageClient({ suppliers, pageSize }: { suppliers: Paged<
           <div className={shellStyles.meta}>{suppliers.total.toLocaleString("sv-SE")} leverantörer</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/inkop/ordrar" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Inköpsordrar
-          </Link>
+          <TopbarLink href="/inkop/ordrar">Inköpsordrar</TopbarLink>
           {canImport && (
             <Link href="/leverantorer/import" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
               Importera

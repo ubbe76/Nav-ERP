@@ -1,10 +1,8 @@
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "../../../../components/AppShell";
 import { DeviationCard } from "../../../../components/quality/DeviationCard";
 import { MailSection } from "../../../../components/mail/MailSection";
-import buttonStyles from "../../../../components/ui/Button.module.css";
 import { HelpLink } from "../../../../components/ui/HelpLink";
 import { apiGet } from "../../../../lib/api";
 import { deviationMailKind, type MailTextRequest } from "../../../../lib/mailText";
@@ -12,6 +10,7 @@ import { documentLanguageOf } from "../../../../lib/documentLanguage";
 import { getDefaultRecipient, getDocumentEmails } from "../../../../lib/mail";
 import { DEVIATION_TYPE_LABELS, getResponsibleCandidates, type Deviation, type DeviationReason } from "../../../../lib/quality";
 import shellStyles from "../../../../components/AppShell.module.css";
+import { TopbarLink } from "../../../../components/ui/TopbarLink";
 
 // The PDF is called Reklamationsbesked to a customer, Reklamation to a
 // supplier and Avvikelserapport for an internal case.
@@ -63,9 +62,7 @@ export default async function DeviationPage(props: { params: Promise<{ id: strin
           </div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/kvalitet/avvikelser" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Avvikelser
-          </Link>
+          <TopbarLink href="/kvalitet/avvikelser">Avvikelser</TopbarLink>
           <HelpLink chapter="kvalitet" anchor="avvikelsekortet" label="Hjälp om avvikelsekortet" />
         </div>
       </div>

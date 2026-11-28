@@ -90,7 +90,7 @@ describe("GET /me/settings", () => {
 
     const res = await app.inject({ url: "/me/settings", headers: { cookie } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ listPageSize: 50, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "normal", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
+    expect(res.json()).toEqual({ listPageSize: 50, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "compact", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
     await app.close();
   });
 });
@@ -114,10 +114,10 @@ describe("PATCH /me/settings", () => {
       payload: { listPageSize: 100 },
     });
     expect(patchRes.statusCode).toBe(200);
-    expect(patchRes.json()).toEqual({ listPageSize: 100, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "normal", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
+    expect(patchRes.json()).toEqual({ listPageSize: 100, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "compact", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
 
     const getRes = await app.inject({ url: "/me/settings", headers: { cookie } });
-    expect(getRes.json()).toEqual({ listPageSize: 100, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "normal", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
+    expect(getRes.json()).toEqual({ listPageSize: 100, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "compact", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
 
     // Upsert, not insert-only: a second PATCH overwrites the first value
     // rather than erroring on the composite PK.
@@ -128,7 +128,7 @@ describe("PATCH /me/settings", () => {
       payload: { listPageSize: 25 },
     });
     expect(secondPatch.statusCode).toBe(200);
-    expect(secondPatch.json()).toEqual({ listPageSize: 25, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "normal", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
+    expect(secondPatch.json()).toEqual({ listPageSize: 25, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "compact", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
     await app.close();
   });
 
@@ -166,7 +166,7 @@ describe("PATCH /me/settings", () => {
     const cookieB = await registerAndLogin(app);
 
     const patch = await app.inject({ method: "PATCH", url: "/me/settings", headers: { cookie: cookieA }, payload: { hideOnboarding: true } });
-    expect(patch.json()).toEqual({ listPageSize: 50, hideOnboarding: true, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "normal", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
+    expect(patch.json()).toEqual({ listPageSize: 50, hideOnboarding: true, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "compact", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
     const other = await app.inject({ url: "/me/settings", headers: { cookie: cookieB } });
     expect(other.json().hideOnboarding).toBe(false);
     await app.close();
@@ -309,16 +309,20 @@ describe("PATCH /me/settings", () => {
     await app.close();
   });
 
-  // Nav som program, punkt 6.
-  it("stores Täthet and refuses an unknown density", async () => {
+  // Nav som program, punkt 6; Kompakt is the default since 2026-11-28
+  // (omgång 2, förslag 1) and normal is Bekväm.
+  it("stores Täthet, Kompakt unless chosen otherwise, and refuses an unknown density", async () => {
     const app = buildApp();
     const cookie = await registerAndLogin(app);
     const patch = (density: unknown) =>
       app.inject({ method: "PATCH", url: "/me/settings", headers: { cookie }, payload: { density } });
-    expect((await patch("compact")).json().density).toBe("compact");
-    expect((await app.inject({ url: "/me/settings", headers: { cookie } })).json().density).toBe("compact");
-    expect((await patch("tight")).statusCode).toBe(400);
+    const read = async () => (await app.inject({ url: "/me/settings", headers: { cookie } })).json().density;
+    expect(await read()).toBe("compact");
     expect((await patch("normal")).json().density).toBe("normal");
+    expect(await read()).toBe("normal");
+    expect((await patch("tight")).statusCode).toBe(400);
+    expect((await patch("compact")).json().density).toBe("compact");
+    expect(await read()).toBe("compact");
     await app.close();
   });
 
@@ -466,7 +470,7 @@ describe("PATCH /me/settings", () => {
     });
 
     const resB = await app.inject({ url: "/me/settings", headers: { cookie: cookieB } });
-    expect(resB.json()).toEqual({ listPageSize: 50, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "normal", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
+    expect(resB.json()).toEqual({ listPageSize: 50, hideOnboarding: false, alertDigest: false, alertDigestKinds: null, theme: null, favorites: [], favoritesFromGroup: true, groupFavoritesCount: 0, favoritesInSidebar: true, overviewCards: null, density: "compact", listColumns: {}, documentTabs: true, navPanelCollapsed: false, navLabels: "off" });
     await app.close();
   });
 });

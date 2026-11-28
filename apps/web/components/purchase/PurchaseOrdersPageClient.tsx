@@ -7,7 +7,6 @@ import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import buttonStyles from "../ui/Button.module.css";
 import { NewPurchaseOrderForm } from "./NewPurchaseOrderForm";
 import { FINISHED_HIDDEN_HINT, ListExportLink, ListFilterSelect, ListToolbar, Pagination, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
 import { PURCHASE_ORDER_FILTER } from "../../lib/statusFilters";
@@ -16,6 +15,7 @@ import { PURCHASE_ORDER_STATUS_PILL, type Paged, type PurchaseOrder, type Suppli
 import shellStyles from "../../components/AppShell.module.css";
 import styles from "../../app/inkop/ordrar/page.module.css";
 import { HelpLink } from "../ui/HelpLink";
+import { TopbarLink } from "../ui/TopbarLink";
 
 // Bekräftad av leverantör: Ja when every row still to come has a Bekräftat
 // leveransdatum (its own or the order's), Delvis when some do, Nej when none
@@ -53,9 +53,7 @@ export function PurchaseOrdersPageClient({ orders, pageSize }: { orders: Paged<P
           <div className={shellStyles.meta}>{orders.total.toLocaleString("sv-SE")} ordrar</div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/leverantorer" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Leverantörer
-          </Link>
+          <TopbarLink href="/leverantorer">Leverantörer</TopbarLink>
           <Button type="button" variant="primary" onClick={() => setModalOpen(true)}>
             + Ny inköpsorder
           </Button>

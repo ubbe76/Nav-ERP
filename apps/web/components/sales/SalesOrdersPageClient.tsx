@@ -7,7 +7,6 @@ import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import buttonStyles from "../ui/Button.module.css";
 import { NewQuoteForm } from "./NewQuoteForm";
 import { FINISHED_HIDDEN_HINT, ListExportLink, ListToolbar, Pagination, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
 import { QUOTE_FILTER, SALES_ORDER_FILTER } from "../../lib/statusFilters";
@@ -18,6 +17,7 @@ import shellStyles from "../../components/AppShell.module.css";
 import styles from "../../app/forsaljning/ordrar/page.module.css";
 import { QuoteExpiredBadge, isQuoteExpired } from "./QuoteExpiredBadge";
 import { HelpLink } from "../ui/HelpLink";
+import { TopbarLink } from "../ui/TopbarLink";
 
 // One list component for both routines: kind "quote" = /forsaljning/offerter,
 // "order" = /forsaljning/ordrar (the page passes kind to the API as ?kind=).
@@ -57,9 +57,7 @@ export function SalesOrdersPageClient({
           </div>
         </div>
         <div className={shellStyles.topbarActions}>
-          <Link href="/kunder" className={`${buttonStyles.button} ${buttonStyles.ghost}`}>
-            Kunder
-          </Link>
+          <TopbarLink href="/kunder">Kunder</TopbarLink>
           <Button type="button" variant="primary" onClick={() => setModalOpen(true)}>
             {isQuote ? "+ Ny offert" : "+ Ny kundorder"}
           </Button>
