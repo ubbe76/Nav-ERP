@@ -105,6 +105,7 @@ export const MAX_LIST_COLUMNS = 40;
 export const LIST_COLUMN_MIN_WIDTH = 40;
 export const LIST_COLUMN_MAX_WIDTH = 1600;
 export const listColumnsKeySchema = z.string().regex(/^\/[a-z0-9/_-]{0,79}$/);
+export const MAX_LIST_FILTER_LENGTH = 1000;
 const columnKeySchema = z.string().min(1).max(60);
 export const listColumnsEntrySchema = z
   .object({
@@ -119,6 +120,10 @@ export const listColumnsEntrySchema = z
     // takes it ("orderNumber", "-date"); absent = the list's own order.
     // Validated against the list's keys by the API when the list is read.
     sort: z.string().regex(LIST_SORT_PATTERN).optional(),
+    // Arbetsytan sparas (förslag 6): the list's filter as the address's
+    // query ("status=released,started&kind=lego"), saved when the user
+    // changes it and put back when the list is opened without one.
+    filter: z.string().max(MAX_LIST_FILTER_LENGTH).optional(),
   })
   .strict();
 export type ListColumnsEntry = z.infer<typeof listColumnsEntrySchema>;
@@ -186,3 +191,25 @@ export const updateUserSettingsSchema = userSettingsSchema
   })
   .strict();
 export type UpdateUserSettingsInput = z.infer<typeof updateUserSettingsSchema>;
+
+// Arbetsytan sparas (Nav som program 2, förslag 6): the tabs open in Nav
+// (Flikar), saved on the user so the next visit — another day, another
+// computer — opens them again. A page's own address in Nav (never another
+// site), its tab's name and whether it was a tab of its own (Ctrl/⌘-klick);
+// `active` = the index of the tab shown. The web checks the addresses again
+// before it opens them (appHref). GET/PUT /me/open-tabs, KV `open_tabs`.
+export const MAX_OPEN_TABS = 8;
+export const openTabSchema = z
+  .object({
+    href: z.string().min(1).max(500).regex(/^\/(?![/\\])/),
+    title: z.string().max(80),
+    own: z.boolean().optional(),
+  })
+  .strict();
+export const openTabsSchema = z
+  .object({
+    tabs: z.array(openTabSchema).max(MAX_OPEN_TABS),
+    active: z.number().int().min(0).max(MAX_OPEN_TABS - 1).nullable(),
+  })
+  .strict();
+export type OpenTabs = z.infer<typeof openTabsSchema>;

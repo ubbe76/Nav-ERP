@@ -20,6 +20,8 @@ export interface ListColumnsEntry {
   order?: string[];
   // Sortering (Nav som program 2, förslag 4): the list's sort ("-date").
   sort?: string;
+  // Arbetsytan sparas (förslag 6): the list's filter, as the address's query.
+  filter?: string;
 }
 export type ListColumns = Record<string, ListColumnsEntry>;
 
@@ -113,5 +115,5 @@ export function listColumnsKey(pathname: string): string | null {
 }
 
 export function isEmptyEntry(entry: ListColumnsEntry): boolean {
-  return entry.hidden.length === 0 && Object.keys(entry.widths).length === 0 && (entry.order?.length ?? 0) === 0 && !entry.sort;
+  return entry.hidden.length === 0 && Object.keys(entry.widths).length === 0 && (entry.order?.length ?? 0) === 0 && !entry.sort && !entry.filter;
 }

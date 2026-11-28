@@ -7,6 +7,7 @@ import {
   registerSchema,
   updateUserSchema,
   updateUserSettingsSchema,
+  openTabsSchema,
 } from "@navet/shared";
 import type { AuthService } from "../service/auth.service.js";
 import {
@@ -146,6 +147,16 @@ export async function authRoutes(
       if (err instanceof UnknownThemeError) return reply.code(400).send(errorBody(err));
       throw err;
     }
+  });
+
+  // Arbetsytan sparas (Nav som program 2, förslag 6): the tabs open in Nav,
+  // saved as the user works so the next visit opens them again. readOnlySafe
+  // like the settings — the account's own workspace, never business data.
+  app.get("/me/open-tabs", { preHandler: requireAuth(service) }, async (req) => {
+    return settings.getOpenTabs(req.user!.id);
+  });
+  app.put("/me/open-tabs", { preHandler: requireAuth(service), config: { readOnlySafe: true } }, async (req) => {
+    return settings.putOpenTabs(req.user!.id, openTabsSchema.parse(req.body));
   });
 
   // Byt lösenord (Mina inställningar): the signed-in user's own password.

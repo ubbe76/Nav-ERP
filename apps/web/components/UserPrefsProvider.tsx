@@ -17,6 +17,9 @@ interface UserPrefsValue {
   listColumns: ListColumns;
   // null (or an empty entry) = Återställ: the list as built.
   setListColumns: (key: string, entry: ListColumnsEntry | null) => void;
+  // Arbetsytan sparas (förslag 6): a list's filter ("" = none). Resolves
+  // once saved, so a navigation after it reads the saved filter.
+  setListFilter: (key: string, filter: string) => Promise<void>;
   // Flikar (Programramen).
   documentTabs: boolean;
   setDocumentTabs: (on: boolean) => void;
@@ -33,6 +36,7 @@ const UserPrefsContext = createContext<UserPrefsValue>({
   setDensity: () => {},
   listColumns: {},
   setListColumns: () => {},
+  setListFilter: () => Promise.resolve(),
   documentTabs: true,
   setDocumentTabs: () => {},
   navPanelCollapsed: false,
@@ -75,11 +79,15 @@ export function UserPrefsProvider({
   useEffect(() => setTabsEnabled(documentTabs), [setTabsEnabled, documentTabs]);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const save = useCallback((body: object) => {
+  const save = useCallback((body: object): Promise<unknown> => {
     queue.current = queue.current
       .then(() => apiFetch("/api/v1/me/settings", { method: "PATCH", body: JSON.stringify(body) }))
       .catch(() => {});
+    return queue.current;
   }, []);
+  // The lists as now, for a change that needs the whole entry at once.
+  const listColumnsRef = useRef(listColumns);
+  listColumnsRef.current = listColumns;
 
   const setDensity = useCallback(
     (next: TableDensity) => {
@@ -92,13 +100,26 @@ export function UserPrefsProvider({
   const setListColumns = useCallback(
     (key: string, entry: ListColumnsEntry | null) => {
       const value = entry && !isEmptyEntry(entry) ? entry : null;
-      setListColumnsState((current) => {
-        const next = { ...current };
-        if (value) next[key] = value;
-        else delete next[key];
-        return next;
-      });
+      const next = { ...listColumnsRef.current };
+      if (value) next[key] = value;
+      else delete next[key];
+      listColumnsRef.current = next;
+      setListColumnsState(next);
       save({ listColumns: { [key]: value } });
+    },
+    [save]
+  );
+
+  const setListFilter = useCallback(
+    async (key: string, filter: string) => {
+      const { filter: _previous, ...rest } = listColumnsRef.current[key] ?? { hidden: [], widths: {} };
+      const entry: ListColumnsEntry = filter ? { ...rest, filter } : rest;
+      const value = isEmptyEntry(entry) ? null : entry;
+      listColumnsRef.current = { ...listColumnsRef.current };
+      if (value) listColumnsRef.current[key] = value;
+      else delete listColumnsRef.current[key];
+      setListColumnsState(listColumnsRef.current);
+      await save({ listColumns: { [key]: value } });
     },
     [save]
   );
@@ -148,6 +169,7 @@ export function UserPrefsProvider({
       setDensity,
       listColumns,
       setListColumns,
+      setListFilter,
       documentTabs,
       setDocumentTabs,
       navPanelCollapsed,
@@ -155,7 +177,7 @@ export function UserPrefsProvider({
       navLabels,
       setNavLabels,
     }),
-    [density, setDensity, listColumns, setListColumns, documentTabs, setDocumentTabs, navPanelCollapsed, setNavPanelCollapsed, navLabels, setNavLabels]
+    [density, setDensity, listColumns, setListColumns, setListFilter, documentTabs, setDocumentTabs, navPanelCollapsed, setNavPanelCollapsed, navLabels, setNavLabels]
   );
   return (
     <UserPrefsContext.Provider value={value}>

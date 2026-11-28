@@ -5,6 +5,8 @@ import {
   LIST_PAGE_SIZE_OPTIONS,
   listColumnsEntrySchema,
   listColumnsKeySchema,
+  openTabsSchema,
+  type OpenTabs,
   MAX_FAVORITES,
   MAX_LIST_COLUMN_LISTS,
   NAV_LABEL_SIZES,
@@ -47,6 +49,7 @@ const NAV_PANEL_COLLAPSED_KEY = "nav_panel_collapsed";
 // Namn under ikonerna: absent (or a removed size) = "off".
 const NAV_LABELS_KEY = "nav_labels";
 const LIST_COLUMNS_KEY = "list_columns";
+const OPEN_TABS_KEY = "open_tabs";
 
 const LIST_PAGE_SIZE_VALUES: readonly number[] = LIST_PAGE_SIZE_OPTIONS;
 const KNOWN_ALERT_KINDS: ReadonlySet<string> = new Set(ALERT_KINDS);
@@ -118,13 +121,29 @@ export function decodeOverviewCards(raw: string | undefined): OverviewCard[] | n
 function normalizeEntry(entry: ListColumnsEntry): ListColumnsEntry | null {
   const hidden = [...new Set(entry.hidden)];
   const order = [...new Set(entry.order ?? [])];
-  if (hidden.length === 0 && Object.keys(entry.widths).length === 0 && order.length === 0 && !entry.sort) return null;
+  if (hidden.length === 0 && Object.keys(entry.widths).length === 0 && order.length === 0 && !entry.sort && !entry.filter) return null;
   return {
     hidden,
     widths: entry.widths,
     ...(order.length > 0 ? { order } : {}),
     ...(entry.sort ? { sort: entry.sort } : {}),
+    ...(entry.filter ? { filter: entry.filter } : {}),
   };
+}
+
+// Arbetsytan sparas (förslag 6): the stored tabs, or none when what is
+// stored no longer passes (the read never fails).
+export function decodeOpenTabs(raw: string | undefined): OpenTabs {
+  const none: OpenTabs = { tabs: [], active: null };
+  if (!raw) return none;
+  try {
+    const parsed = openTabsSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return none;
+    const { tabs, active } = parsed.data;
+    return { tabs, active: active !== null && active < tabs.length ? active : null };
+  } catch {
+    return none;
+  }
 }
 
 export function decodeListColumns(raw: string | undefined): Record<string, ListColumnsEntry> {
@@ -220,6 +239,15 @@ export function createUserSettingsService(repo: UserSettingsRepository) {
 
   return {
     getSettings,
+
+    async getOpenTabs(userId: string): Promise<OpenTabs> {
+      return decodeOpenTabs(await repo.get(userId, OPEN_TABS_KEY));
+    },
+
+    async putOpenTabs(userId: string, input: OpenTabs): Promise<OpenTabs> {
+      await repo.upsert(userId, OPEN_TABS_KEY, JSON.stringify(input));
+      return decodeOpenTabs(JSON.stringify(input));
+    },
 
     async updateSettings(userId: string, input: UpdateUserSettingsInput): Promise<UserSettings> {
       // First, so an unknown theme refuses the request before anything else

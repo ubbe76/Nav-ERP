@@ -13,7 +13,7 @@ import styles from "./TabStrip.module.css";
 // its right half). Mounting it also tells the provider that an app frame is
 // on screen.
 export function TabStrip() {
-  const { available, tabs, activeId, activate, move, close, registerShell } = useDocumentTabs();
+  const { available, tabs, activeId, activate, move, close, registerShell, restoredCount, closeRestored, dismissRestored } = useDocumentTabs();
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
 
@@ -116,6 +116,18 @@ export function TabStrip() {
           </div>
         ))}
       </div>
+      {/* Arbetsytan sparas (förslag 6): the saved tabs opened again. */}
+      {restoredCount > 0 && (
+        <div className={styles.restored} role="status">
+          <span>{restoredCount === 1 ? "Fliken från förra gången är öppen igen." : "Flikarna från förra gången är öppna igen."}</span>
+          <button type="button" className={styles.restoredAction} onClick={closeRestored}>
+            Stäng {restoredCount === 1 ? "den" : "alla"}
+          </button>
+          <button type="button" className={styles.restoredDismiss} onClick={dismissRestored} aria-label="Dölj raden" title="Dölj raden">
+            <X size={13} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

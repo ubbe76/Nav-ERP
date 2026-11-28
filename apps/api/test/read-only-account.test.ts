@@ -491,6 +491,9 @@ describe("Endast läsning — the allowlist", () => {
         // /me/settings), and the send dialogs' text is only filled in.
         "POST /api/v1/me/password",
         "POST /api/v1/me/mail-text",
+        // Arbetsytan sparas (förslag 6): the account's own open tabs, saved as
+        // it works — like /me/settings, never business data.
+        "PUT /api/v1/me/open-tabs",
         // Meddelanden: the account's own communication with other users —
         // they DO write (conversations, messages, the participant's own
         // read/archive marks), never business data (users' choice

@@ -23,6 +23,8 @@ const PUBLIC = new Set([
   "GET /api/v1/auth/me",
   "GET /api/v1/me/settings",
   "PATCH /api/v1/me/settings",
+  "GET /api/v1/me/open-tabs",
+  "PUT /api/v1/me/open-tabs",
   "POST /api/v1/me/password",
   "GET /api/v1/me/mail-templates",
   "PUT /api/v1/me/mail-templates/:kind/:language",

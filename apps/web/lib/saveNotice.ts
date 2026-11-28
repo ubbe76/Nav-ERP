@@ -7,7 +7,7 @@ import { publishPageStatus } from "./pageStatus";
 
 // Long enough for a question the form asks before it saves (a new revision?).
 const WINDOW_MS = 60_000;
-const NOT_A_SAVE = /\/(auth|preview|validate|labels|delivery-time-check)(\/|\?|$)/;
+const NOT_A_SAVE = /\/(auth|preview|validate|labels|delivery-time-check|open-tabs)(\/|\?|$)/;
 
 let pendingUntil = 0;
 

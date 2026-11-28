@@ -388,6 +388,52 @@ describe("PATCH /me/settings", () => {
     await app.close();
   });
 
+  it("saves the open tabs and a list's filter (Arbetsytan sparas)", async () => {
+    const app = buildApp();
+    const cookie = await registerAndLogin(app);
+    const tabs = (payload?: object) =>
+      payload === undefined
+        ? app.inject({ url: "/me/open-tabs", headers: { cookie } })
+        : app.inject({ method: "PUT", url: "/me/open-tabs", headers: { cookie }, payload });
+
+    expect((await tabs()).json()).toEqual({ tabs: [], active: null });
+    const saved = {
+      tabs: [
+        { href: "/forsaljning/ordrar?status=confirmed", title: "Kundorder" },
+        { href: "/inkop/ordrar/0f9c2a1e-6b1d-4c4f-9a43-1d2b3c4d5e6f", title: "Inköpsorder IO-1001", own: true },
+      ],
+      active: 1,
+    };
+    expect((await tabs(saved)).statusCode).toBe(200);
+    expect((await tabs()).json()).toEqual(saved);
+
+    for (const bad of [
+      { tabs: [{ href: "https://example.com", title: "x" }], active: null }, // not a page in Nav
+      { tabs: [{ href: "//example.com", title: "x" }], active: null },
+      { tabs: Array.from({ length: 9 }, (_, i) => ({ href: `/sida-${i}`, title: "x" })), active: null },
+      { tabs: [{ href: "/a", title: "x", extra: 1 }], active: null },
+      { tabs: [], active: 8 },
+    ]) {
+      expect([JSON.stringify(bad).slice(0, 60), (await tabs(bad)).statusCode]).toEqual([JSON.stringify(bad).slice(0, 60), 400]);
+    }
+    // Stored garbage reads as no tabs; an active index past the end as none.
+    const me = (await app.inject({ url: "/auth/me", headers: { cookie } })).json();
+    await settingsRepo.upsert(me.id, "open_tabs", "{inte json");
+    expect((await tabs()).json()).toEqual({ tabs: [], active: null });
+    await settingsRepo.upsert(me.id, "open_tabs", JSON.stringify({ tabs: [{ href: "/a", title: "A" }], active: 3 }));
+    expect((await tabs()).json()).toEqual({ tabs: [{ href: "/a", title: "A" }], active: null });
+
+    // The list's filter is kept with its columns; alone it is a setting too.
+    const patch = (listColumns: unknown) =>
+      app.inject({ method: "PATCH", url: "/me/settings", headers: { cookie }, payload: { listColumns } });
+    await patch({ "/inkop/ordrar": { hidden: [], widths: {}, filter: "status=confirmed&kind=lego" } });
+    expect((await app.inject({ url: "/me/settings", headers: { cookie } })).json().listColumns).toEqual({
+      "/inkop/ordrar": { hidden: [], widths: {}, filter: "status=confirmed&kind=lego" },
+    });
+    expect((await patch({ "/a": { hidden: [], widths: {}, filter: "x".repeat(1001) } })).statusCode).toBe(400);
+    await app.close();
+  });
+
   it("keeps the 100 lists changed most recently", async () => {
     const app = buildApp();
     const cookie = await registerAndLogin(app);

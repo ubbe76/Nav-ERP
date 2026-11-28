@@ -6,7 +6,6 @@ import { listPageView } from "../../../lib/listViewServer";
 import { ManufacturingOrdersPageClient } from "../../../components/manufacturing/ManufacturingOrdersPageClient";
 import { apiGet } from "../../../lib/api";
 import type { PageSearchParams } from "../../../lib/listQuery";
-import { withFinishedRule } from "../../../lib/listFilter";
 import { MANUFACTURING_ORDER_FILTER } from "../../../lib/statusFilters";
 import { listRequest } from "../../../lib/listPageSize";
 import type { ManufacturingOrder, Paged } from "../../../lib/types";
@@ -20,8 +19,10 @@ export default async function ManufacturingOrdersPage(props: { searchParams: Pro
   const { source, pageSize } = await listRequest(
     "/tillverkning/ordrar",
     "/api/v1/manufacturing-orders",
-    withFinishedRule(MANUFACTURING_ORDER_FILTER, searchParams),
-    ["status"]
+    searchParams,
+    ["status"],
+    {},
+    { finished: MANUFACTURING_ORDER_FILTER }
   );
   const orders = await apiGet<Paged<ManufacturingOrder>>(source, cookieHeader);
 
