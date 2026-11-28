@@ -1,13 +1,12 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { AppShell } from "../../../components/AppShell";
-import { Pagination } from "../../../components/ui/ListControls";
 import { StockBalancesList, type StockBalanceRow } from "../../../components/stock/StockBalancesList";
 import buttonStyles from "../../../components/ui/Button.module.css";
 import { apiGet, getCurrentUser } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
-import type { Paged, StockBalance } from "../../../lib/types";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
+import type { Paged } from "../../../lib/types";
 import shellStyles from "../../../components/AppShell.module.css";
 import { HelpLink } from "../../../components/ui/HelpLink";
 import { placeName } from "../../../lib/stockLocations";
@@ -18,14 +17,13 @@ import { TopbarLink } from "../../../components/ui/TopbarLink";
 export default async function StockPage(props: { searchParams: Promise<PageSearchParams> }) {
   const searchParams = await props.searchParams;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
+  const { source, pageSize } = await listRequest("/lager/saldon", "/api/v1/stock/balances", searchParams, ["blocked", "locationId"]);
   // Inventering is admin-only (the page and the API), so the button is too.
   const [user, balancesPage, multipleWarehouses] = await Promise.all([
     getCurrentUser(cookieHeader),
-    apiGet<Paged<StockBalance>>(`/api/v1/stock/balances${listApiQuery(searchParams, ["blocked", "locationId"], pageSize)}`, cookieHeader),
+    apiGet<Paged<StockBalanceRow>>(source, cookieHeader),
     loadMultipleWarehouses(cookieHeader),
   ]);
-  const balances: StockBalanceRow[] = balancesPage.rows.map((b) => ({ ...b, id: `${b.articleId}-${b.locationId}` }));
 
   // ?locationId= (from Visa saldon in Lagerplatser): say which place is shown.
   const locationId = typeof searchParams.locationId === "string" ? searchParams.locationId : undefined;
@@ -66,9 +64,7 @@ export default async function StockPage(props: { searchParams: Promise<PageSearc
         </p>
       )}
 
-      <StockBalancesList rows={balances} />
-
-      <Pagination total={balancesPage.total} pageSize={pageSize} />
+      <StockBalancesList balances={balancesPage} source={source} pageSize={pageSize} />
     </AppShell>
   );
 }

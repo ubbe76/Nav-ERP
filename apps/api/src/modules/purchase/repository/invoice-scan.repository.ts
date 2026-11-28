@@ -19,6 +19,7 @@ import {
   type Db,
   type Tx,
 } from "@navet/db";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { ilikePattern, type InvoiceScanHintField, type InvoiceScanMailOutcome, type InvoiceScanSource, type InvoiceScanStatus, type ListInvoiceScansQuery } from "@navet/shared";
 import { getNextOrderNumber, NumberSeriesNotConfiguredError } from "../../system/service/number-series.js";
 import { isUniqueViolation } from "../../system/service/db-errors.js";
@@ -332,7 +333,24 @@ export function createInvoiceScanRepository(db: Db) {
       const [rows, totals] = await Promise.all([
         listSelect()
           .where(where)
-          .orderBy(desc(invoiceScans.createdAt), desc(invoiceScans.scanNumber))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                scanNumber: invoiceScans.createdAt,
+                received: sql`COALESCE(${invoiceScans.emailReceivedAt}, ${invoiceScans.createdAt})`,
+                source: invoiceScans.source,
+                filename: invoiceScans.filename,
+                // As the service shows them: a converted scan's created
+                // invoice first, else the interpreted proposal.
+                supplierName: sql`COALESCE(${createdSuppliers.name}, ${suppliers.name})`,
+                invoiceNumber: sql`COALESCE(${supplierInvoices.invoiceNumber}, ${interpretedInvoiceNumberSql})`,
+                grossAmount: sql`COALESCE(${supplierInvoices.grossAmount}, CASE WHEN jsonb_typeof(${invoiceScans.result} #> '{grossAmount,value}') = 'number' THEN (${invoiceScans.result} #>> '{grossAmount,value}')::numeric END)`,
+              },
+              [desc(invoiceScans.createdAt), desc(invoiceScans.scanNumber)],
+              invoiceScans.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

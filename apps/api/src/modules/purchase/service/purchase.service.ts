@@ -37,7 +37,7 @@ import type {
   ListPurchaseInvoiceBasisQuery,
   ListPurchaseOrdersQuery,
   PalletCardCode,
-  ListQuery,
+  ListSuppliersQuery,
   PurchaseOrderStatus,
   ReceiveGoodsInput,
   SendDocumentEmailInput,
@@ -1317,7 +1317,7 @@ export function createPurchaseService(
       if (!row) throw new DeliveryAddressNotFoundError(addressId);
     },
 
-    async listSuppliers(query: ListQuery) {
+    async listSuppliers(query: ListSuppliersQuery) {
       return repo.listSuppliers(query);
     },
 

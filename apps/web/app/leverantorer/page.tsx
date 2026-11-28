@@ -5,8 +5,8 @@ import { TableView } from "../../components/split/ListViewToggle";
 import { listPageView } from "../../lib/listViewServer";
 import { SuppliersPageClient } from "../../components/purchase/SuppliersPageClient";
 import { apiGet } from "../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../lib/listQuery";
-import { getListPageSize } from "../../lib/listPageSize";
+import type { PageSearchParams } from "../../lib/listQuery";
+import { listRequest } from "../../lib/listPageSize";
 import type { Paged, Supplier } from "../../lib/types";
 
 export default async function SuppliersPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -15,16 +15,13 @@ export default async function SuppliersPage(props: { searchParams: Promise<PageS
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/leverantorer", searchParams)) === "list") return <SplitListPage list="/leverantorer" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
-  const suppliers = await apiGet<Paged<Supplier>>(
-    `/api/v1/suppliers${listApiQuery(searchParams, [], pageSize)}`,
-    cookieHeader
-  );
+  const { source, pageSize } = await listRequest("/leverantorer", "/api/v1/suppliers", searchParams);
+  const suppliers = await apiGet<Paged<Supplier>>(source, cookieHeader);
 
   return (
     <AppShell>
       <TableView list="/leverantorer">
-        <SuppliersPageClient suppliers={suppliers} pageSize={pageSize} />
+        <SuppliersPageClient suppliers={suppliers} source={source} pageSize={pageSize} />
       </TableView>
     </AppShell>
   );

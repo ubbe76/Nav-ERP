@@ -10,7 +10,8 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Input, Select } from "../ui/Field";
 import { FormError, FormNotice } from "../ui/Form";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination, useListNavigation, ListMultiFilter } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar, useListNavigation, ListMultiFilter } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { ARTICLE_TYPE_FILTER } from "../../lib/statusFilters";
 import { useListColumns } from "../ui/ListColumns";
 import buttonStyles from "../ui/Button.module.css";
@@ -52,9 +53,11 @@ export function ArticlesPageClient({
   articles,
   groups,
   articleCodes,
+  source,
   pageSize,
 }: {
   articles: Paged<Article>;
+  source: string;
   groups: ArticleGroup[];
   articleCodes: RegisterEntry[];
   pageSize: number;
@@ -69,7 +72,14 @@ export function ArticlesPageClient({
   const [editing, setEditing] = useState(false);
   const editable = canEdit && editing;
 
-  const [rows, setRows] = useState<Article[]>(articles.rows);
+  const list = useListRows(articles, source);
+  const listRowsRef = useRef(list.rows);
+  listRowsRef.current = list.rows;
+  const sort = useListSort();
+  // Saved inline edits laid over the fetched rows until the server's next
+  // page of results (which already has them) replaces them.
+  const [patches, setPatches] = useState<Record<string, Partial<Article>>>({});
+  const rows = useMemo(() => list.rows.map((r) => (patches[r.id] ? { ...r, ...patches[r.id] } : r)), [list.rows, patches]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -99,10 +109,11 @@ export function ArticlesPageClient({
   // A new page of results (paging, search, filter — all guarded when drafts
   // exist) replaces the rows and starts clean.
   useEffect(() => {
-    setRows(articles.rows);
+    setPatches({});
     // A refresh (router.refresh after a Kopierat action, say) keeps unsaved
-    // drafts for rows still on the page; the rest start clean.
-    const ids = new Set(articles.rows.map((r) => r.id));
+    // drafts for rows still shown — the scrolled-to rows too (useListRows
+    // fetches them again); the rest start clean.
+    const ids = new Set(listRowsRef.current.map((r) => r.id));
     setDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => ids.has(id))));
     setRowErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => ids.has(id))));
     setSaveError(null);
@@ -316,14 +327,13 @@ export function ArticlesPageClient({
         if (r.ok) saved.set(r.id, r.article);
         else errors[r.id] = apiErrorMessage(r.error, r.error.message);
       }
-      setRows((prev) =>
-        prev.map((row) => {
-          const a = saved.get(row.id);
-          return a
-            ? { ...row, name: a.name, type: a.type, groupId: a.groupId, groupName: a.groupName, unit: a.unit, unitId: a.unitId, updatedAt: a.updatedAt }
-            : row;
-        })
-      );
+      setPatches((prev) => {
+        const next = { ...prev };
+        for (const [id, a] of saved) {
+          next[id] = { name: a.name, type: a.type, groupId: a.groupId, groupName: a.groupName, unit: a.unit, unitId: a.unitId, updatedAt: a.updatedAt };
+        }
+        return next;
+      });
       setDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !saved.has(id))));
       setRowErrors({ ...emptyNames, ...errors });
       // Everything saved: back to the read-only list. A refused row keeps
@@ -364,15 +374,15 @@ export function ArticlesPageClient({
         />
       ),
     },
-    { key: "articleNumber", label: "Artikelnummer", width: "160px" },
-    { key: "name", label: "Benämning", width: "minmax(200px, 1fr)" },
-    { key: "type", label: "Typ", width: editable ? "170px" : "160px" },
+    { key: "articleNumber", label: "Artikelnummer", width: "160px", sortKey: "articleNumber" },
+    { key: "name", label: "Benämning", width: "minmax(200px, 1fr)", sortKey: "name" },
+    { key: "type", label: "Typ", width: editable ? "170px" : "160px", sortKey: "type" },
     { key: "abcClass", label: "ABC", width: "60px" },
-    { key: "groupName", label: "Varugrupp", width: editable ? "190px" : "140px" },
-    { key: "articleCodeName", label: "Artikelkod", width: "140px" },
-    { key: "unit", label: "Standardenhet", width: editable ? "140px" : "130px" },
+    { key: "groupName", label: "Varugrupp", width: editable ? "190px" : "140px", sortKey: "groupName" },
+    { key: "articleCodeName", label: "Artikelkod", width: "140px", sortKey: "articleCodeName" },
+    { key: "unit", label: "Standardenhet", width: editable ? "140px" : "130px", sortKey: "unit" },
     { key: "standardCost", label: "Standardkostnad", width: "160px", align: "right" as const },
-    { key: "active", label: "Status", width: "120px" },
+    { key: "active", label: "Status", width: "120px", sortKey: "active" },
   ]);
 
   return (
@@ -488,6 +498,7 @@ export function ArticlesPageClient({
           onColumnResize={view.onColumnResize}
           {...view.reorder}
           rows={rows}
+          sort={sort}
           highlightedRowId={highlighted === null ? null : rows[highlighted]?.id ?? null}
           emptyText={copiedView && copiedCount === 0 ? "Kopierat är tomt" : "Inga artiklar matchar sökningen"}
           renderCell={(article, key) => {
@@ -634,7 +645,7 @@ export function ArticlesPageClient({
         />
       </div>
 
-      <Pagination total={articles.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       {editable && draftCount > 0 && (
         <div className={editStyles.bar} role="region" aria-label="Osparade ändringar">

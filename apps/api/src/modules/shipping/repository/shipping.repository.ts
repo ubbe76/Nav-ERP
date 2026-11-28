@@ -27,6 +27,7 @@ import {
   type Tx,
 } from "@navet/db";
 import { ilikePattern, type ListShipmentsQuery } from "@navet/shared";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { isUniqueViolation } from "../../system/service/db-errors.js";
 import { getNextOrderNumber } from "../../system/service/number-series.js";
 import type { TrackingEvent } from "../service/freight-provider.js";
@@ -738,6 +739,7 @@ export function createShippingRepository(db: Db) {
         );
       }
       const where = conditions.length > 0 ? and(...conditions) : undefined;
+      const carrierNameSql = sql<string | null>`coalesce(${freightProducts.carrierName}, ${carriers.name})`;
       const deliveryNumbers = sql<string | null>`(select string_agg(d.delivery_number, ', ' order by d.delivery_number) from ${shipmentDeliveries} sd join ${deliveries} d on d.id = sd.delivery_id where sd.shipment_id = ${shipments.id})`;
       const [rows, totals] = await Promise.all([
         db
@@ -749,7 +751,7 @@ export function createShippingRepository(db: Db) {
             customerName: customers.name,
             deliveryNumbers,
             provider: shipments.provider,
-            carrierName: sql<string | null>`coalesce(${freightProducts.carrierName}, ${carriers.name})`,
+            carrierName: carrierNameSql,
             productName: freightProducts.productName,
             trackingNumber: shipments.trackingNumber,
             trackingText: shipments.lastTrackingText,
@@ -763,7 +765,23 @@ export function createShippingRepository(db: Db) {
           .leftJoin(freightProducts, eq(freightProducts.id, shipments.freightProductId))
           .leftJoin(carriers, eq(carriers.id, shipments.carrierId))
           .where(where)
-          .orderBy(desc(shipments.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              q.sort,
+              {
+                shipmentNumber: shipments.shipmentNumber,
+                customerName: customers.name,
+                deliveryNumbers,
+                carrier: [carrierNameSql, freightProducts.productName],
+                trackingNumber: shipments.trackingNumber,
+                pickupDate: shipments.pickupDate,
+                status: shipments.status,
+                tracking: shipments.lastTrackingText,
+              },
+              [desc(shipments.createdAt)],
+              shipments.id
+            )
+          )
           .limit(q.limit)
           .offset(q.offset),
         db

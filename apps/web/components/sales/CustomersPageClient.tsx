@@ -9,7 +9,8 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
 import { NewCustomerForm } from "./NewCustomerForm";
-import { ListExportLink, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import type { Customer, Paged } from "../../lib/types";
 import shellStyles from "../../components/AppShell.module.css";
@@ -18,19 +19,21 @@ import { useCan } from "../PermissionsProvider";
 import { useNewFromQuery } from "../../lib/useNewFromQuery";
 import { TopbarLink } from "../ui/TopbarLink";
 
-export function CustomersPageClient({ customers, pageSize }: { customers: Paged<Customer>; pageSize: number }) {
+export function CustomersPageClient({ customers, source, pageSize }: { customers: Paged<Customer>; source: string; pageSize: number }) {
   const router = useRouter();
   const canImport = useCan()(["admin"]);
   const [modalOpen, setModalOpen] = useState(false);
   // + Ny … from a favourite or a hub link (?ny=1).
   useNewFromQuery(() => setModalOpen(true));
 
+  const list = useListRows(customers, source);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "customerNumber", label: "Kundnr", width: "110px" },
-    { key: "name", label: "Namn", width: "1fr" },
-    { key: "city", label: "Postort", width: "180px" },
-    { key: "currency", label: "Valuta", width: "90px" },
-    { key: "active", label: "Status", width: "120px" },
+    { key: "customerNumber", label: "Kundnr", width: "110px", sortKey: "customerNumber" },
+    { key: "name", label: "Namn", width: "1fr", sortKey: "name" },
+    { key: "city", label: "Postort", width: "180px", sortKey: "city" },
+    { key: "currency", label: "Valuta", width: "90px", sortKey: "currency" },
+    { key: "active", label: "Status", width: "120px", sortKey: "active" },
   ]);
 
   return (
@@ -63,7 +66,8 @@ export function CustomersPageClient({ customers, pageSize }: { customers: Paged<
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={customers.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga kunder matchar sökningen"
         renderCell={(customer, key) => {
           switch (key) {
@@ -91,7 +95,7 @@ export function CustomersPageClient({ customers, pageSize }: { customers: Paged<
         }}
       />
 
-      <Pagination total={customers.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny kund">
         <NewCustomerForm

@@ -1,7 +1,14 @@
 import { z } from "zod";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 import { materialShortageOverrideSchema } from "./manufacturing.js";
 import { blankSafe, numericMax, numericStep } from "./coerce.js";
+
+// GET /time-reports (+ /csv): the list pattern with a sort on the Tidrapporter
+// columns (sortParam).
+export const listTimeReportsQuerySchema = listQuerySchema.extend({
+  sort: sortParam(["employeeName", "manufacturingOrderNumber", "operationSequenceNo", "date", "hours", "kind", "source", "note"]),
+});
+export type ListTimeReportsQuery = z.infer<typeof listTimeReportsQuerySchema>;
 
 // The stamp and attendance history (GET /stamp-sessions and
 // GET /attendance-sessions without ?open=true): the list pattern, search on

@@ -62,7 +62,7 @@ import {
   type ListPurchaseInvoiceBasisQuery,
   type ListPurchaseOrdersQuery,
   splitLateFilter,
-  type ListQuery,
+  type ListSuppliersQuery,
   type PurchaseOrderStatus,
   type SupplierConfirmation,
   type UpdateArticleSupplierInput,
@@ -103,6 +103,7 @@ import { backdatedInstant } from "../../stock/service/backdating.js";
 import { loadVatCodeBook } from "../../economy/repository/vat-codes.js";
 import { resolveDimensions, type DimensionInput, type ResolveDimensionsOptions } from "../../economy/service/dimension-check.js";
 import { purchaseRowArrivalDate } from "../../planning/repository/effective-dates.js";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 
 export type ReceiveGoodsResult =
   // batchNumber (#8): the batch the goods were booked in — null for an
@@ -405,7 +406,7 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
       return row ?? null;
     },
 
-    async listSuppliers(query: ListQuery) {
+    async listSuppliers(query: ListSuppliersQuery) {
       const pattern = query.search ? ilikePattern(query.search) : null;
       const where = pattern
         ? or(
@@ -418,7 +419,26 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           )
         : undefined;
       const [rows, totalRows] = await Promise.all([
-        db.select().from(suppliers).where(where).orderBy(asc(suppliers.name)).limit(query.limit).offset(query.offset),
+        db
+          .select()
+          .from(suppliers)
+          .where(where)
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                supplierNumber: suppliers.supplierNumber,
+                name: suppliers.name,
+                city: suppliers.city,
+                currency: suppliers.currency,
+                active: suppliers.active,
+              },
+              [asc(suppliers.name)],
+              suppliers.id
+            )
+          )
+          .limit(query.limit)
+          .offset(query.offset),
         db.select({ total: count() }).from(suppliers).where(where),
       ]);
       return { rows, total: totalRows[0]!.total };
@@ -627,7 +647,19 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           .from(inquiries)
           .innerJoin(suppliers, eq(suppliers.id, inquiries.supplierId))
           .where(where)
-          .orderBy(desc(inquiries.inquiryNumber))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                inquiryNumber: inquiries.inquiryNumber,
+                supplierName: suppliers.name,
+                status: inquiries.status,
+                expectedDeliveryDate: inquiries.expectedDeliveryDate,
+              },
+              [desc(inquiries.inquiryNumber)],
+              inquiries.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db
@@ -1167,9 +1199,20 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
           .where(where)
           .orderBy(
-            ...(query.sort === "delivery"
-              ? [sql`${nextDeliveryDateSql} asc nulls last`, asc(purchaseOrders.orderNumber)]
-              : [desc(purchaseOrders.orderNumber)])
+            ...listSortOrder(
+              query.sort,
+              {
+                orderNumber: purchaseOrders.orderNumber,
+                supplierName: suppliers.name,
+                status: purchaseOrders.status,
+                currency: purchaseOrders.currency,
+                delivery: [nextDeliveryDateSql, purchaseOrders.orderNumber],
+                // As the column reads: Ja, Delvis, Nej (not the codes' letters).
+                supplierConfirmation: sql`case ${supplierConfirmationSql} when 'confirmed' then 1 when 'partial' then 2 when 'none' then 3 end`,
+              },
+              [desc(purchaseOrders.orderNumber)],
+              purchaseOrders.id
+            )
           )
           .limit(query.limit)
           .offset(query.offset),
@@ -2410,7 +2453,20 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           .from(purchaseOrders)
           .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
           .where(where)
-          .orderBy(sql`${receivedAt} DESC NULLS LAST`)
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                orderNumber: purchaseOrders.orderNumber,
+                supplierName: suppliers.name,
+                receivedAt,
+                receivedValue,
+                invoiceRegistrationNumber,
+              },
+              [sql`${receivedAt} DESC NULLS LAST`],
+              purchaseOrders.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

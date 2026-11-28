@@ -25,15 +25,20 @@ Efter 10 misslyckade inloggningsförsök på samma konto spärras kontot i 15 mi
 - **Verktygsraden på dokumenten:** på kundorder, offert, inköpsorder, förfrågan, tillverkningsorder och kundfaktura ligger knapparna för dokumentets flöde (till exempel **Lägg till rad**, **Bekräfta**, **Ta emot leverans**, **Efterkalkylera**, **Utfärda** och **Ändra status manuellt**) i en rad överst på kortet, ovanför dokumentets huvud. När du scrollar ned bland raderna står raden kvar under toppremsan och visar då dokumentets nummer och status. På mobilen följer raden med sidan som förut. Knapparna har var sin ikon, och den gröna huvudknappen, till exempel **Bekräfta** eller **Starta tillverkning**, står sist. Raden är alltid en rad: får knapparna inte plats — i ett smalt fönster eller på mobilen — samlas de som inte får plats under **⋯** (Fler åtgärder) sist i raden. Huvudknappen ligger alltid kvar, och de mer sällsynta som **Förlorad…** och **Avbryt order** flyttar först.
 - **Ctrl+S** (**⌘S** på Mac) sparar formuläret du står i, precis som formulärets egen knapp, till exempel orderhuvudet på ett orderkort eller **Lägg till rad**. Frågar formuläret något innan det sparar, som om ordern ska få en ny revision, kommer frågan som vanligt. Webbläsarens egen funktion för att spara sidan används aldrig i Nav, men övriga webbläsargenvägar fungerar som vanligt.
 - **Osparade ändringar:** har du ändrat en rad med **Ändra** på en kundorder, offert, inköpsorder eller förfrågan, eller skrivit ett nytt **Planerat färdigdatum** på en tillverkningsorder, utan att spara, frågar Nav *Du har osparade ändringar — lämna ändå?* innan du lämnar sidan eller stänger fliken. **Avbryt** låter dig stå kvar med det du skrivit. Att bara öppna **Ändra** utan att ändra något räknas inte.
+- **F1** öppnar hjälpen för sidan du står på, samma avsnitt i manualen som sidans **?**-knapp, även när du skriver i ett fält. På en sida utan **?**-knapp öppnas manualens början.
 - **Kortkommandon:** tryck **?** för att se dem. När du inte skriver i ett fält gäller också följande:
   - **N** öppnar sidans **+ Ny …**, till exempel **+ Ny kundorder**. Håller du muspekaren över knappen står kortkommandot i verktygstipset, till exempel *Ny kundorder (N)*.
-  - I en lista flyttar **↑** och **↓** en markerad rad, **Enter** öppnar den och **Esc** tar bort markeringen.
+  - I en lista flyttar **↑** och **↓** en markerad rad, **Enter** öppnar den och **Esc** tar bort markeringen. **Skift+↑** och **Skift+↓** markerar raderna du flyttar över, så att statusraden räknar dem (se [Listor: sök, filter och bläddring](#listor-sok-filter-och-bladdring)).
   - **Högerklick** på en rad öppnar radens ⋯-meny, där en sådan finns. Högerklickar du på en länk får du webbläsarens vanliga meny, till exempel för att öppna i en ny flik.
   - På sidor som inte är listor, och när en dialog är öppen, fungerar piltangenterna som vanligt.
 - **Användarmenyn** (knappen med dina initialer) visar ditt namn och din roll, **Installera Nav** när webbläsaren kan installera Nav som program (se [Installera som app](#installera-som-app)), **Täthet** (se [Listor: sök, filter och bläddring](#listor-sok-filter-och-bladdring)), **Flikar** (se [Flikar](#flikar)), **Namn under ikonerna** (namnen i ikonlisten och deras storlek, se ovan), **Favoriter** (var dina favoriter visas, se [Favoriter](#favoriter)), länken **Mina inställningar** (se [Mina inställningar](#mina-installningar)), väljaren för färgtema — **Ljust**, **Mörkt** och **Dracula** (ett mörkt tema i lila och rosa efter [Dracula](https://draculatheme.com), som används under MIT-licensen) —, vilken version av Nav|ERP du använder, t.ex. **Version 0.8.30**, och **Logga ut**. Klickar du på versionen öppnas versionssidan på naverp.se med vad som är nytt i varje version; versionen syns också i API:ets `GET /health`. Temavalet sparas på användaren och följer med mellan datorer, och gäller på alla sidor, även stämpelterminalen och inloggningen (se [Logga in](#logga-in) för väljaren där). Administratören kan välja ett förvalt tema för företaget, låsa valet (då döljs väljaren) och installera egna teman under **System → Teman** — de syns i väljaren bredvid de tre inbyggda.
 - **Notiser:** efter en del rutiner — utleverans, inleverans och på en tillverkningsorder **Slutför**, **Förbruka**, **Rapportera tid** och **Slutför order** — visas en kort notis nere till höger med vad som gjordes, ofta med **Ångra** (eller **Ångra…** när det finns något att välja). Notisen försvinner efter några sekunder; håller du muspekaren över den stannar den, och **✕** stänger den direkt. Ett fel visas längre och i rött.
-- **När något hämtas:** en tabell som hämtar sina rader visar grå platshållarrader i tabellens form, och när du söker, filtrerar eller bläddrar i en lista bleknar de gamla raderna tills de nya har kommit.
-- **Statusraden** längst ned (på datorn) visar om Nav har kontakt med servern — **Ansluten**, **Sessionen har gått ut** (med en länk till **Logga in**) eller **Ingen kontakt med servern** —, vem som är inloggad med vilken roll, hur många flikar som är öppna och versionen. Den kontrollerar kontakten en gång i minuten.
+- **När något hämtas:** en tabell som hämtar sina rader visar grå platshållarrader i tabellens form, och när du söker, filtrerar, sorterar eller bläddrar i en lista bleknar de gamla raderna tills de nya har kommit.
+- **Statusraden** längst ned (på datorn) visar om Nav har kontakt med servern — **Ansluten**, **Sessionen har gått ut** (med en länk till **Logga in**) eller **Ingen kontakt med servern** —, vem som är inloggad med vilken roll, hur många flikar som är öppna och versionen. Den kontrollerar kontakten en gång i minuten. Mitt i raden står det som gäller sidan du har framför dig:
+  - i en lista hur många rader som visas, till exempel *Visar 50 av 340*, eller *340 rader* när alla visas;
+  - de rader du har markerat i listan, med summan av deras belopp och antal (se [Listor: sök, filter och bläddring](#listor-sok-filter-och-bladdring));
+  - **Sparad** med klockslaget, när du har sparat ett formulär på sidan, till exempel orderhuvudet med **Spara** eller **Ctrl+S**.
+- **Fönstrets namn:** webbläsarfliken och fönstret heter som sidan eller dokumentet du står på, till exempel *Kundorder KO-5008 – nav | ERP*. Då går fönstren att skilja åt i aktivitetsfältet och med **Alt+Tab**.
 
 ## Flikar
 
@@ -236,9 +241,17 @@ Alla registerlistor (artiklar, kunder, leverantörer, ordrar, saldon, transaktio
 
 - **Sökfältet** ovanför tabellen söker medan du skriver — t.ex. på artikelnummer/benämning eller ordernummer/namn beroende på lista.
 - **Filterval** (artikeltyp, varugrupp, orderstatus…) ligger bredvid sökfältet.
-- **Bläddring**: listan visar 50 rader åt gången som standard; under tabellen står "Visar X–Y av Z" med sidknappar.
-- **Rader per sida**: bredvid "Visar X–Y av Z" finns valet **Rader per sida** (25/50/100/250). Valet sparas på ditt konto och gäller sedan alla listor du öppnar, tills du ändrar det igen.
-- Sökning, filter och sida ligger i sidans adress — du kan bokmärka eller dela en filtrerad vy.
+- **Listan fyller fönstret** på datorn: tabellen räcker ned till statusraden och har en egen rullningslist, kolumnrubrikerna står kvar när du rullar, och fler rader hämtas när du närmar dig slutet. Statusraden visar hur många rader som visas av hur många.
+- **Bläddring på mobilen och i smala fönster**: där visar listan 50 rader åt gången som standard, och under tabellen står "Visar X–Y av Z" med sidknappar. Bredvid finns **Rader per sida** (25/50/100/250). Valet sparas på ditt konto och gäller alla listor; på datorn styr det hur många rader som hämtas åt gången. Behovsberäkningen och Meddelanden bläddrar med sidknappar även på datorn.
+- **Sortering**: klicka på en kolumnrubrik för att sortera listan på den kolumnen. Första klicket sorterar stigande, nästa fallande och det tredje ger tillbaka listans egen ordning. En pil vid rubriken visar vilken kolumn listan är sorterad på och åt vilket håll.
+  - Tomma värden hamnar sist.
+  - Rader med samma värde står i listans egen ordning.
+  - Status sorteras i flödets ordning, till exempel Utkast före Skickad och Bekräftad, inte i bokstavsordning.
+  - Sorteringen sparas på ditt konto för varje lista för sig och gäller nästa gång du öppnar listan.
+  - **Exportera** ger raderna i samma ordning som listan.
+  - En kolumn som räknas fram när listan visas, till exempel ett bokfört värde, går inte att sortera på. Dess rubrik är vanlig text.
+- **Markera rader**: **Skift-klick** på en rad markerar den, och ett Skift-klick till tar bort markeringen. **Skift+↑** och **Skift+↓** markerar raderna du flyttar över. Statusraden visar hur många rader som är markerade, och i listor med belopp eller antal summan för de markerade raderna, en summa per valuta eller enhet. **Esc** tar bort markeringen. Att markera öppnar och ändrar ingenting; det är till för att räkna.
+- Sökning, filter, sortering och sida ligger i sidans adress — du kan bokmärka eller dela en filtrerad vy.
 - **Kolumner** längst till höger ovanför tabellen väljer vilka kolumner listan visar. Kolumnen med numret eller namnet du klickar på och kolumnerna för kryssrutor och ⋯-menyn finns alltid kvar. Ikonen på knappen färgas när listan skiljer sig från hur den är byggd.
 - **Kolumnbredd**: dra i kanten till höger om en kolumnrubrik för att göra kolumnen smalare eller bredare; dubbelklicka på kanten för att återställa den. Med tangentbordet: tabba till kanten och tryck **←** eller **→**. Ändringen gäller kolumnen tills du återställer den.
 - **Kolumnordning**: för musen över rubrikraden så syns ett grepp framför varje rubrik som går att flytta — dra det till en annan rubrik (vänstra halvan lägger kolumnen före, högra efter); ett streck visar var den hamnar. I **Kolumner** gör pilarna **↑** och **↓** samma sak. Kolumnen med numret eller namnet och kolumnerna för kryssrutor och ⋯-menyn står kvar på sina platser.
@@ -292,7 +305,7 @@ Du kan också skriva i fältet:
 | Knapp | Betydelse |
 |---|---|
 | **+ Ny …** | Öppnar formulär för att skapa en post |
-| **Spara** | Sparar formuläret; "Sparat" visas vid lyckad sparning |
+| **Spara** | Sparar formuläret; "Sparat" visas vid lyckad sparning, och statusraden visar **Sparad** med klockslaget |
 | **Ändra / Ta bort** | Radknappar i tabeller; Ta bort kräver bekräftelse |
 | En rad i en lista | Öppnar postens kort eller detaljsida |
 

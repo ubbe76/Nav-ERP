@@ -57,6 +57,7 @@ import {
 import { ArticleNotSerialTrackedError, BatchNotTrackedError, DuplicateBatchNumberError, SerialCountMismatchError } from "../service/batch.errors.js";
 import { stockTrackingOf } from "../service/article-tracking.js";
 import { findArticleBatch, getOrCreateBatch, normalizeBatchNumber } from "../service/batches.js";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { stockholmToday } from "../../system/service/delivery-days.js";
 import { isTrackedArticle, trackedSql, trackingOf } from "../service/batch-tracking.js";
 import { assertSerialsOutOfStock, getOrCreateSerials, lockSerials } from "../service/serial-numbers.js";
@@ -376,7 +377,21 @@ export function createStockRepository(db: Db, periods: PostingPeriodReader = noP
           .from(stockLocations)
           .innerJoin(warehouses, eq(warehouses.id, stockLocations.warehouseId))
           .where(where)
-          .orderBy(asc(warehouses.name), asc(stockLocations.name), asc(stockLocations.id))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                warehouseName: warehouses.name,
+                name: stockLocations.name,
+                labelNumber: stockLocations.labelNumber,
+                fixed: stockLocations.fixed,
+                blocked: stockLocations.blocked,
+                active: stockLocations.active,
+              },
+              [asc(warehouses.name), asc(stockLocations.name), asc(stockLocations.id)],
+              stockLocations.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db
@@ -805,7 +820,20 @@ export function createStockRepository(db: Db, periods: PostingPeriodReader = noP
           .innerJoin(articles, eq(articles.id, stockBalances.articleId))
           .innerJoin(units, eq(units.id, articles.unitId))
           .where(where)
-          .orderBy(asc(articles.articleNumber), asc(stockLocations.name))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                articleNumber: articles.articleNumber,
+                articleName: articles.name,
+                warehouseName: warehouses.name,
+                locationName: stockLocations.name,
+                quantityOnHand: sql`${stockBalances.quantityOnHand}`,
+              },
+              [asc(articles.articleNumber), asc(stockLocations.name)],
+              stockBalances.locationId
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db
@@ -816,7 +844,9 @@ export function createStockRepository(db: Db, periods: PostingPeriodReader = noP
           .innerJoin(articles, eq(articles.id, stockBalances.articleId))
           .where(where),
       ]);
-      return { rows, total: totalRows[0]!.total };
+      // `id`: the fetch-on-scroll list (useListRows) keys its rows on it — a
+      // balance row is one (article, place) pair.
+      return { rows: rows.map((r) => ({ ...r, id: `${r.articleId}:${r.locationId ?? ""}` })), total: totalRows[0]!.total };
     },
 
     // Balance rows for a set of articles — used by the sales pick list to
@@ -1013,6 +1043,8 @@ export function createStockRepository(db: Db, periods: PostingPeriodReader = noP
           valuedAt: stockValuedAt,
           articleNumber: articles.articleNumber,
           articleName: articles.name,
+          // The article's base unit — the quantity is in it (the status bar's sums).
+          unitCode: units.code,
           locationName: stockLocations.name,
           warehouseName: warehouses.name,
           // Batch (#8): a PK lookup per shown row; null = Okänd / no batch.
@@ -1044,6 +1076,7 @@ export function createStockRepository(db: Db, periods: PostingPeriodReader = noP
         })
         .from(stockTransactions)
         .innerJoin(articles, eq(articles.id, stockTransactions.articleId))
+        .innerJoin(units, eq(units.id, articles.unitId))
         .leftJoin(stockLocations, eq(stockLocations.id, stockTransactions.locationId))
         .leftJoin(warehouses, eq(warehouses.id, stockLocations.warehouseId))
         .leftJoin(users, eq(users.id, stockTransactions.createdBy))
@@ -1060,9 +1093,23 @@ export function createStockRepository(db: Db, periods: PostingPeriodReader = noP
         (balanceSq ? rowsBase.leftJoin(balanceSq, eq(balanceSq.id, t.id)) : rowsBase)
           .where(where)
           .orderBy(
-            desc(stockValuedAt),
-            sql`(${stockTransactions.quantityDelta} > 0) desc`,
-            desc(stockTransactions.id)
+            ...listSortOrder(
+              query.sort,
+              {
+                // Ascending = the own order reversed exactly (the running
+                // Saldo's order): equal times by inflow last, then the id.
+                date: [stockValuedAt, sql`(${stockTransactions.quantityDelta} > 0)`, stockTransactions.id],
+                type: stockTransactions.transactionType,
+                articleNumber: articles.articleNumber,
+                articleName: articles.name,
+                locationName: [warehouses.name, stockLocations.name],
+                quantityDelta: stockTransactions.quantityDelta,
+                batchNumber: stockBatches.batchNumber,
+                createdByName: users.name,
+              },
+              [desc(stockValuedAt), sql`(${stockTransactions.quantityDelta} > 0) desc`, desc(stockTransactions.id)],
+              stockTransactions.id
+            )
           )
           .limit(query.limit)
           .offset(query.offset),

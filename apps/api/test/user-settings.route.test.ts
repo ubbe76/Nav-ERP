@@ -349,6 +349,12 @@ describe("PATCH /me/settings", () => {
       "/inkop/ordrar": { hidden: [], widths: {}, order: ["date", "supplier"] },
       "/lager/saldon": { hidden: ["x"], widths: {} },
     });
+    // Sortering (Nav som program 2, förslag 4): a sort alone is a setting too,
+    // kept as given; without it the entry says nothing.
+    await patch({ "/inkop/ordrar": { hidden: [], widths: {}, sort: "-supplierName" } });
+    expect((await get())["/inkop/ordrar"]).toEqual({ hidden: [], widths: {}, sort: "-supplierName" });
+    await patch({ "/inkop/ordrar": { hidden: [], widths: {}, order: ["date"], sort: "orderNumber" } });
+    expect((await get())["/inkop/ordrar"]).toEqual({ hidden: [], widths: {}, order: ["date"], sort: "orderNumber" });
     // Återställ: null, and an empty entry is the same as none.
     await patch({ "/forsaljning/ordrar": null, "/inkop/ordrar": { hidden: [], widths: {} }, "/lager/saldon": null });
     expect(await get()).toEqual({});
@@ -362,6 +368,9 @@ describe("PATCH /me/settings", () => {
       { "/a": { hidden: [], widths: {}, extra: 1 } },
       { "/a": { hidden: Array.from({ length: 41 }, (_, i) => `c${i}`), widths: {} } },
       { "/a": { hidden: [], widths: {}, order: "date" } },
+      { "/a": { hidden: [], widths: {}, sort: "-" } },
+      { "/a": { hidden: [], widths: {}, sort: "supplier name" } },
+      { "/a": { hidden: [], widths: {}, sort: "--date" } },
     ]) {
       expect([JSON.stringify(bad), (await patch(bad)).statusCode]).toEqual([JSON.stringify(bad), 400]);
     }

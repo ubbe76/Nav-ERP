@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 import { blankSafe } from "./coerce.js";
 
 // Fakturaskanning (Fakturainkorgen) — the shared contract. Spec
@@ -214,6 +214,8 @@ export function isUncertain(result: InvoiceScanResult): boolean {
 export const listInvoiceScansQuerySchema = listQuerySchema.extend({
   status: z.enum(INVOICE_SCAN_LIST_STATUSES).default("pending"),
   source: z.enum(INVOICE_SCAN_SOURCES).optional(),
+  // Sortering: the SQL-side columns (the display status is derived, no key).
+  sort: sortParam(["scanNumber", "received", "source", "filename", "supplierName", "invoiceNumber", "grossAmount"]),
 });
 export type ListInvoiceScansQuery = z.infer<typeof listInvoiceScansQuerySchema>;
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listQuerySchema, statusListParam } from "./list.js";
+import { listQuerySchema, sortParam, statusListParam } from "./list.js";
 import { blankSafe, numericMax, numericStep } from "./coerce.js";
 import { round2 } from "./money.js";
 import { dimensionFields, dimensionFilterQuery, incomeStatementGroupBySchema } from "./dimensions.js";
@@ -117,6 +117,8 @@ export const listAccountsQuerySchema = listQuerySchema.extend({
     .enum(["true", "false"])
     .optional()
     .transform((value) => value === "true"),
+  // Sortering (sortParam): the kontoplan's columns.
+  sort: sortParam(["number", "name", "vatBox", "costCenter", "active"]),
 });
 export type ListAccountsQuery = z.infer<typeof listAccountsQuerySchema>;
 
@@ -166,6 +168,8 @@ export const listVerificationsQuerySchema = listQuerySchema.extend({
   // Verifications with at least one row on the kostnadsställe/projekt.
   costCenterId: z.string().uuid().optional(),
   projectId: z.string().uuid().optional(),
+  // Sortering (sortParam): displayNumber sorts as serie, räkenskapsår, number.
+  sort: sortParam(["displayNumber", "date", "description", "seriesCode", "yearLabel", "status"]),
 });
 export type ListVerificationsQuery = z.infer<typeof listVerificationsQuerySchema>;
 

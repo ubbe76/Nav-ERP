@@ -1,4 +1,5 @@
 import type { Permission } from "./permissions";
+import { noteWriteFailed, noteWriteSucceeded } from "./saveNotice";
 
 // Empty by default: browser calls go to the page's own origin and are
 // proxied to the API by the rewrite in next.config.js. Only set
@@ -153,7 +154,14 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     // body-less action calls like confirm/cancel/close) with a 500.
     headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
   });
-  return parseOrThrow<T>(res);
+  try {
+    const result = await parseOrThrow<T>(res);
+    noteWriteSucceeded(init?.method ?? "GET", path);
+    return result;
+  } catch (err) {
+    noteWriteFailed(init?.method ?? "GET");
+    throw err;
+  }
 }
 
 // Server Components — the incoming request's cookies aren't auto-forwarded
@@ -170,6 +178,13 @@ export async function apiGet<T>(path: string, cookieHeader: string | undefined):
   if (res.status === 401) {
     const { redirect } = await import("next/navigation");
     redirect("/login");
+  }
+  // A list's sort it no longer takes (Sortering: a saved one, an old
+  // bookmark) is a 400 — the list is read in its own order instead of the
+  // page failing (useListRows does the same for the next windows).
+  if (res.status === 400 && /[?&]sort=/.test(path)) {
+    const unsorted = path.replace(/([?&])sort=[^&]*(&|$)/, (_m, lead: string, tail: string) => (tail ? lead : "")).replace(/\?$/, "");
+    if (unsorted !== path) return apiGet<T>(unsorted, cookieHeader);
   }
   return parseOrThrow<T>(res);
 }

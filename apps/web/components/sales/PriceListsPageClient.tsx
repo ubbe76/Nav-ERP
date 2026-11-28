@@ -7,7 +7,8 @@ import { Table } from "../ui/Table";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
-import { ListExportLink, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { apiFetch } from "../../lib/api";
 import type { Paged, PriceList } from "../../lib/types";
@@ -21,18 +22,20 @@ import { apiErrorMessage } from "../../lib/errorMessages";
 // Prislistor — registerlistan (kopierad från kundlistans form, se
 // CustomersPageClient.tsx): URL-driven sök/sida via ListToolbar/Pagination,
 // "+ Ny prislista" öppnar en modal, raderna länkar till kortet.
-export function PriceListsPageClient({ priceLists, pageSize }: { priceLists: Paged<PriceList>; pageSize: number }) {
+export function PriceListsPageClient({ priceLists, source, pageSize }: { priceLists: Paged<PriceList>; source: string; pageSize: number }) {
   const router = useRouter();
   // Creating a price list is the administrator's in the API.
   const canWrite = useCan()(["admin"]);
   const [modalOpen, setModalOpen] = useState(false);
 
+  const list = useListRows(priceLists, source);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "code", label: "Kod", width: "140px" },
-    { key: "name", label: "Namn", width: "1fr" },
-    { key: "description", label: "Beskrivning", width: "1.6fr" },
-    { key: "currency", label: "Valuta", width: "90px" },
-    { key: "rowCount", label: "Antal rader", width: "120px", align: "right" as const },
+    { key: "code", label: "Kod", width: "140px", sortKey: "code" },
+    { key: "name", label: "Namn", width: "1fr", sortKey: "name" },
+    { key: "description", label: "Beskrivning", width: "1.6fr", sortKey: "description" },
+    { key: "currency", label: "Valuta", width: "90px", sortKey: "currency" },
+    { key: "rowCount", label: "Antal rader", width: "120px", align: "right" as const, sortKey: "rowCount" },
   ]);
 
   return (
@@ -61,7 +64,8 @@ export function PriceListsPageClient({ priceLists, pageSize }: { priceLists: Pag
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={priceLists.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga prislistor matchar sökningen"
         renderCell={(list, key) => {
           switch (key) {
@@ -89,7 +93,7 @@ export function PriceListsPageClient({ priceLists, pageSize }: { priceLists: Pag
         }}
       />
 
-      <Pagination total={priceLists.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny prislista">
         <NewPriceListForm

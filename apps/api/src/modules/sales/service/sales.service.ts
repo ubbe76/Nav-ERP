@@ -14,7 +14,7 @@ import type {
   DeliveryPalletCardRow,
   DeliverGoodsInput,
   ListPriceListsQuery,
-  ListQuery,
+  ListCustomersQuery,
   ListSalesOrdersQuery,
   LoseQuoteInput,
   OrderRowConfiguration,
@@ -1681,7 +1681,7 @@ export function createSalesService(
       if (!row) throw new ContactNotFoundError(contactId);
     },
 
-    async listCustomers(query: ListQuery) {
+    async listCustomers(query: ListCustomersQuery) {
       return repo.listCustomers(query);
     },
 

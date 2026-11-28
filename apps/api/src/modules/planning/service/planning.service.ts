@@ -23,7 +23,7 @@ import type {
   UnlockOrdersInput,
 } from "@navet/shared";
 import type { Tx } from "@navet/db";
-import { round4, roundToDecimals, roundUpToMultiple, SALES_ORDER_EDITABLE_STATUSES } from "@navet/shared";
+import { parseSort, round4, roundToDecimals, roundUpToMultiple, SALES_ORDER_EDITABLE_STATUSES } from "@navet/shared";
 import type { CoverageParentsLoad, PlanningRepository } from "../repository/planning.repository.js";
 import { pegOverview, type PegAllocation, type PegSupplyKind, type Pegging } from "./pegging.js";
 import {
@@ -3475,7 +3475,22 @@ export function createPlanningService(
         const term = query.search.toLowerCase();
         rows = rows.filter((r) => r.articleNumber.toLowerCase().includes(term) || r.name.toLowerCase().includes(term));
       }
-      return { ...computed, rows: rows.slice(query.offset, query.offset + query.limit), total: rows.length };
+      // Sortering: after the shares are counted (they depend on the whole
+      // set), before the slice. Array.sort is stable, so equal values keep
+      // the classification's own order (value descending).
+      const choice = parseSort(query.sort);
+      if (choice) {
+        const sortValue = (r: AbcRow): string | number => r[choice.key as "articleNumber" | "name" | "type" | "consumed" | "abcClass"];
+        rows = [...rows].sort((a, b) => {
+          const av = sortValue(a);
+          const bv = sortValue(b);
+          if (av === bv) return 0;
+          const dir = choice.desc ? -1 : 1;
+          return (typeof av === "number" && typeof bv === "number" ? av - bv : String(av) < String(bv) ? -1 : 1) * dir;
+        });
+      }
+      // `id` for the fetch-on-scroll list (useListRows keys its rows on it).
+      return { ...computed, rows: rows.slice(query.offset, query.offset + query.limit).map((r) => ({ ...r, id: r.articleId })), total: rows.length };
     },
 
     // The article register's and the article card's ABC column: class per

@@ -18,6 +18,8 @@ export interface ListColumnsEntry {
   widths: Record<string, number>;
   // Kolumnordning: the movable columns' keys in the user's order.
   order?: string[];
+  // Sortering (Nav som program 2, förslag 4): the list's sort ("-date").
+  sort?: string;
 }
 export type ListColumns = Record<string, ListColumnsEntry>;
 
@@ -111,5 +113,5 @@ export function listColumnsKey(pathname: string): string | null {
 }
 
 export function isEmptyEntry(entry: ListColumnsEntry): boolean {
-  return entry.hidden.length === 0 && Object.keys(entry.widths).length === 0 && (entry.order?.length ?? 0) === 0;
+  return entry.hidden.length === 0 && Object.keys(entry.widths).length === 0 && (entry.order?.length ?? 0) === 0 && !entry.sort;
 }

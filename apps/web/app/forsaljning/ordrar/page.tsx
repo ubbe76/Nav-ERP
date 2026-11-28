@@ -6,10 +6,10 @@ import { TableView } from "../../../components/split/ListViewToggle";
 import { listPageView } from "../../../lib/listViewServer";
 import { SalesOrdersPageClient } from "../../../components/sales/SalesOrdersPageClient";
 import { apiGet } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
+import type { PageSearchParams } from "../../../lib/listQuery";
 import { withFinishedRule } from "../../../lib/listFilter";
 import { SALES_ORDER_FILTER } from "../../../lib/statusFilters";
-import { getListPageSize } from "../../../lib/listPageSize";
+import { listRequest } from "../../../lib/listPageSize";
 import type { Paged, SalesOrder } from "../../../lib/types";
 
 export default async function SalesOrdersPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -26,16 +26,19 @@ export default async function SalesOrdersPage(props: { searchParams: Promise<Pag
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/forsaljning/ordrar", searchParams)) === "list") return <SplitListPage list="/forsaljning/ordrar" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
-  const orders = await apiGet<Paged<SalesOrder>>(
-    `/api/v1/sales-orders${listApiQuery(withFinishedRule(SALES_ORDER_FILTER, searchParams), ["status"], pageSize)}&kind=order&withOutlook=true`,
-    cookieHeader
+  const { source, pageSize } = await listRequest(
+    "/forsaljning/ordrar",
+    "/api/v1/sales-orders",
+    withFinishedRule(SALES_ORDER_FILTER, searchParams),
+    ["status"],
+    { kind: "order", withOutlook: "true" }
   );
+  const orders = await apiGet<Paged<SalesOrder>>(source, cookieHeader);
 
   return (
     <AppShell>
       <TableView list="/forsaljning/ordrar">
-        <SalesOrdersPageClient orders={orders} pageSize={pageSize} kind="order" />
+        <SalesOrdersPageClient orders={orders} source={source} pageSize={pageSize} kind="order" />
       </TableView>
     </AppShell>
   );

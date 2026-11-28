@@ -3,26 +3,29 @@
 import Link from "next/link";
 import { Table } from "../ui/Table";
 import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { StatusPill } from "../ui/StatusPill";
 import { formatStockholmDateTime } from "../../lib/date";
-import { STOCK_COUNT_STATUS_LABELS, type StockCountSession } from "../../lib/types";
+import { STOCK_COUNT_STATUS_LABELS, type Paged, type StockCountSession } from "../../lib/types";
 import { usePlaceLabels } from "./WarehouseMode";
 
 const PILL_STATUS = { open: "running", posted: "done", cancelled: "stopped" } as const;
 
 const COLUMNS = [
-  { key: "countNumber", label: "Nummer", width: "120px" },
-  { key: "location", label: "Lagerplats", width: "1fr" },
-  { key: "status", label: "Status", width: "130px" },
-  { key: "blocksTransactions", label: "Spärr", width: "90px" },
+  { key: "countNumber", label: "Nummer", width: "120px", sortKey: "countNumber" },
+  { key: "location", label: "Lagerplats", width: "1fr", sortKey: "locationName" },
+  { key: "status", label: "Status", width: "130px", sortKey: "status" },
+  { key: "blocksTransactions", label: "Spärr", width: "90px", sortKey: "blocksTransactions" },
   { key: "counted", label: "Räknade", width: "110px", align: "right" as const },
-  { key: "createdAt", label: "Skapad", width: "160px" },
+  { key: "createdAt", label: "Skapad", width: "160px", sortKey: "createdAt" },
 ];
 
 // Lager → Inventering: the toolbar and the table — a client part of the
 // server page so the list has Kolumner (choice, widths, order).
-export function StockCountsList({ rows }: { rows: StockCountSession[] }) {
+export function StockCountsList({ sessions, source, pageSize }: { sessions: Paged<StockCountSession>; source: string; pageSize: number }) {
+  const list = useListRows(sessions, source);
+  const sort = useListSort();
   const placeLabels = usePlaceLabels();
   const view = useListColumns(COLUMNS);
   return (
@@ -42,7 +45,8 @@ export function StockCountsList({ rows }: { rows: StockCountSession[] }) {
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga inventeringar ännu"
         renderCell={(row, key) => {
           switch (key) {
@@ -63,6 +67,8 @@ export function StockCountsList({ rows }: { rows: StockCountSession[] }) {
           }
         }}
       />
+
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

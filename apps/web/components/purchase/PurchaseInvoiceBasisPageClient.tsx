@@ -6,7 +6,8 @@ import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination, useListNavigation } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar, useListNavigation } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { NewSupplierInvoiceForm } from "./SupplierInvoicesPageClient";
@@ -19,22 +20,26 @@ import { formatStockholmDate } from "../../lib/date";
 
 export function PurchaseInvoiceBasisPageClient({
   basis,
+  source,
   suppliers,
   pageSize,
 }: {
   basis: Paged<PurchaseInvoiceBasisEntry>;
+  source: string;
   suppliers: Supplier[];
   pageSize: number;
 }) {
+  const list = useListRows(basis, source);
+  const sort = useListSort();
   // The order to create an invoice for (opens the create dialog prefilled).
   const [createFor, setCreateFor] = useState<PurchaseInvoiceBasisEntry | null>(null);
 
   const view = useListColumns([
-    { key: "orderNumber", label: "Ordernr", width: "140px" },
-    { key: "supplierName", label: "Leverantör", width: "1.4fr" },
-    { key: "receivedAt", label: "Mottaget", width: "130px" },
-    { key: "receivedValue", label: "Mottaget värde", width: "160px", align: "right" as const },
-    { key: "invoiceStatus", label: "Fakturastatus", width: "1fr" },
+    { key: "orderNumber", label: "Ordernr", width: "140px", sortKey: "orderNumber" },
+    { key: "supplierName", label: "Leverantör", width: "1.4fr", sortKey: "supplierName" },
+    { key: "receivedAt", label: "Mottaget", width: "130px", sortKey: "receivedAt" },
+    { key: "receivedValue", label: "Mottaget värde", width: "160px", align: "right" as const, sortKey: "receivedValue" },
+    { key: "invoiceStatus", label: "Fakturastatus", width: "1fr", sortKey: "invoiceRegistrationNumber" },
     { key: "id", label: "", width: "150px", align: "right" as const },
   ]);
 
@@ -64,7 +69,9 @@ export function PurchaseInvoiceBasisPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={basis.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{ receivedValue: (row) => ({ value: Number(row.receivedValue), kind: "money", unit: row.currency }) }}
         emptyText="Inga inlevererade order matchar urvalet"
         renderCell={(row, key) => {
           switch (key) {
@@ -103,7 +110,7 @@ export function PurchaseInvoiceBasisPageClient({
         }}
       />
 
-      <Pagination total={basis.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal
         open={createFor !== null}

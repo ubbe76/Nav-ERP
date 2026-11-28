@@ -38,6 +38,7 @@ import {
   type ListPaymentsQuery,
 } from "@navet/shared";
 import { getNextOrderNumber } from "../../system/service/number-series.js";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { stockholmToday } from "../../system/service/delivery-days.js";
 import { pluginEvents } from "../../system/service/plugin-events.js";
 import { readPostingSettings } from "../../system/service/posting-settings.js";
@@ -260,8 +261,21 @@ export function createPaymentRepository(db: Db) {
           // total for any legacy row without an issued_at (the list is
           // status = issued only, so that is the only gap).
           .orderBy(
-            sql`${invoices.dueDate} ASC NULLS LAST`,
-            sql`COALESCE(${invoices.issuedAt}, ${invoices.createdAt}) ASC`
+            ...listSortOrder(
+              query.sort,
+              {
+                invoiceNumber: invoices.invoiceNumber,
+                customerName: sql`COALESCE(${invoices.customerName}, ${customers.name})`,
+                type: invoices.type,
+                dueDate: invoices.dueDate,
+                grossAmount: agg.grossExpr,
+                openAmount: agg.openExpr,
+                openAmountSek: agg.openSekExpr,
+                reminderCount: reminderCountSql,
+              },
+              [sql`${invoices.dueDate} ASC NULLS LAST`, sql`COALESCE(${invoices.issuedAt}, ${invoices.createdAt}) ASC`],
+              invoices.id
+            )
           )
           .limit(query.limit)
           .offset(query.offset),
@@ -355,7 +369,24 @@ export function createPaymentRepository(db: Db) {
           .leftJoin(cancelSeries, eq(cancelSeries.id, cancelVerifications.seriesId))
           .leftJoin(cancelYears, eq(cancelYears.id, cancelVerifications.fiscalYearId))
           .where(where)
-          .orderBy(desc(customerPayments.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                paymentNumber: customerPayments.paymentNumber,
+                paymentDate: customerPayments.paymentDate,
+                customerName: customers.name,
+                amount: customerPayments.amount,
+                amountSek: customerPayments.amountSek,
+                bankAccountNumber: customerPayments.bankAccountNumber,
+                verificationDisplayNumber: [verificationSeries.code, fiscalYears.label, verifications.verificationNumber],
+                // Registrerad / Makulerad — a boolean, so it flips both ways.
+                status: sql`(${customerPayments.cancelledAt} is not null)`,
+              },
+              [desc(customerPayments.createdAt)],
+              customerPayments.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

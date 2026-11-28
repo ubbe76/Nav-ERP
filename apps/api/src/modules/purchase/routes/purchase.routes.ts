@@ -23,7 +23,7 @@ import {
   listPriceHistoryQuerySchema,
   listPurchaseInvoiceBasisQuerySchema,
   listPurchaseOrdersQuerySchema,
-  listQuerySchema,
+  listSuppliersQuerySchema,
   sendPurchaseOrderEmailSchema,
   sendSupplierDocumentEmailSchema,
   setPurchaseOrderStatusSchema,
@@ -135,11 +135,11 @@ function supplierChangeError(err: unknown, reply: FastifyReply) {
 export async function purchaseRoutes(app: FastifyInstance, opts: { service: PurchaseService }) {
   const { service } = opts;
 
-  app.get("/suppliers", async (req) => service.listSuppliers(listQuerySchema.parse(req.query)));
+  app.get("/suppliers", async (req) => service.listSuppliers(listSuppliersQuerySchema.parse(req.query)));
 
   registerListCsvRoute(app, {
     path: "/suppliers/csv",
-    querySchema: listQuerySchema,
+    querySchema: listSuppliersQuerySchema,
     filenameBase: "leverantorer",
     columns: SUPPLIER_CSV_COLUMNS,
     fetch: (q) => service.listSuppliers(q),

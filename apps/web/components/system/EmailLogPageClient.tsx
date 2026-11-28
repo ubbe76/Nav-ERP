@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { Button } from "../ui/Button";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { apiFetch } from "../../lib/api";
 import {
@@ -51,8 +52,10 @@ function documentHref(entry: EmailLogEntry): string | null {
   }
 }
 
-export function EmailLogPageClient({ log, pageSize }: { log: Paged<EmailLogEntry>; pageSize: number }) {
+export function EmailLogPageClient({ log, source, pageSize }: { log: Paged<EmailLogEntry>; source: string; pageSize: number }) {
   const router = useRouter();
+  const list = useListRows(log, source);
+  const sort = useListSort();
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
@@ -70,11 +73,11 @@ export function EmailLogPageClient({ log, pageSize }: { log: Paged<EmailLogEntry
   }
 
   const view = useListColumns([
-    { key: "createdAt", label: "Tid", width: "140px" },
-    { key: "documentType", label: "Dokument", width: "160px" },
-    { key: "recipient", label: "Mottagare", width: "1fr" },
-    { key: "subject", label: "Ämne", width: "1fr" },
-    { key: "status", label: "Status", width: "120px" },
+    { key: "createdAt", label: "Tid", width: "140px", sortKey: "createdAt" },
+    { key: "documentType", label: "Dokument", width: "160px", sortKey: "documentType" },
+    { key: "recipient", label: "Mottagare", width: "1fr", sortKey: "recipient" },
+    { key: "subject", label: "Ämne", width: "1fr", sortKey: "subject" },
+    { key: "status", label: "Status", width: "120px", sortKey: "status" },
     { key: "id", label: "", width: "120px", align: "right" as const },
   ]);
 
@@ -111,7 +114,8 @@ export function EmailLogPageClient({ log, pageSize }: { log: Paged<EmailLogEntry
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={log.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga utskick matchar sökningen"
         renderCell={(entry, key) => {
           switch (key) {
@@ -158,7 +162,7 @@ export function EmailLogPageClient({ log, pageSize }: { log: Paged<EmailLogEntry
         }}
       />
 
-      <Pagination total={log.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

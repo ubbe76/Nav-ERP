@@ -5,8 +5,8 @@ import { TableView } from "../../../components/split/ListViewToggle";
 import { listPageView } from "../../../lib/listViewServer";
 import { SupplierInvoicesPageClient } from "../../../components/purchase/SupplierInvoicesPageClient";
 import { apiGet } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { Paged, SupplierInvoice } from "../../../lib/types";
 
 export default async function SupplierInvoicesPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -15,16 +15,13 @@ export default async function SupplierInvoicesPage(props: { searchParams: Promis
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/inkop/leverantorsfakturor", searchParams)) === "list") return <SplitListPage list="/inkop/leverantorsfakturor" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
-  const invoices = await apiGet<Paged<SupplierInvoice>>(
-    `/api/v1/supplier-invoices${listApiQuery(searchParams, ["status"], pageSize)}`,
-    cookieHeader
-  );
+  const { source, pageSize } = await listRequest("/inkop/leverantorsfakturor", "/api/v1/supplier-invoices", searchParams, ["status"]);
+  const invoices = await apiGet<Paged<SupplierInvoice>>(source, cookieHeader);
 
   return (
     <AppShell>
       <TableView list="/inkop/leverantorsfakturor">
-        <SupplierInvoicesPageClient invoices={invoices} pageSize={pageSize} />
+        <SupplierInvoicesPageClient invoices={invoices} source={source} pageSize={pageSize} />
       </TableView>
     </AppShell>
   );

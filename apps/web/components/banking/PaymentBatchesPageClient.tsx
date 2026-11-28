@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { GatedLink } from "../ui/GatedLink";
 import { HelpLink } from "../ui/HelpLink";
-import { ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { StatusPill } from "../ui/StatusPill";
 import { Table } from "../ui/Table";
@@ -16,15 +17,17 @@ import type { Paged, PaymentBatchListRow } from "../../lib/types";
 import shellStyles from "../AppShell.module.css";
 import listStyles from "../../app/inkop/ordrar/page.module.css";
 
-export function PaymentBatchesPageClient({ batches, pageSize }: { batches: Paged<PaymentBatchListRow>; pageSize: number }) {
+export function PaymentBatchesPageClient({ batches, source, pageSize }: { batches: Paged<PaymentBatchListRow>; source: string; pageSize: number }) {
+  const list = useListRows(batches, source);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "batchNumber", label: "Nummer", width: "110px" },
-    { key: "status", label: "Status", width: "140px" },
-    { key: "itemCount", label: "Poster", width: "80px", align: "right" as const },
-    { key: "totalAmount", label: "Belopp", width: "170px", align: "right" as const },
-    { key: "earliestExecutionDate", label: "Betalningsdag", width: "130px" },
-    { key: "exportedAt", label: "Exporterad", width: "130px" },
-    { key: "confirmedCount", label: "Bekräftade", width: "1fr" },
+    { key: "batchNumber", label: "Nummer", width: "110px", sortKey: "batchNumber" },
+    { key: "status", label: "Status", width: "140px", sortKey: "status" },
+    { key: "itemCount", label: "Poster", width: "80px", align: "right" as const, sortKey: "itemCount" },
+    { key: "totalAmount", label: "Belopp", width: "170px", align: "right" as const, sortKey: "totalAmount" },
+    { key: "earliestExecutionDate", label: "Betalningsdag", width: "130px", sortKey: "earliestExecutionDate" },
+    { key: "exportedAt", label: "Exporterad", width: "130px", sortKey: "exportedAt" },
+    { key: "confirmedCount", label: "Bekräftade", width: "1fr", sortKey: "confirmedCount" },
   ]);
 
   return (
@@ -50,7 +53,8 @@ export function PaymentBatchesPageClient({ batches, pageSize }: { batches: Paged
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={batches.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga betalfiler än — skapa en från Öppna poster"
         renderCell={(row, key) => {
           switch (key) {
@@ -86,7 +90,7 @@ export function PaymentBatchesPageClient({ batches, pageSize }: { batches: Paged
           }
         }}
       />
-      <Pagination total={batches.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

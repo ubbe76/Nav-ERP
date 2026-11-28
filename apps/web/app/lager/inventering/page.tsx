@@ -1,12 +1,11 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { AppShell } from "../../../components/AppShell";
-import { Pagination } from "../../../components/ui/ListControls";
 import { StockCountsList } from "../../../components/stock/StockCountsList";
 import buttonStyles from "../../../components/ui/Button.module.css";
 import { apiGet, getCurrentUser } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { Paged, StockCountSession } from "../../../lib/types";
 import shellStyles from "../../../components/AppShell.module.css";
 import { HelpLink } from "../../../components/ui/HelpLink";
@@ -26,11 +25,8 @@ export default async function StockCountListPage(props: { searchParams: Promise<
     );
   }
 
-  const pageSize = await getListPageSize();
-  const sessions = await apiGet<Paged<StockCountSession>>(
-    `/api/v1/stock-counts${listApiQuery(searchParams, ["status"], pageSize)}`,
-    cookieHeader
-  );
+  const { source, pageSize } = await listRequest("/lager/inventering", "/api/v1/stock-counts", searchParams, ["status"]);
+  const sessions = await apiGet<Paged<StockCountSession>>(source, cookieHeader);
 
   return (
     <AppShell>
@@ -49,9 +45,7 @@ export default async function StockCountListPage(props: { searchParams: Promise<
 
       <StockCountScanPanel />
 
-      <StockCountsList rows={sessions.rows} />
-
-      <Pagination total={sessions.total} pageSize={pageSize} />
+      <StockCountsList sessions={sessions} source={source} pageSize={pageSize} />
     </AppShell>
   );
 }

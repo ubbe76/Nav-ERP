@@ -1,6 +1,6 @@
 import { articleBarcodeSchema } from "./scan.js";
 import { z } from "zod";
-import { listQuerySchema, statusListParam } from "./list.js";
+import { listQuerySchema, sortParam, statusListParam } from "./list.js";
 import { abcClassListParam } from "./abc.js";
 import { parcelKindSchema } from "./shipping.js";
 // vatRates/vatRateSchema moved to vat.ts in B5 — imported here for the
@@ -57,6 +57,9 @@ export const listArticlesQuerySchema = listQuerySchema.extend({
   // `total` and paging follow; both filters together intersect. The list
   // belongs to the session user, so the route passes the user id along.
   copied: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  // Sortering (sortParam): the register's columns; absent = artikelnummer.
+  // Not the ABC class (derived in memory) and not the standard cost (a price).
+  sort: sortParam(["articleNumber", "name", "type", "groupName", "articleCodeName", "unit", "active"]),
 });
 export type ListArticlesQuery = z.infer<typeof listArticlesQuerySchema>;
 

@@ -8,6 +8,7 @@ import { postToFrame } from "../../lib/tabNavigation";
 import { confirmLeave } from "../../lib/unsavedGuard";
 import shellStyles from "../AppShell.module.css";
 import { readPageTitle } from "../../lib/pageTitle";
+import { useDocumentTabs } from "./DocumentTabs";
 
 // The page's side of a tab (Programramen, flikar per funktion) — does
 // nothing on an ordinary page. It tells the frame around where the tab is
@@ -22,6 +23,34 @@ export function EmbeddedBridge() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { available } = useDocumentTabs();
+
+  // Fönstertitel (Nav som program 2, förslag 3): without the tabs (a
+  // narrow window, the setting off) the window is named after the page as
+  // a tab would be ("Kundorder KO-5008 – nav | ERP") — with them the frame
+  // names it after the shown tab (DocumentTabs). Next writes the page's own
+  // <title> after a navigation; the name is put back whenever it does. A
+  // card names itself once its data has come (data-page-title), so the name
+  // is read again a moment later.
+  useEffect(() => {
+    if (isEmbedded() || available) return;
+    let wanted = document.title;
+    const apply = () => {
+      if (document.title !== wanted) document.title = wanted;
+    };
+    const read = () => {
+      const title = readPageTitle(shellStyles.title);
+      wanted = title ? `${title} – nav | ERP` : "nav | ERP";
+      apply();
+    };
+    const timers = [setTimeout(read, 300), setTimeout(read, 1500)];
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => {
+      timers.forEach(clearTimeout);
+      observer.disconnect();
+    };
+  }, [available, pathname, searchParams]);
 
   useEffect(() => {
     if (!isEmbedded()) return;

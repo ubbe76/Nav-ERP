@@ -13,7 +13,8 @@ import { Checkbox } from "../ui/Field";
 import { SelectAllCheckbox } from "../ui/SelectAllCheckbox";
 import { FormError, FormNotice } from "../ui/Form";
 import { NewManufacturingOrderForm } from "./NewManufacturingOrderForm";
-import { FINISHED_HIDDEN_HINT, ListExportLink, ListToolbar, Pagination, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
+import { FINISHED_HIDDEN_HINT, ListExportLink, ListToolbar, ListMultiFilter, useFinishedHidden } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { MANUFACTURING_ORDER_FILTER } from "../../lib/statusFilters";
 import { useListColumns } from "../ui/ListColumns";
 import { MANUFACTURING_ORDER_STATUS_PILL, type ManufacturingOrder, type Paged } from "../../lib/types";
@@ -41,12 +42,16 @@ interface RowFailure {
 
 export function ManufacturingOrdersPageClient({
   orders,
+  source,
   pageSize,
 }: {
   orders: Paged<ManufacturingOrder>;
+  source: string;
   pageSize: number;
 }) {
   const router = useRouter();
+  const list = useListRows(orders, source);
+  const sort = useListSort();
   // Workshop profile: list is read-only (no create, export, selection or actions).
   const readOnly = !useCan()(["tillverkning"]);
   const canOpen = useCanOpen();
@@ -66,8 +71,8 @@ export function ManufacturingOrdersPageClient({
   const [warnings, setWarnings] = useState<string[]>([]);
 
   const busy = pendingId !== null || bulkPending !== null;
-  const selectableRows = orders.rows.filter((order) => actionsForStatus(order.status).length > 0);
-  const selectedRows = orders.rows.filter((order) => selected.has(order.id));
+  const selectableRows = list.rows.filter((order) => actionsForStatus(order.status).length > 0);
+  const selectedRows = list.rows.filter((order) => selected.has(order.id));
   const selectedOnPage = selectableRows.filter((order) => selected.has(order.id)).length;
   const allSelectedOnPage = selectableRows.length > 0 && selectedOnPage === selectableRows.length;
 
@@ -181,12 +186,12 @@ export function ManufacturingOrdersPageClient({
     // As tight as the contents allow, so the table fits beside the module
     // panel at 1280 px (about 900 px for the table); Artikel takes the rest.
     // The planned cell and the actions wrap (Frisläpp above Makulera order).
-    { key: "orderNumber", label: "Ordernummer", width: "96px" },
-    { key: "articleNumber", label: "Artikel", width: "minmax(150px, 1fr)" },
-    { key: "quantity", label: "Antal", width: "60px", align: "right" as const },
-    { key: "dueDate", label: "Färdigt", width: "90px" },
+    { key: "orderNumber", label: "Ordernummer", width: "96px", sortKey: "orderNumber" },
+    { key: "articleNumber", label: "Artikel", width: "minmax(150px, 1fr)", sortKey: "articleNumber" },
+    { key: "quantity", label: "Antal", width: "60px", sortKey: "quantity", align: "right" as const },
+    { key: "dueDate", label: "Färdigt", width: "90px", sortKey: "dueDate" },
     { key: "planned", label: "Planerad", width: "124px" },
-    { key: "status", label: "Status", width: "96px" },
+    { key: "status", label: "Status", width: "96px", sortKey: "status" },
     { key: "actions", label: "Åtgärder", width: "130px", align: "right" as const },
   ].filter((c) => !readOnly || (c.key !== "actions" && c.key !== "select")));
 
@@ -271,7 +276,9 @@ export function ManufacturingOrdersPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={orders.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{ quantity: (o) => ({ value: Number(o.quantity), kind: "quantity", unit: o.articleUnitCode }) }}
         emptyText={`Inga ordrar matchar sökningen${finishedHidden ? `. ${FINISHED_HIDDEN_HINT}` : ""}`}
         renderCell={(order, key) => {
           switch (key) {
@@ -368,7 +375,7 @@ export function ManufacturingOrdersPageClient({
         </div>
       )}
 
-      <Pagination total={orders.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       {!readOnly && (
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny tillverkningsorder">

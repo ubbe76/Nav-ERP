@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { roundToDecimals } from "./money.js";
 import { businessDateSchema } from "./business-date.js";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 
 // Valuta (bokföringsgranskningen etapp 2). The ONE place amounts in a foreign
 // currency are converted to SEK — the supplier invoice posting, the payment
@@ -305,6 +305,8 @@ export const listExchangeRatesQuerySchema = listQuerySchema.extend({
   from: businessDateSchema.optional(),
   to: businessDateSchema.optional(),
   source: z.enum(EXCHANGE_RATE_SOURCES).optional(),
+  // Sortering (sortParam): the rate list's columns.
+  sort: sortParam(["date", "currency", "rate", "source", "createdByName", "updatedAt"]),
 });
 export type ListExchangeRatesQuery = z.infer<typeof listExchangeRatesQuerySchema>;
 

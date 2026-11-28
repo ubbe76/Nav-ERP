@@ -20,6 +20,7 @@ import {
   type StockCountBookOn,
   type UpdateStockCountRowInput,
 } from "@navet/shared";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { getNextOrderNumber } from "../../system/service/number-series.js";
 import { isUniqueViolation } from "../../system/service/db-errors.js";
 import { deactivateEmptyLocation } from "../service/location-lifecycle.js";
@@ -266,7 +267,23 @@ export function createStockCountRepository(db: Db, periods: PostingPeriodReader 
           .innerJoin(warehouses, eq(warehouses.id, stockLocations.warehouseId));
 
       const [rows, totalRows] = await Promise.all([
-        base().where(where).orderBy(desc(stockCountSessions.createdAt)).limit(query.limit).offset(query.offset),
+        base()
+          .where(where)
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                countNumber: stockCountSessions.countNumber,
+                locationName: [warehouses.name, stockLocations.name],
+                status: stockCountSessions.status,
+                blocksTransactions: stockCountSessions.blocksTransactions,
+                createdAt: stockCountSessions.createdAt,
+              },
+              [desc(stockCountSessions.createdAt)],
+              stockCountSessions.id
+            )
+          )
+          .limit(query.limit).offset(query.offset),
         db
           .select({ total: count() })
           .from(stockCountSessions)

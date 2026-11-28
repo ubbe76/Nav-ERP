@@ -9,7 +9,8 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
-import { ListExportLink, ListToolbar, Pagination, ListMultiFilter } from "../ui/ListControls";
+import { ListExportLink, ListToolbar, ListMultiFilter } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { INVOICE_FILTER } from "../../lib/statusFilters";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
@@ -51,10 +52,12 @@ import { useNewFromQuery } from "../../lib/useNewFromQuery";
 
 export function InvoicesPageClient({
   invoices,
+  source,
   initialOrderId,
   pageSize,
 }: {
   invoices: Paged<Invoice>;
+  source: string;
   initialOrderId?: string;
   pageSize: number;
 }) {
@@ -64,15 +67,17 @@ export function InvoicesPageClient({
   // + Ny … from a favourite or a hub link (?ny=1).
   useNewFromQuery(() => setModalOpen(true));
 
+  const list = useListRows(invoices, source);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "invoiceNumber", label: "Nummer", width: "130px" },
-    { key: "type", label: "Typ", width: "130px" },
-    { key: "customerName", label: "Kund", width: "1.4fr" },
-    { key: "invoiceDate", label: "Fakturadatum", width: "130px" },
-    { key: "dueDate", label: "Förfallodatum", width: "130px" },
-    { key: "netAmount", label: "Belopp", width: "150px", align: "right" as const },
-    { key: "status", label: "Status", width: "130px" },
-    { key: "einvoiceStatus", label: "E-faktura", width: "100px" },
+    { key: "invoiceNumber", label: "Nummer", width: "130px", sortKey: "invoiceNumber" },
+    { key: "type", label: "Typ", width: "130px", sortKey: "type" },
+    { key: "customerName", label: "Kund", width: "1.4fr", sortKey: "customerName" },
+    { key: "invoiceDate", label: "Fakturadatum", width: "130px", sortKey: "invoiceDate" },
+    { key: "dueDate", label: "Förfallodatum", width: "130px", sortKey: "dueDate" },
+    { key: "netAmount", label: "Belopp", width: "150px", align: "right" as const, sortKey: "amount" },
+    { key: "status", label: "Status", width: "130px", sortKey: "status" },
+    { key: "einvoiceStatus", label: "E-faktura", width: "100px", sortKey: "einvoiceStatus" },
   ]);
 
   return (
@@ -100,7 +105,17 @@ export function InvoicesPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={invoices.rows}
+        rows={list.rows}
+        sort={sort}
+        // Belopp is net + moms in the invoice's own currency; a draft's rows count too.
+        sums={{
+          // A credit note is stored and shown positive; it takes away.
+          netAmount: (invoice) => ({
+            value: (invoice.type === "credit" ? -1 : 1) * (Number(invoice.netAmount) + Number(invoice.vatAmount)),
+            kind: "money",
+            unit: invoice.currency,
+          }),
+        }}
         emptyText="Inga fakturor matchar sökningen"
         renderCell={(invoice, key) => {
           switch (key) {
@@ -146,7 +161,7 @@ export function InvoicesPageClient({
         }}
       />
 
-      <Pagination total={invoices.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal wide open={modalOpen} onClose={() => setModalOpen(false)} title="Ny faktura">
         <NewInvoiceForm initialOrderId={initialOrderId} />

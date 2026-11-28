@@ -2,7 +2,7 @@ import { z } from "zod";
 import { dimensionFields } from "./dimensions.js";
 import { businessDateSchema } from "./business-date.js";
 import { materialShortageOverrideSchema } from "./manufacturing.js";
-import { listQuerySchema, orderStatusListParam, statusListParam } from "./list.js";
+import { listQuerySchema, orderStatusListParam, sortParam, statusListParam } from "./list.js";
 import { blankSafe, INT4_MAX, LEAD_TIME_DAYS_MAX, numericMax, numericStep } from "./coerce.js";
 import { batchDayInputSchema, batchNumberSchema, serialNumbersSchema } from "./stock.js";
 import { vatRateSchema } from "./vat.js";
@@ -56,7 +56,8 @@ export const listPurchaseOrdersQuerySchema = listQuerySchema.extend({
   // before that day (inclusive — late ones too; undated never), and
   // sort=delivery lists them earliest first (then the order number).
   deliveryTo: z.string().date().optional(),
-  sort: z.enum(["delivery"]).optional(),
+  // Sortering (sortParam): the list's columns; delivery = Nästa leveransdatum.
+  sort: sortParam(["orderNumber", "supplierName", "status", "currency", "delivery", "supplierConfirmation"]),
   // Adds openRowCount (rows still short of their ordered quantity) to each
   // row — an extra correlated subquery, so it's opt-in. NOT z.coerce.boolean()
   // — see listUsersQuerySchema's includeDeleted for the "false" string pitfall.
@@ -76,8 +77,16 @@ export type ListPurchaseOrdersQuery = z.infer<typeof listPurchaseOrdersQuerySche
 export const inquiryStatusSchema = z.enum(["draft", "sent", "answered", "ordered", "cancelled"]);
 export type InquiryStatus = z.infer<typeof inquiryStatusSchema>;
 
+// Leverantörer: a plain list query plus the sort (also the CSV export's).
+export const listSuppliersQuerySchema = listQuerySchema.extend({
+  sort: sortParam(["supplierNumber", "name", "city", "currency", "active"]),
+});
+export type ListSuppliersQuery = z.infer<typeof listSuppliersQuerySchema>;
+
 export const listInquiriesQuerySchema = listQuerySchema.extend({
   status: statusListParam(inquiryStatusSchema.options),
+  // Sortering (sortParam): the list's columns.
+  sort: sortParam(["inquiryNumber", "supplierName", "status", "expectedDeliveryDate"]),
 });
 export type ListInquiriesQuery = z.infer<typeof listInquiriesQuerySchema>;
 
@@ -624,6 +633,7 @@ export type SupplierInvoiceStatus = z.infer<typeof supplierInvoiceStatusSchema>;
 
 export const listSupplierInvoicesQuerySchema = listQuerySchema.extend({
   status: statusListParam(supplierInvoiceStatusSchema.options),
+  sort: sortParam(["registrationNumber", "invoiceNumber", "supplierName", "invoiceDate", "status", "grossAmount", "verificationDisplayNumber"]),
   supplierId: z.string().uuid().optional(),
   // Restricts the list to invoices with a row for this article (article card).
   articleId: z.string().uuid().optional(),
@@ -738,6 +748,7 @@ export type UpdateSupplierInvoiceHeaderInput = z.infer<typeof updateSupplierInvo
 // param).
 export const listOpenSupplierInvoicesQuerySchema = listQuerySchema.extend({
   supplierId: z.string().uuid().optional(),
+  sort: sortParam(["registrationNumber", "supplierName", "dueDate", "grossAmount", "openAmount", "openAmountSek", "paymentBatch"]),
   overdueOnly: z
     .enum(["true", "false"])
     .optional()
@@ -747,6 +758,7 @@ export type ListOpenSupplierInvoicesQuery = z.infer<typeof listOpenSupplierInvoi
 
 export const listSupplierPaymentsQuerySchema = listQuerySchema.extend({
   supplierId: z.string().uuid().optional(),
+  sort: sortParam(["paymentNumber", "paymentDate", "supplierName", "amount", "amountSek", "bankAccountNumber", "verificationDisplayNumber", "status"]),
 });
 export type ListSupplierPaymentsQuery = z.infer<typeof listSupplierPaymentsQuerySchema>;
 
@@ -801,6 +813,7 @@ export type ListPriceHistoryQuery = z.infer<typeof listPriceHistoryQuerySchema>;
 // defaults to "uninvoiced" (the worklist).
 export const listPurchaseInvoiceBasisQuerySchema = listQuerySchema.extend({
   supplierId: z.string().uuid().optional(),
+  sort: sortParam(["orderNumber", "supplierName", "receivedAt", "receivedValue", "invoiceRegistrationNumber"]),
   invoiced: z.enum(["invoiced", "uninvoiced", "all"]).optional(),
 });
 export type ListPurchaseInvoiceBasisQuery = z.infer<typeof listPurchaseInvoiceBasisQuerySchema>;

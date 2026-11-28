@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { listSortOrder } from "./list-sort.js";
 import { exchangeRates, systemSettings, users, type Db, type Tx } from "@navet/db";
 import type { ExchangeRateSource, ListExchangeRatesQuery } from "@navet/shared";
 
@@ -119,7 +120,21 @@ export async function listRates(executor: Db | Tx, query: ListExchangeRatesQuery
       .from(exchangeRates)
       .leftJoin(users, eq(users.id, exchangeRates.createdBy))
       .where(where)
-      .orderBy(desc(exchangeRates.date), asc(exchangeRates.currency), asc(exchangeRates.source))
+      .orderBy(
+        ...listSortOrder(
+          query.sort,
+          {
+            date: exchangeRates.date,
+            currency: exchangeRates.currency,
+            rate: exchangeRates.rate,
+            source: exchangeRates.source,
+            createdByName: users.name,
+            updatedAt: exchangeRates.updatedAt,
+          },
+          [desc(exchangeRates.date), asc(exchangeRates.currency), asc(exchangeRates.source)],
+          exchangeRates.id
+        )
+      )
       .limit(query.limit)
       .offset(query.offset),
     executor.select({ total: count() }).from(exchangeRates).where(where),

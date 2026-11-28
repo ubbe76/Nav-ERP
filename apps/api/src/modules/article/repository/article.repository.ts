@@ -1,6 +1,7 @@
 import { resolveDimensions, type DimensionInput, type ResolveDimensionsOptions } from "../../economy/service/dimension-check.js";
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { pluginEvents } from "../../system/service/plugin-events.js";
 import { currentArticleFileCondition, drawingFilesWithData, type DrawingFileRef } from "./drawing-files.js";
 import {
@@ -540,7 +541,22 @@ export function createArticleRepository(db: Db) {
           .leftJoin(articleCodes, eq(articleCodes.id, articles.articleCodeId))
           .leftJoin(configuratorTemplates, eq(configuratorTemplates.articleId, articles.id))
           .where(where)
-          .orderBy(asc(articles.articleNumber))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                articleNumber: articles.articleNumber,
+                name: articles.name,
+                type: articles.type,
+                groupName: articleGroups.name,
+                articleCodeName: articleCodes.name,
+                unit: units.code,
+                active: articles.active,
+              },
+              [asc(articles.articleNumber)],
+              articles.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db.select({ total: count() }).from(articles).where(where),

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { orderRowConfigurationInputSchema } from "./configurator.js";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 import { abcClassListParam } from "./abc.js";
 import { businessDateSchema } from "./business-date.js";
 import { blankSafe, INT4_MAX, numericMax, numericStep } from "./coerce.js";
@@ -58,6 +58,11 @@ export const articleOverviewQuerySchema = z.object({
 export const listAbcQuerySchema = listQuerySchema.extend({
   class: abcClassListParam(),
   type: z.enum(["purchased", "manufactured"]).optional(),
+  // Sortering (sortParam): in memory after the shares are counted; absent =
+  // value descending (the classification's own order). No key on the value
+  // or the shares: they are prices, hidden without canSeePrices, and a sort
+  // on them would reveal their order (the default order already is it).
+  sort: sortParam(["articleNumber", "name", "type", "consumed", "abcClass"]),
 });
 export type ListAbcQuery = z.infer<typeof listAbcQuerySchema>;
 

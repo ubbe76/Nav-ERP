@@ -1,5 +1,8 @@
 import { Fragment, type ReactNode } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { ColumnResizeHandle } from "./ColumnResizeHandle";
+import { sortDirection, type ListSort } from "../../lib/listSort";
+import type { SumKind } from "../../lib/pageStatus";
 import { ColumnDragGrip } from "./ColumnDragGrip";
 import styles from "./Table.module.css";
 
@@ -12,6 +15,16 @@ interface Column {
   // `label` stays a plain string because it also drives `data-label`, the
   // heading the mobile stack prints in front of every cell.
   header?: ReactNode;
+  // Sortering (Nav som program 2, förslag 4): the API's sort key for this
+  // column — the header becomes a button when the table gets `sort`.
+  sortKey?: string;
+}
+
+// A marked row's figure in a column, added up in the status bar.
+export interface TableSum {
+  value: number;
+  kind: SumKind;
+  unit?: string;
 }
 
 interface TableProps<T extends { id: string }> {
@@ -54,6 +67,12 @@ interface TableProps<T extends { id: string }> {
   // in the stacked row cards of a phone it is hidden (it would land after
   // the card's last line) — the caller shows it inside a cell there.
   rowDetail?: (row: T) => ReactNode;
+  // Sortering: the list's sort (useListSort) — the columns with a sortKey
+  // get a clickable header showing the direction.
+  sort?: ListSort;
+  // Summa i statusraden: per column key, the row's figure — the status bar
+  // adds up the marked rows' (KeyboardShortcuts reads it off the cells).
+  sums?: Partial<Record<string, (row: T) => TableSum | null>>;
 }
 
 // Placeholder widths, varied so the rows don't read as a solid block.
@@ -105,6 +124,8 @@ export function Table<T extends { id: string }>({
   loadingRows = 5,
   onRowFocus,
   rowDetail,
+  sort,
+  sums,
 }: TableProps<T>) {
   const gridTemplate = columns.map((c, i) => trackWidth(c.width, i, columns.length)).join(" ");
   const skeleton = loading && rows.length === 0;
@@ -127,11 +148,21 @@ export function Table<T extends { id: string }>({
     >
       <div className={styles.headerRow}>
         {columns.map((col, i) => (
-          <div key={col.key} className={styles.headerCell} data-align={col.align ?? "left"}>
+          <div
+            key={col.key}
+            className={styles.headerCell}
+            data-align={col.align ?? "left"}
+            aria-sort={sort && col.sortKey ? ariaSort(sortDirection(sort.value, col.sortKey)) : undefined}
+            data-sortable={(sort && col.sortKey && col.header === undefined) || undefined}
+          >
             {onColumnReorder && reorderableKeys?.includes(col.key) && (
               <ColumnDragGrip columnKey={col.key} label={col.label} onReorder={onColumnReorder} />
             )}
-            {col.header ?? col.label}
+            {sort && col.sortKey && col.header === undefined ? (
+              <SortButton label={col.label} sortKey={col.sortKey} sort={sort} />
+            ) : (
+              (col.header ?? col.label)
+            )}
             {onColumnResize && (
               <ColumnResizeHandle
                 label={col.label}
@@ -168,7 +199,13 @@ export function Table<T extends { id: string }>({
               onFocus={onRowFocus ? () => onRowFocus(row) : undefined}
             >
               {columns.map((col) => (
-                <div key={col.key} className={styles.cell} data-align={col.align ?? "left"} data-label={col.label}>
+                <div
+                  key={col.key}
+                  className={styles.cell}
+                  data-align={col.align ?? "left"}
+                  data-label={col.label}
+                  {...sumAttributes(sums?.[col.key]?.(row) ?? null, col.label)}
+                >
                   {renderCell(row, col.key)}
                 </div>
               ))}
@@ -213,6 +250,40 @@ export function Table<T extends { id: string }>({
         </div>
       )}
     </div>
+  );
+}
+
+function ariaSort(direction: "asc" | "desc" | null): "ascending" | "descending" | "none" {
+  return direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none";
+}
+
+// The figure the status bar adds up when the row is marked.
+function sumAttributes(sum: TableSum | null, label: string): Record<string, string> {
+  if (!sum || !Number.isFinite(sum.value)) return {};
+  return {
+    "data-sum-label": label,
+    "data-sum-value": String(sum.value),
+    "data-sum-kind": sum.kind,
+    "data-sum-unit": sum.unit ?? "",
+  };
+}
+
+// A sortable column's header: a click sorts on it, the next click turns the
+// order, a third goes back to the list's own order (useListSort).
+function SortButton({ label, sortKey, sort }: { label: string; sortKey: string; sort: ListSort }) {
+  const direction = sortDirection(sort.value, sortKey);
+  const Icon = direction === "desc" ? ArrowDown : ArrowUp;
+  return (
+    <button
+      type="button"
+      className={styles.sortButton}
+      data-active={direction !== null || undefined}
+      onClick={() => sort.onSort(sortKey)}
+      title={direction === "asc" ? `${label}: stigande – klicka för fallande` : direction === "desc" ? `${label}: fallande – klicka för listans egen ordning` : `Sortera på ${label}`}
+    >
+      {label}
+      <Icon size={12} aria-hidden className={styles.sortIcon} />
+    </button>
   );
 }
 

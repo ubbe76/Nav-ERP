@@ -4,8 +4,8 @@ import { ValutakurserPageClient } from "../../../components/economy/Valutakurser
 import { apiGet, getCurrentUser } from "../../../lib/api";
 import { isIsoDate } from "../../../lib/bankReconciliation";
 import { canOpen } from "../../../lib/pageAccess";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { ExchangeRateEntry, ExchangeRateSettings, Paged } from "../../../lib/types";
 
 // Valutakurser: the stored rates (fetched from Riksbanken or typed in) behind
@@ -32,13 +32,10 @@ export default async function ValutakurserPage(props: { searchParams: Promise<Pa
     );
   }
 
-  const pageSize = await getListPageSize();
+  const { source, pageSize } = await listRequest("/ekonomi/valutakurser", "/api/v1/exchange-rates/list", searchParams, ["from", "to", "source"]);
   const [rates, settings] = await Promise.all([
     // `search` is the currency code (the API matches it exactly, upper-cased).
-    apiGet<Paged<ExchangeRateEntry>>(
-      `/api/v1/exchange-rates/list${listApiQuery(searchParams, ["from", "to", "source"], pageSize)}`,
-      cookieHeader
-    ),
+    apiGet<Paged<ExchangeRateEntry>>(source, cookieHeader),
     user.role === "admin"
       ? apiGet<ExchangeRateSettings>("/api/v1/exchange-rate-settings", cookieHeader).catch(() => null)
       : Promise.resolve(null),
@@ -46,7 +43,7 @@ export default async function ValutakurserPage(props: { searchParams: Promise<Pa
 
   return (
     <AppShell>
-      <ValutakurserPageClient rates={rates} settings={settings} pageSize={pageSize} />
+      <ValutakurserPageClient rates={rates} source={source} settings={settings} pageSize={pageSize} />
     </AppShell>
   );
 }

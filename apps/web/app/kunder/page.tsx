@@ -5,8 +5,8 @@ import { TableView } from "../../components/split/ListViewToggle";
 import { listPageView } from "../../lib/listViewServer";
 import { CustomersPageClient } from "../../components/sales/CustomersPageClient";
 import { apiGet } from "../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../lib/listQuery";
-import { getListPageSize } from "../../lib/listPageSize";
+import type { PageSearchParams } from "../../lib/listQuery";
+import { listRequest } from "../../lib/listPageSize";
 import type { Customer, Paged } from "../../lib/types";
 
 export default async function CustomersPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -15,16 +15,13 @@ export default async function CustomersPage(props: { searchParams: Promise<PageS
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/kunder", searchParams)) === "list") return <SplitListPage list="/kunder" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
-  const customers = await apiGet<Paged<Customer>>(
-    `/api/v1/customers${listApiQuery(searchParams, [], pageSize)}`,
-    cookieHeader
-  );
+  const { source, pageSize } = await listRequest("/kunder", "/api/v1/customers", searchParams);
+  const customers = await apiGet<Paged<Customer>>(source, cookieHeader);
 
   return (
     <AppShell>
       <TableView list="/kunder">
-        <CustomersPageClient customers={customers} pageSize={pageSize} />
+        <CustomersPageClient customers={customers} source={source} pageSize={pageSize} />
       </TableView>
     </AppShell>
   );

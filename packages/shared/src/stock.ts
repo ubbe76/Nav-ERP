@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listQuerySchema, statusListParam } from "./list.js";
+import { listQuerySchema, sortParam, statusListParam } from "./list.js";
 import { blankSafe, numericMax, numericStep } from "./coerce.js";
 import { businessDateSchema } from "./business-date.js";
 
@@ -22,6 +22,8 @@ export const listStockBalancesQuerySchema = listQuerySchema.extend({
     .pipe(z.array(z.string().uuid()).min(1).max(200).optional()),
   locationId: z.string().uuid().optional(),
   blocked: blockedFilterParam,
+  // Sortering (sortParam): the Saldon columns.
+  sort: sortParam(["articleNumber", "articleName", "warehouseName", "locationName", "quantityOnHand"]),
 });
 export type ListStockBalancesQuery = z.infer<typeof listStockBalancesQuerySchema>;
 
@@ -63,6 +65,8 @@ export const listStockTransactionsQuerySchema = listQuerySchema.extend({
   to: isoDate.optional(),
   // Batch (#8): only the rows booked in this batch.
   batchId: z.string().uuid().optional(),
+  // Sortering (sortParam): the log's columns; absent = newest first.
+  sort: sortParam(["date", "type", "articleNumber", "articleName", "locationName", "quantityDelta", "batchNumber", "createdByName"]),
 });
 export type ListStockTransactionsQuery = z.infer<typeof listStockTransactionsQuerySchema>;
 
@@ -110,6 +114,8 @@ export const listStockBatchesQuerySchema = listQuerySchema.extend({
   articleId: z.string().uuid().optional(),
   expiry: z.enum(STOCK_BATCH_EXPIRY_FILTERS).optional(),
   kind: z.enum(STOCK_BATCH_KINDS).optional(),
+  // Sortering (sortParam): the registry's columns; absent = newest first.
+  sort: sortParam(["batchNumber", "articleNumber", "kind", "origin", "expiresOn", "createdAt", "quantity"]),
 });
 
 
@@ -448,6 +454,8 @@ export const listStockLocationRegisterQuerySchema = listQuerySchema.extend({
   warehouseId: z.string().uuid().optional(),
   status: z.enum(STOCK_LOCATION_REGISTER_STATUSES).default("active"),
   blocked: blockedFilterParam,
+  // Sortering (sortParam): the register's columns; absent = lager, plats.
+  sort: sortParam(["warehouseName", "name", "labelNumber", "fixed", "blocked", "active"]),
 });
 export type ListStockLocationRegisterQuery = z.infer<typeof listStockLocationRegisterQuerySchema>;
 
@@ -597,6 +605,8 @@ export const listStockCountsQuerySchema = listQuerySchema.extend({
   status: statusListParam(stockCountStatusSchema.options),
   // One place's counts — a scanned lagerplats label opens its open count.
   locationId: z.string().uuid().optional(),
+  // Sortering (sortParam): the list's columns; absent = newest first.
+  sort: sortParam(["countNumber", "locationName", "status", "blocksTransactions", "createdAt"]),
 });
 export type ListStockCountsQuery = z.infer<typeof listStockCountsQuerySchema>;
 

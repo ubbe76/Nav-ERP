@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LIST_SORT_PATTERN } from "./list.js";
 import { alertKindSchema } from "./alerts.js";
 import { themeIdSchema } from "./themes.js";
 
@@ -114,6 +115,10 @@ export const listColumnsEntrySchema = z
     // Kolumnordning: the movable columns' keys in the user's order (absent =
     // as built). Keys that no longer exist are ignored by the web.
     order: z.array(columnKeySchema).max(MAX_LIST_COLUMNS).optional(),
+    // Sortering (Nav som program 2, förslag 4): the list's sort as its API
+    // takes it ("orderNumber", "-date"); absent = the list's own order.
+    // Validated against the list's keys by the API when the list is read.
+    sort: z.string().regex(LIST_SORT_PATTERN).optional(),
   })
   .strict();
 export type ListColumnsEntry = z.infer<typeof listColumnsEntrySchema>;

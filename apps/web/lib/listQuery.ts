@@ -23,7 +23,9 @@ export function pageFromSearchParams(sp: PageSearchParams): number {
 // pageSize defaults to LIST_PAGE_SIZE but callers normally pass the user's
 // "rader per sida" preference from getListPageSize() (server-side helper in
 // listPageSize.ts, fetched once and passed down as a prop).
-export function listApiQuery(sp: PageSearchParams, extraKeys: string[] = [], pageSize: number = LIST_PAGE_SIZE): string {
+// sort: the list's sort in force (listRequest — the address's, else the
+// saved one); a page that passes "sort" among its extraKeys keeps its own.
+export function listApiQuery(sp: PageSearchParams, extraKeys: string[] = [], pageSize: number = LIST_PAGE_SIZE, sort?: string | null): string {
   const params = new URLSearchParams();
   const search = single(sp.search);
   if (search) params.set("search", search);
@@ -31,6 +33,7 @@ export function listApiQuery(sp: PageSearchParams, extraKeys: string[] = [], pag
     const value = single(sp[key]);
     if (value) params.set(key, value);
   }
+  if (sort) params.set("sort", sort);
   const page = pageFromSearchParams(sp);
   params.set("limit", String(pageSize));
   params.set("offset", String((page - 1) * pageSize));

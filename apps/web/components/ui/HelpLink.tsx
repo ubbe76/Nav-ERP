@@ -12,13 +12,15 @@ interface HelpLinkProps {
 }
 
 // Contextual help: a discreet ?-button in a routine's topbar linking to the
-// matching manual section under /hjalp.
+// matching manual section under /hjalp. F1 clicks it (KeyboardShortcuts
+// finds it by data-help-link).
 export function HelpLink({ chapter, anchor, label }: HelpLinkProps) {
   return (
     <Link
       href={`/hjalp/${chapter}${anchor ? `#${anchor}` : ""}`}
       className={styles.helpLink}
-      title={label}
+      data-help-link=""
+      title={`${label} (F1)`}
       aria-label={label}
     >
       <HelpIcon />

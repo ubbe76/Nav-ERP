@@ -2,7 +2,7 @@ import { z } from "zod";
 import { blankSafe, INT4_MAX, numericMax, numericStep, optionalText } from "./coerce.js";
 import { batchChoiceSchema, serialChoiceSchema } from "./stock.js";
 import { configuratorSelectionSchema } from "./configurator.js";
-import { listQuerySchema, manufacturingOrderStatusListParam, statusListParam } from "./list.js";
+import { listQuerySchema, manufacturingOrderStatusListParam, sortParam, statusListParam } from "./list.js";
 
 export const manufacturingOrderStatusSchema = z.enum([
   "planned",
@@ -24,6 +24,9 @@ export const listManufacturingOrdersQuerySchema = listQuerySchema.extend({
   // Sort on order number: newest first by default; "asc" lets Översikten take
   // the oldest active orders (limit=6) the way it always listed them.
   order: z.enum(["asc", "desc"]).optional(),
+  // Sortering (sortParam): the list's columns; wins over `order` when set.
+  // Planerad (planned start/end) is added after the query — no sort on it.
+  sort: sortParam(["orderNumber", "articleNumber", "quantity", "dueDate", "status"]),
   withOperations: z
     .enum(["true", "false"])
     .transform((value) => value === "true")

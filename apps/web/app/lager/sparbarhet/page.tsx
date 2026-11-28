@@ -5,12 +5,11 @@ import { AppShell } from "../../../components/AppShell";
 import { BatchesList } from "../../../components/stock/BatchesList";
 import { BatchDates } from "../../../components/stock/BatchDates";
 import { BatchTraceView } from "../../../components/stock/BatchTraceView";
-import { Pagination } from "../../../components/ui/ListControls";
 import buttonStyles from "../../../components/ui/Button.module.css";
 import { HelpLink } from "../../../components/ui/HelpLink";
 import { apiGet } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { BatchTrace, Paged, StockBatchListRow } from "../../../lib/types";
 import shellStyles from "../../../components/AppShell.module.css";
 
@@ -21,16 +20,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export default async function TraceabilityPage(props: { searchParams: Promise<PageSearchParams> }) {
   const searchParams = await props.searchParams;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
   const rawBatch = typeof searchParams.batch === "string" ? searchParams.batch : undefined;
   const batchId = rawBatch && UUID_RE.test(rawBatch) ? rawBatch : undefined;
 
   const trace = batchId
     ? await apiGet<BatchTrace>(`/api/v1/stock/batches/${encodeURIComponent(batchId)}/trace`, cookieHeader).catch(() => null)
     : null;
-  const list = batchId
-    ? null
-    : await apiGet<Paged<StockBatchListRow>>(`/api/v1/stock/batches${listApiQuery(searchParams, ["expiry", "kind"], pageSize)}`, cookieHeader);
+  const request = batchId ? null : await listRequest("/lager/sparbarhet", "/api/v1/stock/batches", searchParams, ["expiry", "kind"]);
+  const list = request ? await apiGet<Paged<StockBatchListRow>>(request.source, cookieHeader) : null;
 
   // A search that finds exactly one batch opens its trace (the batch links in
   // the log and on the receipt are ?search=<number>).
@@ -72,12 +69,7 @@ export default async function TraceabilityPage(props: { searchParams: Promise<Pa
           <BatchTraceView trace={trace} />
         </>
       )}
-      {list && (
-        <>
-          <BatchesList rows={list.rows} />
-          <Pagination total={list.total} pageSize={pageSize} />
-        </>
-      )}
+      {list && request && <BatchesList batches={list} source={request.source} pageSize={request.pageSize} />}
     </AppShell>
   );
 }

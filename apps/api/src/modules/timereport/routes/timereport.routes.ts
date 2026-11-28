@@ -5,7 +5,7 @@ import {
   attendanceOutSchema,
   createEmployeeSchema,
   createTimeReportSchema,
-  listQuerySchema,
+  listTimeReportsQuerySchema,
   sessionHistoryQuerySchema,
   satisfiesRule,
   stampInSchema,
@@ -187,11 +187,11 @@ export async function timeReportRoutes(app: FastifyInstance, opts: { service: Ti
     }
   );
 
-  app.get("/time-reports", async (req) => service.listTimeReports(listQuerySchema.parse(req.query)));
+  app.get("/time-reports", async (req) => service.listTimeReports(listTimeReportsQuerySchema.parse(req.query)));
 
   registerListCsvRoute(app, {
     path: "/time-reports/csv",
-    querySchema: listQuerySchema,
+    querySchema: listTimeReportsQuerySchema,
     filenameBase: "tidrapporter",
     columns: timeReportExportColumns,
     fetch: (query) => service.listTimeReports(query),

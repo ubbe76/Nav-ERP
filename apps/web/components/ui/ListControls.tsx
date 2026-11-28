@@ -8,6 +8,9 @@ import { API_URL, apiFetch } from "../../lib/api";
 import { confirmLeave } from "../../lib/unsavedGuard";
 import styles from "./ListControls.module.css";
 import { ExportMenu } from "./ExportMenu";
+import { useUserPrefs } from "../UserPrefsProvider";
+import { listColumnsKey } from "../../lib/listColumns";
+import { effectiveSort } from "../../lib/listSort";
 import { ListViewToggle } from "../split/ListViewToggle";
 import {
   SHOW_FINISHED_PARAM,
@@ -413,6 +416,9 @@ export function ListExportLink({
   filter?: MultiFilter;
 }) {
   const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const listKey = listColumnsKey(pathname);
+  const { listColumns } = useUserPrefs();
   const params = new URLSearchParams(searchParams.toString());
   if (filter) {
     const ruled = withFinishedRule(filter, Object.fromEntries(params.entries()));
@@ -420,6 +426,11 @@ export function ListExportLink({
     for (const [key, value] of Object.entries(ruled)) if (typeof value === "string" && value !== "") params.set(key, value);
   }
   params.delete("page");
+  // The list's sort (Sortering, förslag 4): the address's or the saved one —
+  // the export comes in the order the list shows; "standard" is the web's.
+  const sort = effectiveSort(params.get("sort"), listKey ? listColumns[listKey]?.sort : null);
+  params.delete("sort");
+  if (sort) params.set("sort", sort);
   // For pages whose URL param differs from the API's (e.g. ?article= → articleId).
   for (const [from, to] of Object.entries(renameParams ?? {})) {
     const value = params.get(from);

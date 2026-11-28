@@ -2,7 +2,7 @@ import { z } from "zod";
 import { round2 } from "./money.js";
 import { blankSafe, numericMax } from "./coerce.js";
 import { businessDateSchema } from "./business-date.js";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 
 // Frakt (Sendify) — see docs/superpowers/specs/2026-10-07-frakt-sendify-design.md.
 
@@ -47,6 +47,8 @@ export function deriveLoadingMeters(
 }
 
 export const listShipmentsQuerySchema = listQuerySchema.extend({
+  // Sortering (sortParam): carrier = Transportör then product.
+  sort: sortParam(["shipmentNumber", "customerName", "deliveryNumbers", "carrier", "trackingNumber", "pickupDate", "status", "tracking"]),
   status: shipmentStatusSchema.optional(),
   customerId: z.string().uuid().optional(),
 });

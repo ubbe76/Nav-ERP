@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import {
   articles,
@@ -208,7 +209,25 @@ export function createQualityRepository(db: Db) {
       const [rows, [total]] = await Promise.all([
         withListJoins(db.select(listColumns).from(deviations).$dynamic())
           .where(where)
-          .orderBy(desc(deviations.reportedDate), desc(deviations.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                deviationNumber: deviations.deviationNumber,
+                reportedDate: deviations.reportedDate,
+                type: deviations.type,
+                title: deviations.title,
+                counterpartyName: sql`coalesce(${customers.name}, ${suppliers.name})`,
+                article: articles.articleNumber,
+                reasonName: deviationReasons.name,
+                responsibleUserName: responsibleUsers.name,
+                dueDate: deviations.dueDate,
+                status: deviations.status,
+              },
+              [desc(deviations.reportedDate), desc(deviations.createdAt)],
+              deviations.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         withListJoins(db.select({ n: count() }).from(deviations).$dynamic()).where(where),

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Table } from "../ui/Table";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination, useListNavigation } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar, useListNavigation } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { DateInput } from "../ui/DateInput";
 import { Field } from "../ui/Field";
@@ -67,13 +68,15 @@ function UserFilter() {
   );
 }
 
-export function AuditLogPageClient({ log, pageSize }: { log: Paged<AuditLogEntry>; pageSize: number }) {
+export function AuditLogPageClient({ log, source, pageSize }: { log: Paged<AuditLogEntry>; source: string; pageSize: number }) {
+  const list = useListRows(log, source);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "createdAt", label: "Tid", width: "140px" },
-    { key: "userName", label: "Användare", width: "160px" },
-    { key: "entityType", label: "Typ", width: "160px" },
-    { key: "entityId", label: "Id", width: "150px" },
-    { key: "action", label: "Händelse", width: "160px" },
+    { key: "createdAt", label: "Tid", width: "140px", sortKey: "createdAt" },
+    { key: "userName", label: "Användare", width: "160px", sortKey: "userName" },
+    { key: "entityType", label: "Typ", width: "160px", sortKey: "entityType" },
+    { key: "entityId", label: "Id", width: "150px", sortKey: "entityId" },
+    { key: "action", label: "Händelse", width: "160px", sortKey: "action" },
     { key: "detail", label: "Detalj", width: "1fr" },
   ]);
 
@@ -104,7 +107,8 @@ export function AuditLogPageClient({ log, pageSize }: { log: Paged<AuditLogEntry
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={log.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga händelser matchar sökningen"
         renderCell={(entry, key) => {
           switch (key) {
@@ -126,7 +130,7 @@ export function AuditLogPageClient({ log, pageSize }: { log: Paged<AuditLogEntry
         }}
       />
 
-      <Pagination total={log.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

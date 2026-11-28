@@ -15,7 +15,7 @@ import {
   deliveryPalletCardQuerySchema,
   deliverGoodsSchema,
   listPriceListsQuerySchema,
-  listQuerySchema,
+  listCustomersQuerySchema,
   listSalesOrdersQuerySchema,
   loseQuoteSchema,
   priceListRowInputSchema,
@@ -166,11 +166,11 @@ function customerChangeError(err: unknown, reply: FastifyReply) {
 export async function salesRoutes(app: FastifyInstance, opts: { service: SalesService }) {
   const { service } = opts;
 
-  app.get("/customers", async (req) => service.listCustomers(listQuerySchema.parse(req.query)));
+  app.get("/customers", async (req) => service.listCustomers(listCustomersQuerySchema.parse(req.query)));
 
   registerListCsvRoute(app, {
     path: "/customers/csv",
-    querySchema: listQuerySchema,
+    querySchema: listCustomersQuerySchema,
     filenameBase: "kunder",
     columns: CUSTOMER_CSV_COLUMNS,
     fetch: (q) => service.listCustomers(q),

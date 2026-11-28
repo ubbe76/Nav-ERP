@@ -9,7 +9,8 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
 import { NewSupplierForm } from "./NewSupplierForm";
-import { ListExportLink, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import type { Paged, Supplier } from "../../lib/types";
 import { safeReturnTo, SUPPLIER_PREFILL_KEYS, type SupplierPrefill } from "../../lib/invoiceScan";
@@ -18,7 +19,9 @@ import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
 import { TopbarLink } from "../ui/TopbarLink";
 
-export function SuppliersPageClient({ suppliers, pageSize }: { suppliers: Paged<Supplier>; pageSize: number }) {
+export function SuppliersPageClient({ suppliers, source, pageSize }: { suppliers: Paged<Supplier>; source: string; pageSize: number }) {
+  const list = useListRows(suppliers, source);
+  const sort = useListSort();
   const router = useRouter();
   const searchParams = useSearchParams();
   // Skapa leverantör on a Fakturainkorg scan arrives as
@@ -39,11 +42,11 @@ export function SuppliersPageClient({ suppliers, pageSize }: { suppliers: Paged<
   const [usePrefill, setUsePrefill] = useState(prefill !== null);
 
   const view = useListColumns([
-    { key: "supplierNumber", label: "Lev.nr", width: "110px" },
-    { key: "name", label: "Namn", width: "1fr" },
-    { key: "city", label: "Postort", width: "180px" },
-    { key: "currency", label: "Valuta", width: "90px" },
-    { key: "active", label: "Status", width: "120px" },
+    { key: "supplierNumber", label: "Lev.nr", width: "110px", sortKey: "supplierNumber" },
+    { key: "name", label: "Namn", width: "1fr", sortKey: "name" },
+    { key: "city", label: "Postort", width: "180px", sortKey: "city" },
+    { key: "currency", label: "Valuta", width: "90px", sortKey: "currency" },
+    { key: "active", label: "Status", width: "120px", sortKey: "active" },
   ]);
 
   return (
@@ -83,7 +86,8 @@ export function SuppliersPageClient({ suppliers, pageSize }: { suppliers: Paged<
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={suppliers.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga leverantörer matchar sökningen"
         renderCell={(supplier, key) => {
           switch (key) {
@@ -111,7 +115,7 @@ export function SuppliersPageClient({ suppliers, pageSize }: { suppliers: Paged<
         }}
       />
 
-      <Pagination total={suppliers.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ny leverantör">
         <NewSupplierForm

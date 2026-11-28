@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Table } from "../ui/Table";
-import { ListExportLink, ListFilterSelect, ListToggleFilter, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToggleFilter, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { currencyLabel, formatRate, SEK } from "../../lib/currency";
@@ -21,26 +22,31 @@ function today(): string {
 
 export function OpenInvoicesPageClient({
   openInvoices,
+  source,
   customers,
   pageSize,
 }: {
   openInvoices: Paged<OpenInvoiceRow>;
+  source: string;
   customers: Customer[];
   pageSize: number;
 }) {
   // Valuta: the SEK column only when the page has an item in another currency;
   // for SEK it would repeat Öppet belopp.
-  const anyForeign = openInvoices.rows.some((r) => r.currency !== SEK);
+  const list = useListRows(openInvoices, source);
+  // Over the rows shown so far: a foreign invoice scrolled to shows the column.
+  const anyForeign = list.rows.some((r) => r.currency !== SEK);
+  const sort = useListSort();
   const view = useListColumns([
-    { key: "invoiceNumber", label: "Faktura", width: "130px" },
-    { key: "customerName", label: "Kund", width: "1.4fr" },
-    { key: "type", label: "Typ", width: "130px" },
-    { key: "dueDate", label: "Förfallodatum", width: "150px" },
-    { key: "grossAmount", label: "Belopp", width: "130px", align: "right" as const },
-    { key: "openAmount", label: "Öppet belopp", width: "130px", align: "right" as const },
+    { key: "invoiceNumber", label: "Faktura", width: "130px", sortKey: "invoiceNumber" },
+    { key: "customerName", label: "Kund", width: "1.4fr", sortKey: "customerName" },
+    { key: "type", label: "Typ", width: "130px", sortKey: "type" },
+    { key: "dueDate", label: "Förfallodatum", width: "150px", sortKey: "dueDate" },
+    { key: "grossAmount", label: "Belopp", width: "130px", align: "right" as const, sortKey: "grossAmount" },
+    { key: "openAmount", label: "Öppet belopp", width: "130px", align: "right" as const, sortKey: "openAmount" },
     // Valuta: the open amount's booked SEK value — the column to add up.
-    ...(anyForeign ? [{ key: "openAmountSek", label: "Öppet i SEK", width: "130px", align: "right" as const }] : []),
-    { key: "reminders", label: "Påminnelser", width: "150px" },
+    ...(anyForeign ? [{ key: "openAmountSek", label: "Öppet i SEK", width: "130px", align: "right" as const, sortKey: "openAmountSek" }] : []),
+    { key: "reminders", label: "Påminnelser", width: "150px", sortKey: "reminderCount" },
   ]);
 
   return (
@@ -69,7 +75,14 @@ export function OpenInvoicesPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={openInvoices.rows}
+        rows={list.rows}
+        sort={sort}
+        // Credit notes are negative, so a marked mix adds up to what is owed.
+        sums={{
+          grossAmount: (row) => ({ value: row.grossAmount, kind: "money", unit: row.currency }),
+          openAmount: (row) => ({ value: row.openAmount, kind: "money", unit: row.currency }),
+          openAmountSek: (row) => (row.openAmountSek === null ? null : { value: row.openAmountSek, kind: "money", unit: SEK }),
+        }}
         emptyText="Inga öppna poster matchar sökningen"
         renderCell={(row, key) => {
           switch (key) {
@@ -131,7 +144,7 @@ export function OpenInvoicesPageClient({
         }}
       />
 
-      <Pagination total={openInvoices.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

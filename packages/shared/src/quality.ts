@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { blankSafe, numericStep, optionalText } from "./coerce.js";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 import { optionalEnglishText } from "./register.js";
 import { sendDocumentEmailSchema } from "./mail.js";
 
@@ -208,6 +208,9 @@ const deviationStatusParam = z
   });
 
 export const listDeviationsQuerySchema = listQuerySchema.extend({
+  // Sortering (sortParam): the list's columns; Nettokostnad is computed after
+  // the query, so it has no key.
+  sort: sortParam(["deviationNumber", "reportedDate", "type", "title", "counterpartyName", "article", "reasonName", "responsibleUserName", "dueDate", "status"]),
   type: z.enum(DEVIATION_TYPES).optional(),
   status: deviationStatusParam,
   reasonId: z.string().uuid().optional(),

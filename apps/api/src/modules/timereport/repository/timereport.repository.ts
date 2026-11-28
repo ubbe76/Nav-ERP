@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, getTableColumns, type SQL } from "drizzle-orm";
+import { listSortOrder } from "../../system/repository/list-sort.js";
 import {
   absenceTypes,
   absences,
@@ -25,6 +26,7 @@ import {
   type CreateEmployeeInput,
   type CreateTimeReportInput,
   type ListQuery,
+  type ListTimeReportsQuery,
   type TimeKind,
   type UpdateEmployeeInput,
 } from "@navet/shared";
@@ -314,7 +316,7 @@ export function createTimeReportRepository(db: Db) {
       });
     },
 
-    async listTimeReports(query: ListQuery) {
+    async listTimeReports(query: ListTimeReportsQuery) {
       const pattern = query.search ? ilikePattern(query.search) : null;
       const where = pattern
         ? or(ilike(employees.name, pattern), ilike(manufacturingOrders.orderNumber, pattern))
@@ -330,7 +332,23 @@ export function createTimeReportRepository(db: Db) {
           .innerJoin(workCenters, timeReportResource)
           .leftJoin(stampSessions, eq(stampSessions.timeReportId, timeReports.id))
           .where(where)
-          .orderBy(desc(timeReports.date), desc(timeReports.createdAt))
+          .orderBy(
+            ...listSortOrder(
+              query.sort,
+              {
+                employeeName: employees.name,
+                manufacturingOrderNumber: manufacturingOrders.orderNumber,
+                operationSequenceNo: [moOperations.sequenceNo, workCenters.name],
+                date: timeReports.date,
+                hours: timeReports.hours,
+                kind: timeReports.kind,
+                source: timeReportListColumns.source,
+                note: timeReports.note,
+              },
+              [desc(timeReports.date), desc(timeReports.createdAt)],
+              timeReports.id
+            )
+          )
           .limit(query.limit)
           .offset(query.offset),
         db

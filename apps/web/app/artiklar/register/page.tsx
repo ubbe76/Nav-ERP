@@ -5,8 +5,8 @@ import { TableView } from "../../../components/split/ListViewToggle";
 import { listPageView } from "../../../lib/listViewServer";
 import { ArticlesPageClient } from "../../../components/articles/ArticlesPageClient";
 import { apiGet } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { Article, ArticleGroup, Paged, RegisterEntry } from "../../../lib/types";
 
 export default async function ArticlesPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -15,9 +15,10 @@ export default async function ArticlesPage(props: { searchParams: Promise<PageSe
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/artiklar/register", searchParams)) === "list") return <SplitListPage list="/artiklar/register" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
+  // withAbc: the register's ABC column (not asked for by the ArticlePicker).
+  const { source, pageSize } = await listRequest("/artiklar/register", "/api/v1/articles", searchParams, ["type", "groupId", "articleCodeId", "abcClass", "copied"], { withAbc: "true" });
   const [articles, groups, articleCodes] = await Promise.all([
-    apiGet<Paged<Article>>(`/api/v1/articles${listApiQuery(searchParams, ["type", "groupId", "articleCodeId", "abcClass", "copied"], pageSize)}&withAbc=true`, cookieHeader),
+    apiGet<Paged<Article>>(source, cookieHeader),
     apiGet<ArticleGroup[]>("/api/v1/article-groups", cookieHeader),
     apiGet<RegisterEntry[]>("/api/v1/article-codes", cookieHeader),
   ]);
@@ -25,7 +26,7 @@ export default async function ArticlesPage(props: { searchParams: Promise<PageSe
   return (
     <AppShell>
       <TableView list="/artiklar/register">
-        <ArticlesPageClient articles={articles} groups={groups} articleCodes={articleCodes} pageSize={pageSize} />
+        <ArticlesPageClient articles={articles} groups={groups} articleCodes={articleCodes} source={source} pageSize={pageSize} />
       </TableView>
     </AppShell>
   );

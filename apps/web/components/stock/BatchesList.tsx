@@ -3,24 +3,27 @@
 import Link from "next/link";
 import { Table } from "../ui/Table";
 import { ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { GatedLink } from "../ui/GatedLink";
 import { formatQuantity } from "../../lib/format";
 import { formatStockholmDate } from "../../lib/date";
-import { STOCK_BATCH_ORIGIN_LABELS, type StockBatchListRow } from "../../lib/types";
+import { STOCK_BATCH_ORIGIN_LABELS, type Paged, type StockBatchListRow } from "../../lib/types";
 
 const COLUMNS = [
-  { key: "batchNumber", label: "Batch", width: "180px" },
-  { key: "article", label: "Artikel", width: "1fr" },
-  { key: "kind", label: "Sort", width: "120px" },
-  { key: "origin", label: "Ursprung", width: "130px" },
-  { key: "expiresOn", label: "Utgångsdatum", width: "150px" },
-  { key: "createdAt", label: "Skapad", width: "110px" },
-  { key: "quantity", label: "Saldo", width: "120px", align: "right" as const },
+  { key: "batchNumber", label: "Batch", width: "180px", sortKey: "batchNumber" },
+  { key: "article", label: "Artikel", width: "1fr", sortKey: "articleNumber" },
+  { key: "kind", label: "Sort", width: "120px", sortKey: "kind" },
+  { key: "origin", label: "Ursprung", width: "130px", sortKey: "origin" },
+  { key: "expiresOn", label: "Utgångsdatum", width: "150px", sortKey: "expiresOn" },
+  { key: "createdAt", label: "Skapad", width: "110px", sortKey: "createdAt" },
+  { key: "quantity", label: "Saldo", width: "120px", align: "right" as const, sortKey: "quantity" },
 ];
 
 // Lager → Spårbarhet without ?batch=: find a batch; the row opens its trace.
-export function BatchesList({ rows }: { rows: StockBatchListRow[] }) {
+export function BatchesList({ batches, source, pageSize }: { batches: Paged<StockBatchListRow>; source: string; pageSize: number }) {
+  const list = useListRows(batches, source);
+  const sort = useListSort();
   const view = useListColumns(COLUMNS);
   return (
     <>
@@ -49,7 +52,9 @@ export function BatchesList({ rows }: { rows: StockBatchListRow[] }) {
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{ quantity: (row) => ({ value: Number(row.quantity), kind: "quantity", unit: row.unitCode }) }}
         emptyText="Inga batcher matchar sökningen"
         renderCell={(row, key) => {
           switch (key) {
@@ -91,6 +96,7 @@ export function BatchesList({ rows }: { rows: StockBatchListRow[] }) {
           }
         }}
       />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

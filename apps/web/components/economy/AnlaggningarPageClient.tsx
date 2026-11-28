@@ -9,7 +9,8 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { StatusPill } from "../ui/StatusPill";
-import { ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select, Textarea } from "../ui/Field";
@@ -40,28 +41,32 @@ function previousMonthKey(): string {
 
 export function AnlaggningarPageClient({
   assets,
+  source,
   categories,
   runs,
   supplierInvoices,
   pageSize,
 }: {
   assets: Paged<FixedAsset>;
+  source: string;
   categories: FixedAssetCategory[];
   runs: Paged<DepreciationRun>;
   supplierInvoices: SupplierInvoice[];
   pageSize: number;
 }) {
   const [createOpen, setCreateOpen] = useState(false);
+  const list = useListRows(assets, source);
+  const sort = useListSort();
 
   const columns = [
-    { key: "assetNumber", label: "Nr", width: "90px" },
-    { key: "name", label: "Benämning", width: "2fr" },
-    { key: "categoryName", label: "Grupp", width: "1.2fr" },
-    { key: "acquisitionDate", label: "Anskaffad", width: "110px" },
-    { key: "acquisitionCost", label: "Anskaffningsvärde", width: "1fr", align: "right" as const },
-    { key: "accumulated", label: "Ack. avskrivning", width: "1fr", align: "right" as const },
-    { key: "bookValue", label: "Bokfört värde", width: "1fr", align: "right" as const },
-    { key: "status", label: "Status", width: "110px" },
+    { key: "assetNumber", label: "Nr", width: "90px", sortKey: "assetNumber" },
+    { key: "name", label: "Benämning", width: "2fr", sortKey: "name" },
+    { key: "categoryName", label: "Grupp", width: "1.2fr", sortKey: "categoryName" },
+    { key: "acquisitionDate", label: "Anskaffad", width: "110px", sortKey: "acquisitionDate" },
+    { key: "acquisitionCost", label: "Anskaffningsvärde", width: "1fr", sortKey: "acquisitionCost", align: "right" as const },
+    { key: "accumulated", label: "Ack. avskrivning", width: "1fr", sortKey: "accumulated", align: "right" as const },
+    { key: "bookValue", label: "Bokfört värde", width: "1fr", sortKey: "bookValue", align: "right" as const },
+    { key: "status", label: "Status", width: "110px", sortKey: "status" },
   ];
 
   const view = useListColumns(columns);
@@ -106,7 +111,13 @@ export function AnlaggningarPageClient({
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={assets.rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{
+          acquisitionCost: (a) => ({ value: Number(a.acquisitionCost), kind: "money", unit: "SEK" }),
+          accumulated: (a) => ({ value: a.accumulatedDepreciation, kind: "money", unit: "SEK" }),
+          bookValue: (a) => ({ value: a.bookValue, kind: "money", unit: "SEK" }),
+        }}
         emptyText="Inga anläggningar."
         renderCell={(asset, key) => {
           switch (key) {
@@ -131,7 +142,7 @@ export function AnlaggningarPageClient({
           }
         }}
       />
-      <Pagination total={assets.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       {/* Mounted only while open so a cancelled form starts blank next time. */}
       {createOpen && <NewAssetModal open onClose={() => setCreateOpen(false)} categories={categories} supplierInvoices={supplierInvoices} />}

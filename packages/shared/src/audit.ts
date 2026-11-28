@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listQuerySchema } from "./list.js";
+import { listQuerySchema, sortParam } from "./list.js";
 
 // Read side of the append-only audit_log (G1). entityType is deliberately a
 // plain string, not an enum — writers across every module log into the same
@@ -22,5 +22,7 @@ export const listAuditLogQuerySchema = listQuerySchema.extend({
   userId: z.string().uuid().optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
+  // Sortering (sortParam): the Händelselogg columns (Detalj is JSON — no sort).
+  sort: sortParam(["createdAt", "userName", "entityType", "entityId", "action"]),
 });
 export type ListAuditLogQuery = z.infer<typeof listAuditLogQuerySchema>;

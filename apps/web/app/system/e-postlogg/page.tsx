@@ -2,8 +2,8 @@ import { headers } from "next/headers";
 import { AppShell } from "../../../components/AppShell";
 import { EmailLogPageClient } from "../../../components/system/EmailLogPageClient";
 import { apiGet, getCurrentUser } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { EmailLogEntry, Paged } from "../../../lib/types";
 
 export default async function EmailLogPage(props: { searchParams: Promise<PageSearchParams> }) {
@@ -21,15 +21,12 @@ export default async function EmailLogPage(props: { searchParams: Promise<PageSe
     );
   }
 
-  const pageSize = await getListPageSize();
-  const log = await apiGet<Paged<EmailLogEntry>>(
-    `/api/v1/email-log${listApiQuery(searchParams, ["status", "documentType"], pageSize)}`,
-    cookieHeader
-  );
+  const { source, pageSize } = await listRequest("/system/e-postlogg", "/api/v1/email-log", searchParams, ["status", "documentType"]);
+  const log = await apiGet<Paged<EmailLogEntry>>(source, cookieHeader);
 
   return (
     <AppShell>
-      <EmailLogPageClient log={log} pageSize={pageSize} />
+      <EmailLogPageClient log={log} source={source} pageSize={pageSize} />
     </AppShell>
   );
 }

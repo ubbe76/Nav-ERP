@@ -14,13 +14,14 @@ import { confirmDialog } from "../../lib/confirm";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { useCan } from "../PermissionsProvider";
 import { formatQuantity } from "../../lib/format";
-import type { BlockLocationResult, StockLocationRegisterRow, Warehouse } from "../../lib/types";
+import type { BlockLocationResult, Paged, StockLocationRegisterRow, Warehouse } from "../../lib/types";
 import { Form, FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
 import { Card } from "../ui/Card";
 import { SectionHeading } from "../ui/SectionHeading";
 import { SelectAllCheckbox } from "../ui/SelectAllCheckbox";
 import { LabelPrintDialog } from "./LabelPrintDialog";
-import { ListExportLink, ListFilterSelect, ListToolbar, Pagination } from "../ui/ListControls";
+import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { usePlaceLabels } from "./WarehouseMode";
 
@@ -38,15 +39,17 @@ function blockedSince(iso: string): string {
 
 export function LocationsSection({
   locations,
-  total,
+  source,
   pageSize,
   warehouses,
 }: {
-  locations: StockLocation[];
-  total: number;
+  locations: Paged<StockLocation>;
+  source: string;
   pageSize: number;
   warehouses: Warehouse[];
 }) {
+  const list = useListRows(locations, source);
+  const sort = useListSort();
   const placeLabels = usePlaceLabels();
   const router = useRouter();
   const canWrite = useCan()(["lager"]);
@@ -76,7 +79,7 @@ export function LocationsSection({
   const [fixed, setFixed] = useState(true);
   // Emptied locations are deactivated rather than deleted; the Status filter
   // (Aktiva by default) decides whether they are listed.
-  const visibleLocations = locations;
+  const visibleLocations = list.rows;
   // Rows ticked for Skriv ut etiketter.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [labelsOpen, setLabelsOpen] = useState(false);
@@ -182,14 +185,14 @@ export function LocationsSection({
       ),
     },
     // Flera lager off: no Lager column, filter or picker.
-    ...(placeLabels.multipleWarehouses ? [{ key: "warehouseName", label: "Lager", width: "minmax(84px, 1fr)" }] : []),
-    { key: "name", label: "Namn", width: "minmax(44px, 0.5fr)" },
-    { key: "labelCode", label: "Etikettkod", width: "74px" },
-    { key: "fixed", label: "Fast", width: "40px" },
-    { key: "active", label: "Status", width: "80px" },
+    ...(placeLabels.multipleWarehouses ? [{ key: "warehouseName", label: "Lager", width: "minmax(84px, 1fr)", sortKey: "warehouseName" }] : []),
+    { key: "name", label: "Namn", width: "minmax(44px, 0.5fr)", sortKey: "name" },
+    { key: "labelCode", label: "Etikettkod", width: "74px", sortKey: "labelNumber" },
+    { key: "fixed", label: "Fast", width: "40px", sortKey: "fixed" },
+    { key: "active", label: "Status", width: "80px", sortKey: "active" },
     { key: "articleCount", label: "Artiklar", width: "52px", align: "right" as const },
     { key: "balances", label: "Saldo", width: "minmax(106px, 1fr)", align: "right" as const },
-    { key: "blocked", label: "Spärrad", width: "minmax(84px, 0.6fr)" },
+    { key: "blocked", label: "Spärrad", width: "minmax(84px, 0.6fr)", sortKey: "blocked" },
     { key: "id", label: "", width: "max-content", align: "right" as const },
   ]);
 
@@ -246,6 +249,7 @@ export function LocationsSection({
           onColumnResize={view.onColumnResize}
           {...view.reorder}
           rows={visibleLocations}
+          sort={sort}
           renderCell={(row, key) => {
             switch (key) {
               case "select":
@@ -367,7 +371,7 @@ export function LocationsSection({
       ) : (
         <p>Inga lagerplatser matchar sökningen.</p>
       )}
-      <Pagination total={total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
 
       <Modal open={blocking !== null} onClose={() => setBlocking(null)} title="Spärra lagerplats" compact>
         <Form onSubmit={submitBlock}>

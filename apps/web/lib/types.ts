@@ -164,6 +164,8 @@ export interface ArticleForecastMonth {
 
 // GET /planning/abc (#10).
 export interface AbcRow {
+  // = articleId (the fetch-on-scroll list keys its rows on it).
+  id: string;
   articleId: string;
   articleNumber: string;
   name: string;
@@ -290,6 +292,8 @@ export interface StockBalance {
   warehouseName: string | null;
   // The location is spärrad (null location: false).
   locationBlocked: boolean;
+  // The article's base unit (the balance is in it).
+  unitCode: string;
 }
 
 // Saldo per batch (#8) — GET /stock/batch-balances, in draw order.
@@ -506,6 +510,8 @@ export interface StockTransaction {
   articleId: string;
   articleNumber: string;
   articleName: string;
+  // The article's base unit (quantityDelta is in it).
+  unitCode: string;
   locationId: string | null;
   locationName: string | null;
   warehouseName: string | null;

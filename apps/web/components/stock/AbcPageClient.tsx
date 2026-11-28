@@ -6,8 +6,8 @@ import {
   ListExportLink,
   ListFilterSelect,
   ListToolbar,
-  Pagination,
 } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { Table } from "../ui/Table";
 import { formatMoney, formatPercent, formatQuantity } from "../../lib/format";
@@ -20,25 +20,30 @@ const TYPE_LABELS: Record<AbcRow["type"], string> = {
 
 export function AbcPageClient({
   data,
+  source,
   pageSize,
 }: {
   data: AbcResponse;
+  source: string;
   pageSize: number;
 }) {
+  const list = useListRows(data, source);
+  const sort = useListSort();
   // Without the price permission the API nulls every value/share.
   const seePrices = data.summary.some((s) => s.value !== null);
   const { period, limits } = data;
 
   const columns = [
-    { key: "articleNumber", label: "Artikelnummer", width: "130px" },
-    { key: "name", label: "Benämning", width: "minmax(120px, 1fr)" },
-    { key: "type", label: "Typ", width: "80px" },
-    { key: "abcClass", label: "ABC", width: "50px" },
+    { key: "articleNumber", label: "Artikelnummer", width: "130px", sortKey: "articleNumber" },
+    { key: "name", label: "Benämning", width: "minmax(120px, 1fr)", sortKey: "name" },
+    { key: "type", label: "Typ", width: "80px", sortKey: "type" },
+    { key: "abcClass", label: "ABC", width: "50px", sortKey: "abcClass" },
     {
       key: "consumed",
       label: "Förbrukat",
       width: "80px",
       align: "right" as const,
+      sortKey: "consumed",
     },
     ...(seePrices
       ? [
@@ -76,8 +81,6 @@ export function AbcPageClient({
     },
     { key: "forecastControlled", label: "Prognosstyrd", width: "100px" },
   ];
-
-  const rows = data.rows.map((r) => ({ ...r, id: r.articleId }));
 
   const view = useListColumns(columns);
 
@@ -164,11 +167,19 @@ export function AbcPageClient({
       {/* Eleven columns: scroll the table inside its own box on mid-width
           screens instead of widening the page (phones stack the rows). */}
       <div style={{ overflowX: "auto" }}>
-        <Table<AbcRow & { id: string }>
+        <Table<AbcRow>
           columns={view.columns}
           onColumnResize={view.onColumnResize}
           {...view.reorder}
-          rows={rows}
+          rows={list.rows}
+          sort={sort}
+          // Förbrukat has no unit on the row (the classification is over
+          // articles in different units), so it adds up unit-less.
+          // Förbrukat has no unit on the row (st and kg would be added up),
+          // so only the value is summed.
+          sums={{
+            value: (row) => (row.value === null ? null : { value: row.value, kind: "money", unit: "SEK" }),
+          }}
           emptyText="Inga artiklar matchar filtren"
           renderCell={(row, key) => {
             switch (key) {
@@ -235,7 +246,7 @@ export function AbcPageClient({
         />
       </div>
 
-      <Pagination total={data.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

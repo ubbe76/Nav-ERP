@@ -6,7 +6,8 @@ import { useRef, useState } from "react";
 import { Button } from "../ui/Button";
 import { FormError, FormNotice } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
-import { ListToolbar, Pagination } from "../ui/ListControls";
+import { ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { Table } from "../ui/Table";
 import { GatedLink } from "../ui/GatedLink";
@@ -32,7 +33,9 @@ const COPY = {
   },
 } as const;
 
-export function BankFilesPageClient({ direction, files, pageSize }: { direction: "credit" | "debit"; files: Paged<BankFileListRow>; pageSize: number }) {
+export function BankFilesPageClient({ direction, files, source, pageSize }: { direction: "credit" | "debit"; files: Paged<BankFileListRow>; source: string; pageSize: number }) {
+  const list = useListRows(files, source);
+  const sort = useListSort();
   const copy = COPY[direction];
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -82,12 +85,12 @@ export function BankFilesPageClient({ direction, files, pageSize }: { direction:
   }
 
   const view = useListColumns([
-    { key: "filename", label: "Fil", width: "1.5fr" },
-    { key: "bankCreatedAt", label: "Skapad i banken", width: "160px" },
-    { key: "createdAt", label: "Inläst", width: "120px" },
-    { key: "entries", label: "Poster", width: "80px", align: "right" as const },
-    { key: "booked", label: "Hanterade", width: "100px", align: "right" as const },
-    { key: "unhandled", label: "Ohanterade", width: "100px", align: "right" as const },
+    { key: "filename", label: "Fil", width: "1.5fr", sortKey: "filename" },
+    { key: "bankCreatedAt", label: "Skapad i banken", width: "160px", sortKey: "bankCreatedAt" },
+    { key: "createdAt", label: "Inläst", width: "120px", sortKey: "createdAt" },
+    { key: "entries", label: "Poster", width: "80px", align: "right" as const, sortKey: "entries" },
+    { key: "booked", label: "Hanterade", width: "100px", align: "right" as const, sortKey: "booked" },
+    { key: "unhandled", label: "Ohanterade", width: "100px", align: "right" as const, sortKey: "unhandled" },
   ]);
 
   return (
@@ -135,7 +138,8 @@ export function BankFilesPageClient({ direction, files, pageSize }: { direction:
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={files.rows}
+        rows={list.rows}
+        sort={sort}
         emptyText="Inga bankfiler inlästa än"
         renderCell={(row, key) => {
           switch (key) {
@@ -160,7 +164,7 @@ export function BankFilesPageClient({ direction, files, pageSize }: { direction:
           }
         }}
       />
-      <Pagination total={files.total} pageSize={pageSize} />
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

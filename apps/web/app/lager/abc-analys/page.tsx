@@ -3,8 +3,8 @@ import { AppShell } from "../../../components/AppShell";
 import { AbcPageClient } from "../../../components/stock/AbcPageClient";
 import { HelpLink } from "../../../components/ui/HelpLink";
 import { apiGet } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { AbcResponse } from "../../../lib/types";
 import shellStyles from "../../../components/AppShell.module.css";
 
@@ -16,11 +16,8 @@ export default async function AbcPage(props: {
 }) {
   const searchParams = await props.searchParams;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
-  const data = await apiGet<AbcResponse>(
-    `/api/v1/planning/abc${listApiQuery(searchParams, ["class", "type"], pageSize)}`,
-    cookieHeader,
-  );
+  const { source, pageSize } = await listRequest("/lager/abc-analys", "/api/v1/planning/abc", searchParams, ["class", "type"]);
+  const data = await apiGet<AbcResponse>(source, cookieHeader);
 
   return (
     <AppShell>
@@ -39,7 +36,7 @@ export default async function AbcPage(props: {
         />
       </div>
 
-      <AbcPageClient data={data} pageSize={pageSize} />
+      <AbcPageClient data={data} source={source} pageSize={pageSize} />
     </AppShell>
   );
 }

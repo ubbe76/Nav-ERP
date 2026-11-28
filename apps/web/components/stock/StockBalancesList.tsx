@@ -5,10 +5,11 @@ import { useMemo } from "react";
 import { ArticleOverviewButton } from "../articles/ArticleOverviewButton";
 import { Table } from "../ui/Table";
 import { ListExportLink, ListFilterSelect, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { StatusPill } from "../ui/StatusPill";
 import { formatQuantity } from "../../lib/format";
-import type { StockBalance } from "../../lib/types";
+import type { Paged, StockBalance } from "../../lib/types";
 import { useMultipleWarehouses } from "./WarehouseMode";
 
 export interface StockBalanceRow extends StockBalance {
@@ -16,17 +17,19 @@ export interface StockBalanceRow extends StockBalance {
 }
 
 const COLUMNS = [
-  { key: "articleNumber", label: "Artikelnummer", width: "160px" },
-  { key: "articleName", label: "Benämning", width: "1fr" },
-  { key: "warehouseName", label: "Lager", width: "160px" },
-  { key: "locationName", label: "Lagerplats", width: "160px" },
-  { key: "quantityOnHand", label: "Saldo", width: "110px", align: "right" as const },
+  { key: "articleNumber", label: "Artikelnummer", width: "160px", sortKey: "articleNumber" },
+  { key: "articleName", label: "Benämning", width: "1fr", sortKey: "articleName" },
+  { key: "warehouseName", label: "Lager", width: "160px", sortKey: "warehouseName" },
+  { key: "locationName", label: "Lagerplats", width: "160px", sortKey: "locationName" },
+  { key: "quantityOnHand", label: "Saldo", width: "110px", align: "right" as const, sortKey: "quantityOnHand" },
   { key: "id", label: "", width: "90px", align: "right" as const },
 ];
 
 // Lager → Saldon: the toolbar and the table — a client part of the server
 // page so the list has Kolumner (choice, widths, order) like the others.
-export function StockBalancesList({ rows }: { rows: StockBalanceRow[] }) {
+export function StockBalancesList({ balances, source, pageSize }: { balances: Paged<StockBalanceRow>; source: string; pageSize: number }) {
+  const list = useListRows(balances, source);
+  const sort = useListSort();
   // Flera lager off: no Lager column (the one warehouse is never shown).
   const multipleWarehouses = useMultipleWarehouses();
   const columns = useMemo(() => (multipleWarehouses ? COLUMNS : COLUMNS.filter((c) => c.key !== "warehouseName")), [multipleWarehouses]);
@@ -51,7 +54,9 @@ export function StockBalancesList({ rows }: { rows: StockBalanceRow[] }) {
         columns={view.columns}
         onColumnResize={view.onColumnResize}
         {...view.reorder}
-        rows={rows}
+        rows={list.rows}
+        sort={sort}
+        sums={{ quantityOnHand: (row) => ({ value: Number(row.quantityOnHand), kind: "quantity", unit: row.unitCode }) }}
         emptyText="Inga saldorader matchar sökningen"
         renderCell={(row, key) => {
           switch (key) {
@@ -89,6 +94,8 @@ export function StockBalancesList({ rows }: { rows: StockBalanceRow[] }) {
           }
         }}
       />
+
+      <ListMore list={list} pageSize={pageSize} />
     </>
   );
 }

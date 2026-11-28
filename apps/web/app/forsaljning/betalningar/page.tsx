@@ -3,16 +3,16 @@ import { AppShell } from "../../../components/AppShell";
 import { PaymentsPageClient } from "../../../components/sales/PaymentsPageClient";
 import { apiGet, getCurrentUser } from "../../../lib/api";
 import { canOpen } from "../../../lib/pageAccess";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { AccountOption, Customer, Paged, PaymentHeader, SystemSettings } from "../../../lib/types";
 
 export default async function PaymentsPage(props: { searchParams: Promise<PageSearchParams> }) {
   const searchParams = await props.searchParams;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const pageSize = await getListPageSize();
+  const { source, pageSize } = await listRequest("/forsaljning/betalningar", "/api/v1/payments", searchParams, ["customerId"]);
   const [payments, customers, accounts, settings, user] = await Promise.all([
-    apiGet<Paged<PaymentHeader>>(`/api/v1/payments${listApiQuery(searchParams, ["customerId"], pageSize)}`, cookieHeader),
+    apiGet<Paged<PaymentHeader>>(source, cookieHeader),
     // Form dropdown data — fetched in full until a searchable picker exists.
     apiGet<Paged<Customer>>("/api/v1/customers?limit=1000", cookieHeader),
     apiGet<AccountOption[]>("/api/v1/account-options", cookieHeader),
@@ -30,6 +30,7 @@ export default async function PaymentsPage(props: { searchParams: Promise<PageSe
     <AppShell>
       <PaymentsPageClient
         payments={payments}
+        source={source}
         customers={customers.rows}
         accounts={accounts}
         defaultBankAccount={settings.postingBank}

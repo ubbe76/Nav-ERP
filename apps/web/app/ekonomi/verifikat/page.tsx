@@ -2,8 +2,8 @@ import { headers } from "next/headers";
 import { AppShell } from "../../../components/AppShell";
 import { VerifikatPageClient } from "../../../components/economy/VerifikatPageClient";
 import { apiGet, getCurrentUser } from "../../../lib/api";
-import { listApiQuery, type PageSearchParams } from "../../../lib/listQuery";
-import { getListPageSize } from "../../../lib/listPageSize";
+import type { PageSearchParams } from "../../../lib/listQuery";
+import { listRequest } from "../../../lib/listPageSize";
 import type { FiscalYear, Paged, VerificationListRow, VerificationSeries } from "../../../lib/types";
 import { canOpen } from "../../../lib/pageAccess";
 
@@ -22,12 +22,9 @@ export default async function VerifikatPage(props: { searchParams: Promise<PageS
     );
   }
 
-  const pageSize = await getListPageSize();
+  const { source, pageSize } = await listRequest("/ekonomi/verifikat", "/api/v1/verifications", searchParams, ["fiscalYearId", "seriesId", "status", "costCenterId", "projectId"]);
   const [verifications, fiscalYears, series] = await Promise.all([
-    apiGet<Paged<VerificationListRow>>(
-      `/api/v1/verifications${listApiQuery(searchParams, ["fiscalYearId", "seriesId", "status", "costCenterId", "projectId"], pageSize)}`,
-      cookieHeader
-    ),
+    apiGet<Paged<VerificationListRow>>(source, cookieHeader),
     // Small registers (no pagination) — used for both the filter row and the
     // "+ Nytt verifikat" dialog's serie select.
     apiGet<FiscalYear[]>("/api/v1/fiscal-years", cookieHeader),
@@ -36,7 +33,7 @@ export default async function VerifikatPage(props: { searchParams: Promise<PageS
 
   return (
     <AppShell>
-      <VerifikatPageClient verifications={verifications} fiscalYears={fiscalYears} series={series} pageSize={pageSize} />
+      <VerifikatPageClient verifications={verifications} source={source} fiscalYears={fiscalYears} series={series} pageSize={pageSize} />
     </AppShell>
   );
 }
