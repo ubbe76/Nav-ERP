@@ -17,7 +17,7 @@ import {
   MAIL_MAX_LETTERS,
   MAIL_MAX_MESSAGE_BYTES,
 } from "../src/modules/purchase/service/invoice-scan-mail.service.js";
-import { InvoiceMailboxError } from "../src/modules/purchase/service/invoice-scan/invoice-mailbox.js";
+import { InvoiceMailboxError, mailboxErrorText } from "../src/modules/purchase/service/invoice-scan/invoice-mailbox.js";
 import { imapflowOptions, toMailboxError } from "../src/modules/purchase/service/invoice-scan/imapflow-mailbox.js";
 import { MAIL_MAX_ATTACHMENTS } from "../src/modules/purchase/service/invoice-scan/mail-selection.js";
 import {
@@ -639,6 +639,36 @@ describe("toMailboxError", () => {
     expect(mapped.detail).toBe("Error:ECONNRESET");
     expect(mapped.message).not.toContain(PASSWORD);
   });
+
+  it("names the closer reason behind a mistyped server, port or Anslutning", () => {
+    const config = { host: "mail.navkund.example", folder: "INBOX", processedFolder: "Nav/Inlästa" };
+    const mapped = (code: string) => toMailboxError(Object.assign(new Error("x"), { code }));
+    const text = (code: string) => {
+      const e = mapped(code);
+      return mailboxErrorText(e.kind, config, e.reason);
+    };
+    // A web host's certificate is for its own name, not the company's domain.
+    expect(mapped("ERR_TLS_CERT_ALTNAME_INVALID")).toMatchObject({ kind: "tls", reason: "cert_name" });
+    expect(text("ERR_TLS_CERT_ALTNAME_INVALID")).toBe(
+      "Serverns certifikat gäller inte för mail.navkund.example — skriv servernamnet som e-postleverantören anger, ofta ett annat än er egen domän"
+    );
+    expect(mapped("ENOTFOUND")).toMatchObject({ kind: "connection", reason: "host_not_found" });
+    expect(text("ENOTFOUND")).toBe("Servern mail.navkund.example hittades inte — kontrollera servernamnet");
+    // STARTTLS against an SSL/TLS port: the server waits for the handshake.
+    expect(mapped("GREETING_TIMEOUT")).toMatchObject({ kind: "timeout", reason: "no_greeting" });
+    expect(text("GREETING_TIMEOUT")).toBe(
+      "E-postservern svarade inte — kontrollera att Anslutning stämmer med porten (SSL/TLS har oftast port 993, STARTTLS port 143)"
+    );
+    expect(text("ERR_SSL_WRONG_VERSION_NUMBER")).toBe(
+      "Den krypterade anslutningen till e-postservern misslyckades — kontrollera Anslutning och Port (SSL/TLS har oftast port 993, STARTTLS port 143)"
+    );
+    // Without a closer reason the texts are the kind's own.
+    expect(mapped("ECONNREFUSED").reason).toBeNull();
+    expect(mapped("CONNECT_TIMEOUT").reason).toBeNull();
+    expect(mapped("toString").reason).toBeNull();
+    expect(text("ECONNREFUSED")).toBe("Kunde inte ansluta till e-postservern — kontrollera server och port");
+    expect(text("CONNECT_TIMEOUT")).toBe("E-postservern svarade inte");
+  });
 });
 
 describe("Testa anslutning", () => {
@@ -700,5 +730,16 @@ describe("Testa anslutning", () => {
     mailbox.state.inspectError = new InvoiceMailboxError("folder_missing", "NONEXISTENT");
     await expect(mail.testMail({})).rejects.toThrow(new InvoiceScanMailTestFailedError("Mappen Fakturor finns inte i e-postlådan"));
     await expect(mail.testMail({ mailHost: null })).rejects.toThrow("E-postlådan saknar server, användare eller lösenord");
+  });
+
+  it("names the server the certificate does not cover — the one in the form", async () => {
+    await enableMail();
+    mailbox.state.inspectError = new InvoiceMailboxError("tls", "Error:ERR_TLS_CERT_ALTNAME_INVALID", "cert_name");
+    await expect(mail.testMail({ mailHost: "mail.annan.example", mailPassword: "nytt-losen" })).rejects.toThrow(
+      "Serverns certifikat gäller inte för mail.annan.example — skriv servernamnet som e-postleverantören anger, ofta ett annat än er egen domän"
+    );
+    // The job writes the same text to last_error.
+    mailbox.state.connectError = new InvoiceMailboxError("connection", "Error:ENOTFOUND", "host_not_found");
+    expect(await run()).toMatchObject({ error: "Servern imap.navkund.example hittades inte — kontrollera servernamnet" });
   });
 });

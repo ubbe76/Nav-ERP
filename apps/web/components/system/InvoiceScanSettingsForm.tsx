@@ -116,6 +116,14 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
     setLastError(updated.mailLastError);
   }
 
+  // The port follows Anslutning while it is the other choice's standard port
+  // (993 ↔ 143); a port of its own stays.
+  function changeMailTls(tls: boolean) {
+    setMailTls(tls);
+    if (tls && mailPort.trim() === "143") setMailPort("993");
+    if (!tls && mailPort.trim() === "993") setMailPort("143");
+  }
+
   async function save(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -332,13 +340,7 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
             <Field label="Aktiverad" htmlFor="scanMailEnabled">
               <Toggle id="scanMailEnabled" checked={mailEnabled} onChange={(e) => setMailEnabled(e.target.checked)} />
             </Field>
-            <Field label="TLS" htmlFor="scanMailTls">
-              <Toggle id="scanMailTls" checked={mailTls} onChange={(e) => setMailTls(e.target.checked)} />
-            </Field>
           </FormRow>
-          <FormHint>
-            Med TLS av krävs STARTTLS — en server som inte erbjuder kryptering får aldrig lösenordet i klartext.
-          </FormHint>
           <FormRow>
             <Field label="Server" htmlFor="scanMailHost">
               <Input id="scanMailHost" value={mailHost} maxLength={255} placeholder="imap.example.se" onChange={(e) => setMailHost(e.target.value)} />
@@ -346,7 +348,18 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
             <Field label="Port" htmlFor="scanMailPort">
               <Input id="scanMailPort" type="number" size="xs" min="1" max="65535" step="1" value={mailPort} onChange={(e) => setMailPort(e.target.value)} />
             </Field>
+            <Field label="Anslutning" htmlFor="scanMailTls">
+              <Select id="scanMailTls" value={mailTls ? "ssl" : "starttls"} onChange={(e) => changeMailTls(e.target.value === "ssl")}>
+                <option value="ssl">SSL/TLS (port 993)</option>
+                <option value="starttls">STARTTLS (port 143)</option>
+              </Select>
+            </Field>
           </FormRow>
+          <FormHint>
+            SSL/TLS krypterar från början och är det som många e-postleverantörer kallar SSL. Med STARTTLS måste servern
+            slå på krypteringen — en server som inte gör det får aldrig lösenordet i klartext. Hos ett webbhotell är
+            servernamnet ofta leverantörens eget, inte er domän.
+          </FormHint>
           <FormRow>
             <Field label="Användare" htmlFor="scanMailUser">
               <Input id="scanMailUser" value={mailUser} maxLength={320} autoComplete="off" onChange={(e) => setMailUser(e.target.value)} />
