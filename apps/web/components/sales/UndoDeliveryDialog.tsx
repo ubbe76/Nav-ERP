@@ -182,7 +182,7 @@ export function UndoDeliveryButton({
 }) {
   const can = useCan();
   const [open, setOpen] = useState(false);
-  if (!can(["forsaljning"]) || (orderStatus !== "in_production" && orderStatus !== "delivered")) return null;
+  if (!can(["forsaljning"]) || (orderStatus !== "confirmed" && orderStatus !== "in_production" && orderStatus !== "delivered")) return null;
   return (
     <>
       <Button type="button" variant="ghost" size="small" onClick={() => setOpen(true)}>

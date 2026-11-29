@@ -690,7 +690,8 @@ export function createInvoiceRepository(db: Db) {
         .where(
           and(
             eq(customers.collectiveInvoicing, true),
-            inArray(salesOrders.status, ["delivered", "in_production", "invoiced"]),
+            // Bekräftad too: delivered straight from it since 2026-11-29.
+            inArray(salesOrders.status, ["confirmed", "in_production", "delivered", "invoiced"]),
             sql`${salesOrderRows.quantityDelivered} > 0`
           )
         )
@@ -830,7 +831,8 @@ export function createInvoiceRepository(db: Db) {
             // Fakturakund (0230): the orders billed to this customer —
             // its own without a fakturakund, and others' that name it.
             sql`${billToCustomerIdSql} = ${customerId}`,
-            inArray(salesOrders.status, ["delivered", "in_production", "invoiced"]),
+            // Bekräftad too: delivered straight from it since 2026-11-29.
+            inArray(salesOrders.status, ["confirmed", "in_production", "delivered", "invoiced"]),
             sql`${salesOrderRows.quantityDelivered} > 0`
           )
         )

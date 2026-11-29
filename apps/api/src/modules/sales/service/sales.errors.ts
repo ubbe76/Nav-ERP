@@ -373,6 +373,16 @@ export class CustomerInactiveError extends Error {
     this.name = "CustomerInactiveError";
   }
 }
+// Avbryt order on a Bekräftad order that has been partly delivered (delivered
+// straight from Bekräftad since 2026-11-29): checked under the header lock,
+// so a delivery in flight either committed first or finds the order
+// cancelled.
+export class SalesOrderCancelHasDeliveriesError extends Error {
+  constructor(orderNumber: string) {
+    super(`Order ${orderNumber} has delivered rows and cannot be cancelled — undo the deliveries first`);
+    this.name = "SalesOrderCancelHasDeliveriesError";
+  }
+}
 // Byt kund: something has already happened with the order at the current
 // customer — one class (and code) per cause, all 409 with the full list in
 // `blockers`. (The status blocker is an InvalidStatusTransitionError.)

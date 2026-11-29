@@ -94,7 +94,8 @@ describe("POST /sales-orders/:id/deliveries/:deliveryId/rows/:deliveryRowId/undo
 
     const ok = await app.inject({ method: "POST", url: undoUrl });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json()).toMatchObject({ deliveryRowId: deliveryRow.id, orderStatus: "in_production" });
+    // A purchased article: back to Bekräftad (2026-11-29).
+    expect(ok.json()).toMatchObject({ deliveryRowId: deliveryRow.id, orderStatus: "confirmed" });
     expect(typeof ok.json().undoneAt).toBe("string");
 
     const again = await app.inject({ method: "POST", url: undoUrl });

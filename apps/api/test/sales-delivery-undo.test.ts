@@ -208,6 +208,8 @@ describe("Ångra utleverans — one row", () => {
     expect(movement!.transactionType).toBe("sales_delivery");
   });
 
+  // Purchased articles only: back to Bekräftad, never Under tillverkning
+  // (2026-11-29 — the manufactured case is in sales-deliver-from-confirmed).
   it("puts the goods back, lowers the delivered quantity, reopens the order and leaves the other row alone", async () => {
     const { order, articleA, articleB, rowA, rowB, location } = await makeOrder();
     const d = await deliver(order.id, location.id, [
@@ -219,9 +221,9 @@ describe("Ångra utleverans — one row", () => {
 
     const result = await salesService.undoDeliveryRow(order.id, d.deliveryId, d.byOrderRow(rowA.id).id, user.id);
 
-    expect(result.orderStatus).toBe("in_production");
+    expect(result.orderStatus).toBe("confirmed");
     expect(result.undoneAt).toBeInstanceOf(Date);
-    expect(await orderStatus(order.id)).toBe("in_production");
+    expect(await orderStatus(order.id)).toBe("confirmed");
     expect(await delivered(rowA.id)).toBe(0);
     expect(await delivered(rowB.id)).toBe(5);
     expect(await balance(articleA.id, location.id)).toBe(10);
@@ -249,7 +251,7 @@ describe("Ångra utleverans — one row", () => {
       articleNumber: articleA.articleNumber,
       quantity: 10,
       statusBefore: "delivered",
-      statusAfter: "in_production",
+      statusAfter: "confirmed",
     });
 
     // The row can be delivered again — on a new följesedel.

@@ -2785,7 +2785,9 @@ export function createSalesService(
       // order in between has moved it to in_production (under the same
       // header lock), a quote may have been confirmed or lost — either way
       // the cancellation no longer applies.
-      const updated = await repo.updateStatus(orderId, "cancelled", null, order.status);
+      // A Bekräftad order can be partly delivered (2026-11-29) — never
+      // cancelled then (SalesOrderCancelHasDeliveriesError, under the lock).
+      const updated = await repo.updateStatus(orderId, "cancelled", null, order.status, { nothingDelivered: true });
       if (!updated) throw new InvalidStatusTransitionError(`Cannot cancel an order whose status changed meanwhile`);
       await audit.log({
         entityType: "sales_order",
@@ -2997,7 +2999,7 @@ export function createSalesService(
             throw new DeliveryRowNotUndoableError();
           case "invalid_status":
             throw new InvalidStatusTransitionError(
-              `Deliveries can only be undone while the order is in production or delivered (it is ${result.status})`
+              `Deliveries can only be undone while the order is confirmed, in production or delivered (it is ${result.status})`
             );
           case "on_shipment": {
             const delivery = await repo.getDeliveryForPdf(deliveryId);

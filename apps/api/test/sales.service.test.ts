@@ -218,13 +218,17 @@ describe("sales service — quote lifecycle", () => {
 });
 
 describe("sales service — delivery", () => {
-  it("rejects delivery before production has started", async () => {
+  // Leverera från Bekräftad (2026-11-29): a quote is still refused, a
+  // Bekräftad order is delivered and keeps its status on a partial delivery.
+  it("rejects delivery on a quote and delivers a Bekräftad order without Starta tillverkning", async () => {
     const { order, row, location } = await makeQuoteWithRow(10);
-    await salesService.confirm(order.id);
-
     await expect(
       salesService.deliverGoods(order.id, row.id, { locationId: location.id, quantity: 1 }, order.createdBy!)
     ).rejects.toThrow(InvalidStatusTransitionError);
+
+    await salesService.confirm(order.id);
+    const partial = await salesService.deliverGoods(order.id, row.id, { locationId: location.id, quantity: 1 }, order.createdBy!);
+    expect(partial.orderStatus).toBe("confirmed");
   });
 
   it("stays in_production until all rows are fully delivered, then moves to delivered", async () => {
