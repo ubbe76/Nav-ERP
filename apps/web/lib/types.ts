@@ -2588,7 +2588,7 @@ export interface InvoiceableShipment {
   description: string;
 }
 
-// GET /invoiceable-orders?customerId= — delivered/in_production/invoiced
+// GET /invoiceable-orders?customerId= — confirmed/in_production/delivered/invoiced
 // orders with rows that still have an un-invoiced delivered quantity,
 // grouped per order. Draft-invoice basis for the create dialog.
 export interface InvoiceableOrder {

@@ -76,7 +76,9 @@ import {
   type UpdatePriceListRowInput,
   type UpdateSalesOrderHeaderInput,
   type UpdateSalesOrderRowInput,
+  isSalesOrderDeliverableStatus,
 } from "@navet/shared";
+import { orderHasProduction } from "./order-production.js";
 import { salesOrderLate } from "../../planning/repository/late-orders.js";
 import { documentKindSql } from "./document-kind.js";
 import { changeOrderCustomer, loadCustomerChangeFacts } from "./customer-change.js";
@@ -110,6 +112,7 @@ import { isStockedArticle, stockedArticleIds } from "../../stock/service/stocked
 import {
   PriceListInUseError,
   RowHasManufacturingOrdersError,
+  SalesOrderCancelHasDeliveriesError,
   SalesOrderCurrencyChangedError,
   SalesOrderMarkupsChangedError,
   SalesOrderRowsLockedError,
@@ -540,7 +543,7 @@ async function writeSalesOrderHeader(dbc: Db | Tx, orderId: string, input: Updat
 // replaceRowConfiguration, deleteRow) — right after their row lock. Before
 // 2026-11-14 the header was first touched weaker (the markups re-read's KEY
 // SHARE, the revision bump's NO KEY UPDATE) and taken FOR UPDATE only in
-// recomputeInProduction: that upgrade waited on any other transaction
+// recomputeDeliveredStatus: that upgrade waited on any other transaction
 // holding a weaker header lock (addRow's KEY SHARE, an FK check), which in
 // turn waited on our NO KEY UPDATE — a deadlock (40P01, seen in the
 // concurrent header/row PATCH test). Holding FOR UPDATE from the start, the
@@ -556,21 +559,23 @@ async function bumpRevision(tx: Tx, orderId: string) {
     .where(eq(salesOrders.id, orderId));
 }
 
-// A row edit/delete on an in-production order can make every remaining row
-// fully delivered — mirror deliverGoods' status recomputation. Other
-// statuses are left untouched (the service guards which ones are editable).
-async function recomputeInProduction(tx: Tx, orderId: string): Promise<SalesOrderStatus> {
+// A row edit/delete on a deliverable order (Bekräftad or Under tillverkning —
+// a Bekräftad order can be partly delivered since 2026-11-29) can make every
+// remaining row fully delivered — mirror deliverBatch's status
+// recomputation. Other statuses are left untouched (the service guards which
+// ones are editable).
+async function recomputeDeliveredStatus(tx: Tx, orderId: string): Promise<SalesOrderStatus> {
   // The header FOR UPDATE (rows → header, as the delivery takes them) before
   // the rows are read: a row lowered to its delivered quantity while a
   // delivery finishes another row otherwise sees that row still open, the
   // delivery sees this one, and a fully delivered order stays Under
   // tillverkning.
   const [order] = await tx.select().from(salesOrders).where(eq(salesOrders.id, orderId)).for("update");
-  if (!order || order.status !== "in_production") return order?.status ?? "in_production";
+  if (!order || !isSalesOrderDeliverableStatus(order.status)) return order?.status ?? "in_production";
   const allRows = await tx.select().from(salesOrderRows).where(eq(salesOrderRows.salesOrderId, orderId));
   const allDelivered =
     allRows.length > 0 && allRows.every((r) => Number(r.quantityDelivered) >= Number(r.quantityOrdered));
-  if (!allDelivered) return "in_production";
+  if (!allDelivered) return order.status;
   await tx.update(salesOrders).set({ status: "delivered", updatedAt: new Date() }).where(eq(salesOrders.id, orderId));
   return "delivered";
 }
@@ -1452,7 +1457,17 @@ export function createSalesRepository(db: Db) {
     // row is locked first and the number drawn only when the transition
     // really happens — a failed fromStatus burns nothing, and a concurrent
     // second transition sees the new number and draws none.
-    async updateStatus(id: string, status: SalesOrderStatus, lostBy: string | null = null, fromStatus?: SalesOrderStatus) {
+    // `nothingDelivered` (Avbryt order): refuse once any row has been
+    // delivered — read after the header lock, which a delivery takes last
+    // (rows → header), so one in flight has committed or will find the new
+    // status.
+    async updateStatus(
+      id: string,
+      status: SalesOrderStatus,
+      lostBy: string | null = null,
+      fromStatus?: SalesOrderStatus,
+      opts: { nothingDelivered?: boolean } = {}
+    ) {
       return db.transaction(async (tx) => {
         const [current] = await tx
           .select({ status: salesOrders.status, orderNumber: salesOrders.orderNumber, quoteNumber: salesOrders.quoteNumber })
@@ -1460,6 +1475,14 @@ export function createSalesRepository(db: Db) {
           .where(eq(salesOrders.id, id))
           .for("update");
         if (!current || (fromStatus && current.status !== fromStatus)) return null;
+        if (opts.nothingDelivered) {
+          const [delivered] = await tx
+            .select({ id: salesOrderRows.id })
+            .from(salesOrderRows)
+            .where(and(eq(salesOrderRows.salesOrderId, id), sql`${salesOrderRows.quantityDelivered} > 0`))
+            .limit(1);
+          if (delivered) throw new SalesOrderCancelHasDeliveriesError(current.orderNumber);
+        }
         // Skapa kundorder från offert: Order (ordered) is final and only
         // createOrderFromQuote writes it — never left and never entered
         // through here, whatever the caller checked before the lock.
@@ -1975,7 +1998,7 @@ export function createSalesRepository(db: Db) {
         const [updated] = await tx.update(salesOrderRows).set(set).where(eq(salesOrderRows.id, rowId)).returning();
 
         if (bump) await bumpRevision(tx, orderId);
-        const orderStatus = await recomputeInProduction(tx, orderId);
+        const orderStatus = await recomputeDeliveredStatus(tx, orderId);
         return { ok: true, row: updated!, orderStatus };
       });
     },
@@ -2037,7 +2060,7 @@ export function createSalesRepository(db: Db) {
           .where(eq(salesOrderRows.id, rowId))
           .returning();
         if (bump) await bumpRevision(tx, orderId);
-        const orderStatus = await recomputeInProduction(tx, orderId);
+        const orderStatus = await recomputeDeliveredStatus(tx, orderId);
         return { ok: true, row: updated!, previous: found.row, orderStatus };
       });
     },
@@ -2090,7 +2113,7 @@ export function createSalesRepository(db: Db) {
         }
 
         if (bump) await bumpRevision(tx, orderId);
-        const orderStatus = await recomputeInProduction(tx, orderId);
+        const orderStatus = await recomputeDeliveredStatus(tx, orderId);
         return { ok: true, row: null, orderStatus };
       });
     },
@@ -2213,7 +2236,9 @@ export function createSalesRepository(db: Db) {
         return await db.transaction(async (tx) => {
           const [order] = await tx.select().from(salesOrders).where(eq(salesOrders.id, orderId));
           if (!order) throw new BatchOrderNotFoundError();
-          if (order.status !== "in_production") {
+          // Bekräftad or Under tillverkning (2026-11-29): a partial delivery
+          // keeps the status, the last one makes the order Levererad.
+          if (!isSalesOrderDeliverableStatus(order.status)) {
             throw new BatchInvalidStatusError();
           }
 
@@ -2263,7 +2288,7 @@ export function createSalesRepository(db: Db) {
             .for("update");
           // Read again under the lock: a Makulera or a manual status that
           // committed after the unlocked read above.
-          if (lockedOrder?.status !== "in_production") throw new BatchInvalidStatusError();
+          if (!lockedOrder || !isSalesOrderDeliverableStatus(lockedOrder.status)) throw new BatchInvalidStatusError();
 
           const updatedRows: (typeof salesOrderRows.$inferSelect)[] = [];
           // Ångra utleverans: where each row's goods were taken from and the
@@ -2505,7 +2530,7 @@ export function createSalesRepository(db: Db) {
           .for("update");
         const [order] = await tx.select().from(salesOrders).where(eq(salesOrders.id, orderId)).for("update");
         if (!orderRow || !order) return { ok: false, reason: "row_not_found" };
-        if (order.status !== "in_production" && order.status !== "delivered") {
+        if (!isSalesOrderDeliverableStatus(order.status) && order.status !== "delivered") {
           return { ok: false, reason: "invalid_status", status: order.status };
         }
 
@@ -2573,7 +2598,10 @@ export function createSalesRepository(db: Db) {
         if (order.status === "delivered") {
           const allRows = await tx.select().from(salesOrderRows).where(eq(salesOrderRows.salesOrderId, orderId));
           if (!allRows.every((r) => Number(r.quantityDelivered) >= Number(r.quantityOrdered))) {
-            orderStatus = "in_production";
+            // Back to Under tillverkning when the order has something to
+            // manufacture, otherwise to Bekräftad — an order of purchased
+            // articles never becomes Under tillverkning (2026-11-29).
+            orderStatus = (await orderHasProduction(tx, orderId)) ? "in_production" : "confirmed";
             await tx.update(salesOrders).set({ status: orderStatus, updatedAt: new Date() }).where(eq(salesOrders.id, orderId));
           }
         }

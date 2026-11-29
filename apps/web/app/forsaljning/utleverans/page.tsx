@@ -17,7 +17,7 @@ export default async function DeliveryPage(props: { searchParams: Promise<{ orde
   // ordrar" table below the picker so the routine works without knowing the
   // order number (mirrors inleverans' "Mottagbara ordrar").
   const openOrders = await apiGet<Paged<SalesOrder>>(
-    "/api/v1/sales-orders?status=in_production&withOpenRows=true&limit=1000",
+    "/api/v1/sales-orders?status=confirmed,in_production&withOpenRows=true&limit=1000",
     cookieHeader
   );
 

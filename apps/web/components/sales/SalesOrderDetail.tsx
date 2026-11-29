@@ -290,6 +290,9 @@ export function SalesOrderDetail({
   const editStoredRef = useRef({ quantity: 0, price: 0 });
 
   const deliverable = rows.filter((r) => Number(r.quantityDelivered) < Number(r.quantityOrdered));
+  // A row whose article is manufactured (a beställningsvara's template is) —
+  // the same rule as Skapa TO and the server's orderHasProduction.
+  const hasProductionRow = rows.some((r) => r.articleType === "manufactured");
   // Valuta: the order's prices are in its currency; the rate (SEK per 1 unit,
   // 1 for SEK) converts them to SEK for the täckningsbidrag (the self cost is
   // SEK) and the order value in SEK.
@@ -715,10 +718,13 @@ export function SalesOrderDetail({
           </Button>
         )}
 
-        {order.status === "confirmed" && (
+        {/* Only when something is to be manufactured (the user's choice
+            2026-11-29) — an order of purchased articles is delivered
+            straight from Bekräftad. */}
+        {order.status === "confirmed" && hasProductionRow && (
           <Button
             type="button"
-            variant="primary"
+            variant={deliverable.length > 0 ? "secondary" : "primary"}
             disabled={actionPending !== null || rowEditOpen}
             title={rowEditTitle}
             onClick={() => runAction("start-production")}
@@ -727,7 +733,7 @@ export function SalesOrderDetail({
           </Button>
         )}
 
-        {order.status === "in_production" && (
+        {(order.status === "confirmed" || order.status === "in_production") && (
           <>
             {deliverable.length > 0 && (
               <Button type="button" variant="primary" disabled={rowEditOpen} title={rowEditTitle} onClick={() => setModal("deliver")}>
@@ -781,7 +787,9 @@ export function SalesOrderDetail({
           </Button>
         )}
 
-        {(order.status === "quote" || order.status === "confirmed") && (
+        {/* A Bekräftad order that has been partly delivered cannot be
+            cancelled (the server refuses it too). */}
+        {(order.status === "quote" || (order.status === "confirmed" && !rows.some((r) => Number(r.quantityDelivered) > 0))) && (
           <Button type="button" variant="danger" disabled={actionPending !== null || rowEditOpen} title={rowEditTitle} onClick={() => runAction("cancel")}>
             {actionPending === "cancel" ? "Arbetar…" : order.status === "quote" ? "Avbryt offert" : "Avbryt order"}
           </Button>
@@ -2432,7 +2440,7 @@ function CreateMoForm({
   );
 }
 
-// --- Deliver goods (in_production only) ---
+// --- Deliver goods (Bekräftad or Under tillverkning) ---
 
 function DeliverGoodsForm({
   orderId,

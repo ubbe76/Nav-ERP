@@ -39,6 +39,17 @@ Andra regelfiler som rör försäljningen: radernas leveransdatum `order-dates.m
 - **Rader** är redigerbara (`PATCH`/`DELETE /sales-orders/:id/rows/:rowId`) tills ordern är helt levererad — radlåset i repositoryts transaktion (antal ≥ levererat, rad med leverans kan inte tas bort); en radändring i Under tillverkning räknar om orderstatusen precis som deliver. Antal avrundas med `roundForArticle` i servicen. **Enhetsbyte:** ett antal/à-pris som visar det lagrade värdet i (den nya) enheten *är* det lagrade värdet (`enteredBaseQuantity`/`enteredBasePrice` i shared `units.ts`, webbspegel; även förfrågans rad, `requoteFor` och kortens enhetsväxling via `convertStored…Input`) — omräkningen avrundade annars två gånger, och 12,3456 st som 1,2346 fp (10 st/fp) blev 12,346 st: ett antalsbyte som prissatte om en handskriven rad ur kedjan. Test: `sales-units.service.test.ts`, `purchase-units.service.test.ts`.
 - Webben: **Försäljning → Offerter** (`/forsaljning/offerter`) och **Kundorder** delar `SalesOrdersPageClient` (`kind`) och `SalesOrderCardPage` (server-redirect efter `documentKind`; `/forsaljning/ordrar?status=quote|lost` skickas till Offerter).
 
+## Leverera från Bekräftad (2026-11-29, ingen migration)
+
+Användarens val (KO med bara köpt artikel på demon: **Starta tillverkning** var enda vägen till **Leverera**).
+
+- **Vitlistan** `SALES_ORDER_DELIVERABLE_STATUSES` (shared `sales.ts`: confirmed, in_production) styr `deliverBatch` (båda statusprövningarna, även den under huvudlåset), Ångra utleverans (plus delivered) och `recomputeDeliveredStatus` (före detta `recomputeInProduction`: radändring/borttag som gör allt levererat ⇒ Levererad, i båda statusarna). **En delleverans behåller statusen** (`order.status`), den sista ger Levererad.
+- **Ångra från Levererad** ⇒ `in_production` om `orderHasProduction` (lövet `sales/repository/order-production.ts`: en rad med `articles.type = manufactured` — beställningsvarans mall är det — eller en icke makulerad TO kopplad till en rad), annars `confirmed`. Kortets **Starta tillverkning** visas bara när någon rad har `articleType === "manufactured"` (samma radregel; servern vägrar inte `start-production` utan, medvetet — manuell status finns ändå).
+- **Avbryt order** på en Bekräftad order med levererat (`quantity_delivered > 0`) ⇒ 409 `sales-order-cancel-has-deliveries`: `updateStatus(…, { nothingDelivered: true })` läser raderna **efter** huvudets `FOR UPDATE`, som leveransen tar sist (rader → huvud) — en leverans i flykten har committat eller finner ordern avbruten. Webben döljer knappen.
+- **Faktureringen** (`listInvoiceableOrders`, samlingskandidaterna) tar med `confirmed`; fakturaflippen Levererad ⇄ Fakturerad är oförändrad. Planeringens läsare räknade redan rest (beställt − levererat) för båda statusarna. En ny läsare som antar "Bekräftad = inget levererat" är fel.
+- Webben: **Leverera** + **Utleveransrutinen** i Bekräftad och Under tillverkning, utleveransens order-val och **Levererbara ordrar** (`status=confirmed,in_production`), `deliveryBlockedText`, Ångra-knappen.
+- Test: `sales-deliver-from-confirmed.test.ts` (delleverans, rutten, offert/avbruten vägras, Ångra åt båda hållen med tillverkad rad och kopplad/makulerad TO, radändring, avbrottet även mot en hållen leverans, faktureringen), `web-delivery-blocked.test.ts`.
+
 ## Skapa kundorder från offert (migrationerna 0211, 0212)
 
 Spec `private/superpowers/specs/2026-11-12-kundorder-fran-offert-design.md`.

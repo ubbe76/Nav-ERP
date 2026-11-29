@@ -1106,6 +1106,7 @@ const MESSAGES: Record<string, MessageEntry> = {
   "sales-order-same-customer": "Ordern har redan den kunden.",
   "customer-inactive": serverMessage("Kunden är inaktiv."),
   "sales-order-has-deliveries": "Ordern har en leverans — ångra utleveransen innan kunden byts.",
+  "sales-order-cancel-has-deliveries": "Ordern har levererade rader och kan inte avbrytas — ångra utleveranserna först.",
   "sales-order-has-invoice-rows": serverMessage("Ordern finns på en faktura — kunden kan inte bytas."),
   "sales-order-has-shipments": serverMessage("Ordern har en försändelse — makulera eller avboka den innan kunden byts."),
   "sales-order-has-deviations": serverMessage("Ordern hör till en reklamation hos den nuvarande kunden — kunden kan inte bytas."),

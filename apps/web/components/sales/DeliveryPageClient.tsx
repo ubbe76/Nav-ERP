@@ -106,7 +106,7 @@ export function DeliveryPageClient({
   locations: StockLocation[];
   selected: SalesOrder | null;
   rows: SalesOrderRow[];
-  // Every deliverable order (status in_production) — browsable list shown
+  // Every deliverable order (Bekräftad or Under tillverkning) — browsable list shown
   // below the picker while no order is selected, so the routine works
   // without knowing the order number (mirrors inleverans' "Mottagbara
   // ordrar").
@@ -476,7 +476,7 @@ export function DeliveryPageClient({
           ok(`${m.orderNumber} är redan vald`);
           return;
         }
-        if (m.status !== "in_production") {
+        if (m.status !== "confirmed" && m.status !== "in_production") {
           warn(`${m.orderNumber} kan inte levereras — ${SALES_ORDER_STATUS_PILL[m.status as SalesOrderStatus]?.label ?? m.status}`);
           return;
         }
@@ -717,7 +717,7 @@ export function DeliveryPageClient({
         <Field label="Kundorder" htmlFor="deliveryOrder">
           <SearchPicker
             id="deliveryOrder"
-            endpoint="/api/v1/sales-orders?status=in_production&withOpenRows=true"
+            endpoint="/api/v1/sales-orders?status=confirmed,in_production&withOpenRows=true"
             value={order}
             onChange={selectOrder}
             formatLabel={(o) => `${o.orderNumber} — ${o.customerName}`}

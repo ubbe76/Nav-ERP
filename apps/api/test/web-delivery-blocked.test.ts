@@ -1,21 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { deliveryBlockedText } from "../../web/lib/deliveryBlocked";
 
-// Utleverans opened with ?order=<id> for an order that is not Under
-// tillverkning: the routine says why at once (the deliver endpoint would
-// answer 409 invalid-status-transition at Rapportera).
+// Utleverans opened with ?order=<id> for an order that cannot be delivered:
+// the routine says why at once (the deliver endpoint would answer 409
+// invalid-status-transition at Rapportera). Bekräftad is deliverable since
+// 2026-11-29.
 describe("deliveryBlockedText", () => {
   const text = (status: Parameters<typeof deliveryBlockedText>[0]["status"]) =>
     deliveryBlockedText({ orderNumber: "KO-1003", status });
 
-  it("lets an order Under tillverkning through", () => {
+  it("lets an order Bekräftad or Under tillverkning through", () => {
+    expect(text("confirmed")).toBeNull();
     expect(text("in_production")).toBeNull();
-  });
-
-  it("tells a Bekräftad order to start production first", () => {
-    expect(text("confirmed")).toBe(
-      "KO-1003 kan inte levereras ännu — ordern är Bekräftad. Starta tillverkningen på orderkortet först (Starta tillverkning eller Skapa TO), så blir den Under tillverkning."
-    );
   });
 
   it("names quotes, lost quotes and avbrutna orders", () => {
@@ -27,10 +23,10 @@ describe("deliveryBlockedText", () => {
 
   it("gives the status for the rest", () => {
     expect(text("delivered")).toBe(
-      "KO-1003 kan inte levereras — ordern är Levererad. Bara ordrar i status Under tillverkning kan levereras."
+      "KO-1003 kan inte levereras — ordern är Levererad. Bara ordrar i status Bekräftad eller Under tillverkning kan levereras."
     );
     expect(text("invoiced")).toBe(
-      "KO-1003 kan inte levereras — ordern är Fakturerad. Bara ordrar i status Under tillverkning kan levereras."
+      "KO-1003 kan inte levereras — ordern är Fakturerad. Bara ordrar i status Bekräftad eller Under tillverkning kan levereras."
     );
   });
 });

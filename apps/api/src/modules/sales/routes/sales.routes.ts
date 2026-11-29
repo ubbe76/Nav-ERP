@@ -94,6 +94,7 @@ import {
   CustomerIsInvoiceCustomerError,
   CustomerInactiveError,
   SalesOrderCustomerChangeStaleError,
+  SalesOrderCancelHasDeliveriesError,
   SalesOrderHasDeliveriesError,
   SalesOrderHasDeviationsError,
   SalesOrderHasInvoiceRowsError,
@@ -792,6 +793,7 @@ export async function salesRoutes(app: FastifyInstance, opts: { service: SalesSe
     } catch (err) {
       if (err instanceof SalesOrderNotFoundError) return reply.code(404).send(errorBody(err));
       if (err instanceof InvalidStatusTransitionError) return reply.code(409).send(errorBody(err));
+      if (err instanceof SalesOrderCancelHasDeliveriesError) return reply.code(409).send(errorBody(err));
       throw err;
     }
   });

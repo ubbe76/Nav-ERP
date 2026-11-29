@@ -55,6 +55,15 @@ export function isSalesOrderEditableStatus(status: string): boolean {
   return (SALES_ORDER_EDITABLE_STATUSES as readonly string[]).includes(status);
 }
 
+// The statuses in which a kundorder can be delivered (and a delivery undone
+// while rows remain): Bekräftad and Under tillverkning (the user's choice
+// 2026-11-29 — an order of purchased articles is delivered straight from
+// Bekräftad, a partial delivery keeps the status). A whitelist.
+export const SALES_ORDER_DELIVERABLE_STATUSES = ["confirmed", "in_production"] as const satisfies readonly SalesOrderStatus[];
+export function isSalesOrderDeliverableStatus(status: string): boolean {
+  return (SALES_ORDER_DELIVERABLE_STATUSES as readonly string[]).includes(status);
+}
+
 // Offerter (migration 0138): quotes and orders share sales_orders, and which
 // one a row is gets DERIVED, never stored. A quote is status quote/lost/
 // ordered (a quote that gave an order is still the quote), or a
