@@ -61,12 +61,19 @@ export type InvoiceMailboxErrorKind =
   | "fetch_failed" // a letter could not be fetched (it stays and is read again)
   | "unexpected";
 
+// A closer reason within a kind, for a more helpful text — the three a
+// mistyped setting gives: the certificate is for another name (a web host's
+// mail server under the company's own domain), the name does not resolve,
+// and no greeting (STARTTLS against an SSL/TLS port).
+export type InvoiceMailboxErrorReason = "cert_name" | "host_not_found" | "no_greeting";
+
 export class InvoiceMailboxError extends Error {
   constructor(
     public readonly kind: InvoiceMailboxErrorKind,
     // For the server log only: the error class and code, never a message
     // (an IMAP server's answer may echo the command).
-    public readonly detail: string | null = null
+    public readonly detail: string | null = null,
+    public readonly reason: InvoiceMailboxErrorReason | null = null
   ) {
     super(`Invoice mailbox failed: ${kind}`);
     this.name = "InvoiceMailboxError";
@@ -75,16 +82,28 @@ export class InvoiceMailboxError extends Error {
 
 // The Swedish texts written to invoice_scan_mail_last_error and returned by
 // Testa anslutning.
-export function mailboxErrorText(kind: InvoiceMailboxErrorKind, config?: { folder: string; processedFolder: string }): string {
+const PORT_HINT = "SSL/TLS har oftast port 993, STARTTLS port 143";
+
+export function mailboxErrorText(
+  kind: InvoiceMailboxErrorKind,
+  config?: { host?: string; folder: string; processedFolder: string },
+  reason: InvoiceMailboxErrorReason | null = null
+): string {
+  const host = config?.host ?? "e-postservern";
   switch (kind) {
     case "not_configured":
       return "E-postlådan saknar server, användare eller lösenord";
     case "connection":
+      if (reason === "host_not_found") return `Servern ${host} hittades inte — kontrollera servernamnet`;
       return "Kunde inte ansluta till e-postservern — kontrollera server och port";
     case "timeout":
+      if (reason === "no_greeting") return `E-postservern svarade inte — kontrollera att Anslutning stämmer med porten (${PORT_HINT})`;
       return "E-postservern svarade inte";
     case "tls":
-      return "Den krypterade anslutningen (TLS) till e-postservern misslyckades";
+      if (reason === "cert_name") {
+        return `Serverns certifikat gäller inte för ${host} — skriv servernamnet som e-postleverantören anger, ofta ett annat än er egen domän`;
+      }
+      return `Den krypterade anslutningen till e-postservern misslyckades — kontrollera Anslutning och Port (${PORT_HINT})`;
     case "auth":
       return "Inloggningen till e-postlådan misslyckades — kontrollera användare och lösenord";
     case "folder_missing":

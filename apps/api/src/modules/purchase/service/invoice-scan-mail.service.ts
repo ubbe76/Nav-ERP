@@ -342,7 +342,7 @@ export function createInvoiceScanMailService(deps: {
           const e = asMailboxError(err);
           // Never err.message: it may carry the server's answer.
           log("invoice scan mail: run failed", { kind: e.kind, detail: e.detail });
-          error = mailboxErrorText(e.kind, config);
+          error = mailboxErrorText(e.kind, config, e.reason);
         }
       }
       await repo.stampMailRun(at, error);
@@ -390,7 +390,7 @@ export function createInvoiceScanMailService(deps: {
       } catch (err) {
         const e = asMailboxError(err);
         log("invoice scan mail: connection test failed", { kind: e.kind, detail: e.detail });
-        throw new InvoiceScanMailTestFailedError(mailboxErrorText(e.kind, config));
+        throw new InvoiceScanMailTestFailedError(mailboxErrorText(e.kind, config, e.reason));
       }
     },
 

@@ -4,6 +4,7 @@ import {
   type InvoiceMailbox,
   type InvoiceMailboxConfig,
   type InvoiceMailboxErrorKind,
+  type InvoiceMailboxErrorReason,
   type InvoiceMailboxFactory,
 } from "./invoice-mailbox.js";
 
@@ -38,6 +39,13 @@ const CONNECTION_CODES = new Set([
   "StateLogout",
 ]);
 
+// The codes behind the closer reasons (mailboxErrorText).
+const REASON_BY_CODE: Record<string, InvoiceMailboxErrorReason> = {
+  ERR_TLS_CERT_ALTNAME_INVALID: "cert_name",
+  ENOTFOUND: "host_not_found",
+  GREETING_TIMEOUT: "no_greeting",
+};
+
 type ImapError = Error & { code?: string; authenticationFailed?: boolean; tlsFailed?: boolean; mailboxMissing?: boolean };
 
 // imapflow's (and Node's socket/TLS/DNS) errors as the seam's kinds. The
@@ -53,7 +61,7 @@ export function toMailboxError(err: unknown, fallback: InvoiceMailboxErrorKind =
   else if (TIMEOUT_CODES.has(code)) kind = "timeout";
   else if (e.mailboxMissing) kind = "folder_missing";
   else if (CONNECTION_CODES.has(code)) kind = "connection";
-  return new InvoiceMailboxError(kind, detail);
+  return new InvoiceMailboxError(kind, detail, Object.hasOwn(REASON_BY_CODE, code) ? REASON_BY_CODE[code]! : null);
 }
 
 // "Nav/Inlästa" as the server's path: the levels joined with its delimiter.
@@ -71,7 +79,8 @@ export function imapflowOptions(config: InvoiceMailboxConfig): ImapFlowOptions {
     host: config.host,
     port: config.port,
     secure: config.tls,
-    // TLS off: STARTTLS is REQUIRED (doSTARTTLS: true) — a server that does
+    // Anslutning SSL/TLS (tls) = encrypted from the first byte, what most
+    // providers call "SSL". STARTTLS (tls off): STARTTLS is REQUIRED (doSTARTTLS: true) — a server that does
     // not offer it (or a man in the middle stripping it) fails the login with
     // tlsFailed instead of sending the password in clear text.
     ...(config.tls ? {} : { doSTARTTLS: true }),
