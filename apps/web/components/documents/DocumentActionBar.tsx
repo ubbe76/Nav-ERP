@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
+import { actionsToHide } from "../../lib/actionBarFit";
 import { crumbsFor } from "../../lib/navFunctions";
 import { Button } from "../ui/Button";
 import buttonStyles from "../ui/Button.module.css";
@@ -127,31 +128,22 @@ export function DocumentActionBar({
       );
       for (const el of items) el.removeAttribute("data-overflow");
       const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
-      const widths = items.map((el) => el.offsetWidth);
-      const total = widths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, items.length - 1);
-      const available = box.clientWidth;
-      let hidden: HTMLElement[] = [];
-      if (total > available + 0.5) {
-        const more = box.querySelector<HTMLElement>("[data-bar-more]");
-        let used = (more?.offsetWidth || 36) + gap;
-        const order = items
-          .map((el, index) => ({ el, index }))
-          .sort((a, b) => {
-            // Text and the primary action first, then the rest in their order.
-            const rank = (el: HTMLElement) => (!isAction(el) ? 0 : el.dataset.variant === "primary" ? 1 : 2);
-            return rank(a.el) - rank(b.el) || a.index - b.index;
-          });
-        const keep = new Set<HTMLElement>();
-        for (const { el, index } of order) {
-          const width = widths[index]! + gap;
-          if (!isAction(el) || used + width <= available) {
-            keep.add(el);
-            used += width;
-          }
-        }
-        hidden = items.filter((el) => !keep.has(el));
-        for (const el of hidden) el.setAttribute("data-overflow", "");
-      }
+      const more = box.querySelector<HTMLElement>("[data-bar-more]");
+      // The rule is actionsToHide (lib/actionBarFit.ts): only items with a
+      // box, fractional widths — see there why the bar flashed without.
+      const hideIndexes = actionsToHide(
+        items.map((el) => ({
+          width: el.getBoundingClientRect().width,
+          rendered: el.getClientRects().length > 0,
+          action: isAction(el),
+          primary: el.dataset.variant === "primary",
+        })),
+        box.getBoundingClientRect().width,
+        gap,
+        more?.getBoundingClientRect().width ?? 0
+      );
+      const hidden = hideIndexes.map((index) => items[index]!);
+      for (const el of hidden) el.setAttribute("data-overflow", "");
       const next = hidden.map((el) => ({
         label: (el.textContent ?? "").replace(/\s+/g, " ").trim() || el.getAttribute("aria-label") || "Åtgärd",
         disabled: el.matches(":disabled") || el.getAttribute("aria-disabled") === "true",
