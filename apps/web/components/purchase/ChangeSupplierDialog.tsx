@@ -23,6 +23,8 @@ export interface SupplierChangePreview {
   orderNumber: string;
   revertsToDraft: boolean;
   clearsConfirmedDates: boolean;
+  // Leverantörens ordernummer the change clears (the old supplier's).
+  supplierOrderNumber: string | null;
   from: { supplierId: string; supplierName: string; currency: string; exchangeRate: number };
   to: { supplierId: string; supplierName: string; currency: string; exchangeRate: number };
   terms: {
@@ -191,6 +193,12 @@ export function ChangeSupplierDialog({ order, onCancel, onDone }: ChangeSupplier
 
           {preview.clearsConfirmedDates && !blocked && (
             <FormHint>Bekräftat leveransdatum tas bort — den nya leverantören bekräftar sitt eget.</FormHint>
+          )}
+
+          {preview.supplierOrderNumber !== null && !blocked && (
+            <FormHint>
+              Leverantörens ordernummer ({preview.supplierOrderNumber}) tas bort — det hör till den gamla leverantören.
+            </FormHint>
           )}
 
           <dl className={styles.summary}>

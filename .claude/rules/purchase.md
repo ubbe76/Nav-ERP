@@ -45,6 +45,17 @@ Andra regelfiler: radernas leveransdatum `order-dates.md`, leveransdagar `delive
 - Huvudet ändras direkt på kortet (`PurchaseHeaderEditor` i `HeaderEditor`-ramen, `system.md`; Växelkurs bara i annan valuta än SEK och Projekt under **Fler uppgifter**), leveransadressen behåller sin egen dialog och PATCH (`DeliveryAddressForm`). `+ Ny rad` = `usePurchaseRowEntry` (`PurchaseRowEntry.tsx`): samma POST och regler som `AddRowForm` — inköpsenheten, katalogpriset med staffel (annan valuta än orderns lämnar fältet), `priceTouchedNow` + sekvensen, Enter väntar in prisförslaget — och artikelns ankomstförslag som radens Önskat leveransdatum när det är senare än orderns (dialogens regel; utan det följde raden orderns datum fast ledtiden inte räckte). Mottagning, Avsändning (bara med legorader eller avsändningar), Dokument, Avvikelser och Historik är flikar som sidan skickar.
 - **Förfrågan:** `InquiryHeaderEditor` (villkoren + Frakt på vårt konto, ingen revisionsfråga — förfrågan har ingen revision) och `useInquiryRowEntry` (`InquiryRowEntry.tsx`): en vanlig rad med valfritt á-pris; en legorad (operationen, ställpriset) bara via **Fler fält…** = `AddInquiryRowForm` med `initialArticle`, som hämtar artikelns legooperationer vid montering. Raden säger till när den valda artikeln har legooperationer.
 
+## Leverantörens ordernummer (migration 0238, 2026-11-30)
+
+Användaren: "Jag vill kunna lägga till Leverantörens ordernummer på inköpsorder". Mina val: en kolumn på huvudet, ingen egen rutin.
+
+- **Kolumnen** `purchase_orders.supplier_order_number` (varchar 50, null = inget). `supplierOrderNumberSchema` i shared (trim, `""` ⇒ null) på `createPurchaseOrderSchema` och header-PATCH:en, med huvudets statusregel (de öppna statusarna). Ingen egen audit; header-PATCH:en loggar ingen ändring av huvudfälten.
+- **Läsarna:** IO-PDF:en skriver numret som **Ert ordernummer** (`DocumentPdfInput.customerOrderNumber`, samma faktarad som kundens ordernummer på orderbekräftelsen — leverantörens nummer ur leverantörens synvinkel). Listans `search` träffar det, och CSV:n har kolumnen **Leverantörens ordernummer**. Fakturaskanningens IO-matchning ger `high` när referensen är exakt orderns nummer (`invoice-scan.md`).
+- **Byt leverantör rensar det** i samma UPDATE som de bekräftade datumen. Förhandsvisningen bär `supplierOrderNumber` (det som rensas; jämförs inte med `expected`), och audit-raden `supplier_changed` har `before.supplierOrderNumber`.
+- **Webben:** fältet står i `PurchaseHeaderEditor` efter Bekräftat leveransdatum. En sparning där **bara** numret ändrats frågar inte om revision (`bumpRevision: false`), eftersom numret är leverantörens svar, som Bekräfta rader. Kortet håller en egen baslinje (`ownSnapshot`) för övriga fält.
+- **Medvetet inte:** inget fält i Ny inköpsorder (numret kommer med orderbekräftelsen), ingen ändring efter Mottagen/Stängd, ingen kolumn i listan och ingen sökning av numret i fakturans textlager (bara den etiketterade referensen).
+- Test: `purchase-supplier-order-number.test.ts` (riktiga appen), `invoice-scan-rules.test.ts` och `invoice-scan.test.ts` (matchningen).
+
 ## Byt leverantör på inköpsordern (ingen migration)
 
 Spec `private/superpowers/specs/2026-11-18-byt-leverantor-io-design.md` (fyra användarbeslut: Utkast/Bekräftad utan inleverans, avsändning eller faktura; katalogpris annars behållet och markerat; valutabyte med dagens kurs och samma värde i kronor; Bekräftad → Utkast).

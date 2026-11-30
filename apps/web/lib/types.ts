@@ -1146,6 +1146,9 @@ export interface PurchaseOrder extends DocumentTermsFields {
   // Er referens (leverantörens referens) / Vår referens (vår inköpare).
   yourReference: string | null;
   ourReference: string | null;
+  // Leverantörens ordernummer — the supplier's own number, printed as Ert
+  // ordernummer on the PO document.
+  supplierOrderNumber: string | null;
   // Projekt: follows along when the order is the basis of a supplier invoice.
   projectId?: string | null;
   project?: DimensionRef | null;

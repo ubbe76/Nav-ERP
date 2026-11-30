@@ -527,6 +527,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
             { label: "Leverantör", value: order.supplierName, href: `/leverantorer/${order.supplierId}` },
             { label: "Önskat leveransdatum", value: order.expectedDeliveryDate },
             { label: "Bekräftat leveransdatum", value: order.confirmedDeliveryDate },
+            { label: "Leverantörens ordernummer", value: order.supplierOrderNumber },
             { label: "Växelkurs", value: order.exchangeRate },
             { label: "Er referens", value: order.yourReference },
             { label: "Vår referens", value: order.ourReference },
@@ -904,6 +905,7 @@ function PurchaseHeaderEditor({
 }) {
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState(order.expectedDeliveryDate ?? "");
   const [confirmedDeliveryDate, setConfirmedDeliveryDate] = useState(order.confirmedDeliveryDate ?? "");
+  const [supplierOrderNumber, setSupplierOrderNumber] = useState(order.supplierOrderNumber ?? "");
   const [exchangeRate, setExchangeRate] = useState(order.exchangeRate);
   const [yourReference, setYourReference] = useState(order.yourReference ?? "");
   const [ourReference, setOurReference] = useState(order.ourReference ?? "");
@@ -922,7 +924,9 @@ function PurchaseHeaderEditor({
   const foreign = order.currency !== SEK;
 
   // What the header holds now against what it held when mounted (or saved).
-  const snapshot = JSON.stringify({
+  // Leverantörens ordernummer is kept apart: it is the supplier's answer, so
+  // a save that changes only it asks about no new revision.
+  const ownSnapshot = JSON.stringify({
     expectedDeliveryDate,
     confirmedDeliveryDate,
     exchangeRate,
@@ -933,7 +937,9 @@ function PurchaseHeaderEditor({
     freightPaidByUs,
     terms,
   });
+  const snapshot = JSON.stringify([ownSnapshot, supplierOrderNumber.trim()]);
   const [baseline, setBaseline] = useState(snapshot);
+  const [ownBaseline, setOwnBaseline] = useState(ownSnapshot);
   const dirty = snapshot !== baseline;
 
   async function save(e: FormEvent) {
@@ -945,7 +951,7 @@ function PurchaseHeaderEditor({
     const keeping = rowsKeepingOwnConfirmedDate(rows, order.confirmedDeliveryDate, newConfirmed);
     const rowsFollowConfirmed =
       keeping.length > 0 && (await confirmDialog(rowsFollowQuestion(keeping, newConfirmed!), { confirmLabel: "Uppdatera raderna" }));
-    const bumpRevision = await askBumpRevision(order.revision);
+    const bumpRevision = ownSnapshot !== ownBaseline ? await askBumpRevision(order.revision) : false;
     setError(null);
     setPending(true);
     try {
@@ -958,6 +964,7 @@ function PurchaseHeaderEditor({
           exchangeRate: Number(exchangeRate),
           yourReference: yourReference.trim() || null,
           ourReference: ourReference.trim() || null,
+          supplierOrderNumber: supplierOrderNumber.trim() || null,
           projectId: projectId || null,
           note: note.trim() || null,
           freightPaidByUs,
@@ -966,6 +973,7 @@ function PurchaseHeaderEditor({
         }),
       });
       setBaseline(snapshot);
+      setOwnBaseline(ownSnapshot);
       onDone();
     } catch (err) {
       setError(apiErrorMessage(err, "Kunde inte spara"));
@@ -1038,6 +1046,16 @@ function PurchaseHeaderEditor({
         </Field>
       </HeaderCell>
       <HeaderCell>
+        <Field label="Leverantörens ordernummer" htmlFor="headerSupplierOrderNumber">
+          <Input
+            id="headerSupplierOrderNumber"
+            maxLength={50}
+            value={supplierOrderNumber}
+            onChange={(e) => setSupplierOrderNumber(e.target.value)}
+          />
+        </Field>
+      </HeaderCell>
+      <HeaderCell>
         <Field label="Er referens" htmlFor="headerYourReference">
           <Input id="headerYourReference" maxLength={100} value={yourReference} onChange={(e) => setYourReference(e.target.value)} />
         </Field>
@@ -1084,6 +1102,7 @@ function purchaseHeaderSignature(order: PurchaseOrder): string {
     order.supplierId,
     order.expectedDeliveryDate,
     order.confirmedDeliveryDate,
+    order.supplierOrderNumber,
     order.exchangeRate,
     order.yourReference,
     order.ourReference,

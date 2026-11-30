@@ -8,6 +8,8 @@ import { escapeRegExp } from "./rules-interpreter.js";
 export interface PurchaseOrderCandidate {
   id: string;
   orderNumber: string;
+  // Leverantörens ordernummer (0238), null when not filled in.
+  supplierOrderNumber: string | null;
   // ISO timestamp — "the latest" among several candidates.
   createdAt: string;
   // Every row's received quantity is already invoiced (by live supplier
@@ -22,12 +24,16 @@ function canon(value: string): string {
 }
 
 // How the reference names the order: "full" — with the series' own prefix
-// ("IO-1005", "io 1005"); "number" — only the number part ("1005", what a
-// generic label like Ordernummer or PO usually carries — the supplier's own
-// order number may be the same digits); null — not this order.
-function referenceMatch(reference: string, orderNumber: string, prefix: string): "full" | "number" | null {
+// ("IO-1005", "io 1005"), or exactly the order's Leverantörens ordernummer
+// (the candidates are this supplier's orders, so its own number names one);
+// "number" — only the number part ("1005", what a generic label like
+// Ordernummer or PO usually carries — the supplier's own order number may be
+// the same digits); null — not this order.
+function referenceMatch(reference: string, order: PurchaseOrderCandidate, prefix: string): "full" | "number" | null {
   const ref = canon(reference);
   if (ref === "") return null;
+  if (order.supplierOrderNumber !== null && canon(order.supplierOrderNumber) === ref) return "full";
+  const { orderNumber } = order;
   const full = canon(orderNumber);
   // A reference that IS the order number counts as named with the prefix
   // when the number carries letters at all (a series without prefix gives
@@ -58,8 +64,8 @@ export interface PurchaseOrderMatch {
 }
 
 // A unique candidate on the reference (or the text's tokens) ⇒ high when it
-// was named with the series' prefix (a token always is), low when only the
-// bare number matched; several ⇒ low with the latest. No reference and no
+// was named with the series' prefix (a token always is) or by its
+// Leverantörens ordernummer, low when only the bare number matched; several ⇒ low with the latest. No reference and no
 // token, but exactly one received order that is not fully invoiced ⇒ low.
 export function matchPurchaseOrder(input: {
   reference: string | null;
@@ -71,7 +77,7 @@ export function matchPurchaseOrder(input: {
   const wanted = [...(input.reference ? [input.reference] : []), ...input.tokens];
   if (wanted.length > 0) {
     const how = (o: PurchaseOrderCandidate) => {
-      const kinds = wanted.map((w) => referenceMatch(w, o.orderNumber, input.prefix));
+      const kinds = wanted.map((w) => referenceMatch(w, o, input.prefix));
       return kinds.includes("full") ? "full" : kinds.includes("number") ? "number" : null;
     };
     const hits = input.orders.map((o) => ({ order: o, how: how(o) })).filter((h) => h.how !== null);

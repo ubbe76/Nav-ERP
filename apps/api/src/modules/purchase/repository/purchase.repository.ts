@@ -978,6 +978,7 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
             yourReference: defaults.yourReference,
             freightPaidByUs: defaults.freightPaidByUs,
             ourReference: input.ourReference,
+            supplierOrderNumber: input.supplierOrderNumber ?? null,
             // Projekt (kostnadsställen och projekt) — validated by the service.
             projectId: input.projectId ?? null,
             currency,
@@ -1130,11 +1131,13 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
         const pattern = ilikePattern(query.search);
         // Also matches on the order's own rows — an article number/name, not
         // just the order number/supplier — since a delivery note usually
-        // shows the supplier's articles, not our IO number.
+        // shows the supplier's articles, not our IO number; and on
+        // Leverantörens ordernummer, which the supplier's papers carry.
         conditions.push(
           or(
             ilike(purchaseOrders.orderNumber, pattern),
             ilike(suppliers.name, pattern),
+            ilike(purchaseOrders.supplierOrderNumber, pattern),
             exists(
               db
                 .select({ one: sql`1` })
