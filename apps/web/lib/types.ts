@@ -1,5 +1,6 @@
 import type { EInvoiceAutoSendOutcome } from "./einvoice";
 import type { ManufacturingOrderConfiguration, OrderRowConfiguration, VariantOf } from "./configurator";
+import type { ArticleSearchMatch } from "./articleSearchMatch";
 import type { DocumentRateSourceValue } from "./currency";
 import type { DocumentLanguage } from "./documentLanguage";
 import type { MailSignatureCompanyField } from "./mailSignature";
@@ -133,6 +134,9 @@ export interface Article {
   // Variant av … (the configurator) — only when fetched with ?withVariantOf=true;
   // null = not a stocked variant.
   variantOf?: VariantOf | null;
+  // Only in a list fetched with ?search=: the supplier's or customer's
+  // article number the hit matched on; null = our number or benämning.
+  searchMatch?: ArticleSearchMatch | null;
   active: boolean;
   createdAt: string;
   updatedAt: string;

@@ -8,7 +8,7 @@ Lagret är **append-only**: saldot ändras aldrig direkt, utan varje förändrin
 
 ## Saldon
 
-**Lager → Saldon** (`/lager/saldon`) listar saldo per artikel och lagerplats med sök på artikelnummer/benämning. Menyvalet **Lager** öppnar modulens sida med alla lagerfunktioner i ett rutnät — saldolistan är den första av dem. Ett saldo uppstår första gången en transaktion bokförs på artikeln/platsen, och försvinner ur listan när artikeln nettar till 0 på platsen — historiken finns kvar i transaktionsloggen. Negativa saldon tillåts och lyfts fram på Översiktens bevakningslista.
+**Lager → Saldon** (`/lager/saldon`) listar saldo per artikel och lagerplats med sök på artikelnummer/benämning, leverantörernas och kundernas artikelnummer. Menyvalet **Lager** öppnar modulens sida med alla lagerfunktioner i ett rutnät — saldolistan är den första av dem. Ett saldo uppstår första gången en transaktion bokförs på artikeln/platsen, och försvinner ur listan när artikeln nettar till 0 på platsen — historiken finns kvar i transaktionsloggen. Negativa saldon tillåts och lyfts fram på Översiktens bevakningslista.
 
 Filtret **Alla lagerplatser** / **Bara spärrade** / **Utan spärrade** begränsar listan, och saldot på en [spärrad lagerplats](#sparrade-lagerplatser) märks med **Spärrad**. Kolumnen **Spärrad** finns också i exporten.
 

@@ -30,6 +30,7 @@ import { assertStockBackdate, noPostingPeriodLocks, standardCostsAt, type Postin
 import { backdatedDay, backdatedInstant } from "../service/backdating.js";
 import { assertWarehouseLimit, beginWarehouseWrite, defaultWarehouseId, readMultipleWarehouses } from "../service/warehouse-mode.js";
 import { readArticleLocations, replaceArticleLocations } from "./article-locations.js";
+import { articleSearchCondition } from "../../article/repository/article-search.js";
 import {
   ilikePattern,
   type ArticleLocationsInput,
@@ -787,10 +788,8 @@ export function createStockRepository(db: Db, periods: PostingPeriodReader = noP
       // A netted-out article/location pair carries no information — the history
       // lives in the transaction log, and its location is usually deactivated.
       const conditions = [ne(stockBalances.quantityOnHand, "0")];
-      if (query.search) {
-        const pattern = ilikePattern(query.search);
-        conditions.push(or(ilike(articles.articleNumber, pattern), ilike(articles.name, pattern))!);
-      }
+      // The article search's one rule: also suppliers' and customers' numbers.
+      if (query.search) conditions.push(articleSearchCondition(db, ilikePattern(query.search)));
       if (query.articleId) conditions.push(eq(stockBalances.articleId, query.articleId));
       // Utleverans: every article on the order in one call.
       if (query.articleIds) conditions.push(inArray(stockBalances.articleId, query.articleIds));

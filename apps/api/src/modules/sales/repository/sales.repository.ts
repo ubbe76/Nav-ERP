@@ -1359,7 +1359,8 @@ export function createSalesRepository(db: Db) {
         const pattern = ilikePattern(query.search);
         // Also matches on the order's own rows — an article number/name, not
         // just the order number/customer — mirrors listPurchaseOrders' EXISTS
-        // search.
+        // search; and on the order customer's own article number for a row
+        // (Kundens artikelnummer, 2026-11-30), what the customer quotes.
         conditions.push(
           or(
             ilike(salesOrders.orderNumber, pattern),
@@ -1371,10 +1372,21 @@ export function createSalesRepository(db: Db) {
                 .select({ one: sql`1` })
                 .from(salesOrderRows)
                 .innerJoin(articles, eq(articles.id, salesOrderRows.articleId))
+                .leftJoin(
+                  customerArticleNumbers,
+                  and(
+                    eq(customerArticleNumbers.articleId, salesOrderRows.articleId),
+                    eq(customerArticleNumbers.customerId, salesOrders.customerId)
+                  )
+                )
                 .where(
                   and(
                     eq(salesOrderRows.salesOrderId, salesOrders.id),
-                    or(ilike(articles.articleNumber, pattern), ilike(articles.name, pattern))
+                    or(
+                      ilike(articles.articleNumber, pattern),
+                      ilike(articles.name, pattern),
+                      ilike(customerArticleNumbers.customerArticleNumber, pattern)
+                    )
                   )
                 )
             )

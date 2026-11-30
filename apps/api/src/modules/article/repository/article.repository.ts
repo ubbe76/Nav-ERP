@@ -1,9 +1,10 @@
 import { resolveDimensions, type DimensionInput, type ResolveDimensionsOptions } from "../../economy/service/dimension-check.js";
-import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, notExists, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, inArray, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { listSortOrder } from "../../system/repository/list-sort.js";
 import { pluginEvents } from "../../system/service/plugin-events.js";
 import { currentArticleFileCondition, drawingFilesWithData, type DrawingFileRef } from "./drawing-files.js";
+import { articleSearchCondition, articleSearchMatchSql } from "./article-search.js";
 import {
   claimArticleNumber,
   findArticleNumberSeries,
@@ -295,10 +296,9 @@ export function createArticleRepository(db: Db) {
   function listWhere(query: ArticleListFilter, opts: { onlyIds?: string[] }) {
     const conditions = [];
     if (opts.onlyIds) conditions.push(inArray(articles.id, opts.onlyIds));
-    if (query.search) {
-      const pattern = ilikePattern(query.search);
-      conditions.push(or(ilike(articles.articleNumber, pattern), ilike(articles.name, pattern)));
-    }
+    // Our number, the benämning, and suppliers' and customers' article
+    // numbers (article-search.ts).
+    if (query.search) conditions.push(articleSearchCondition(db, ilikePattern(query.search)));
     if (query.type) conditions.push(inArray(articles.type, query.type));
     if (query.groupId) conditions.push(eq(articles.groupId, query.groupId));
     if (query.articleCodeId) conditions.push(eq(articles.articleCodeId, query.articleCodeId));
@@ -534,6 +534,8 @@ export function createArticleRepository(db: Db) {
             articleCodeCode: articleCodes.code,
             articleCodeName: articleCodes.name,
             configuratorMode: configuratorTemplates.mode,
+            // A hit on a supplier's or customer's article number says so.
+            ...(query.search ? { searchMatch: articleSearchMatchSql(ilikePattern(query.search)) } : {}),
           })
           .from(articles)
           .innerJoin(units, eq(units.id, articles.unitId))

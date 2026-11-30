@@ -1129,7 +1129,8 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
       const conditions = [];
       if (query.search) {
         const pattern = ilikePattern(query.search);
-        // Also matches on the order's own rows — an article number/name, not
+        // Also matches on the order's own rows — an article number/name, or
+        // the order supplier's own article number for it (2026-11-30) — not
         // just the order number/supplier — since a delivery note usually
         // shows the supplier's articles, not our IO number; and on
         // Leverantörens ordernummer, which the supplier's papers carry.
@@ -1143,10 +1144,21 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
                 .select({ one: sql`1` })
                 .from(purchaseOrderRows)
                 .innerJoin(articles, eq(articles.id, purchaseOrderRows.articleId))
+                .leftJoin(
+                  articleSuppliers,
+                  and(
+                    eq(articleSuppliers.articleId, purchaseOrderRows.articleId),
+                    eq(articleSuppliers.supplierId, purchaseOrders.supplierId)
+                  )
+                )
                 .where(
                   and(
                     eq(purchaseOrderRows.purchaseOrderId, purchaseOrders.id),
-                    or(ilike(articles.articleNumber, pattern), ilike(articles.name, pattern))
+                    or(
+                      ilike(articles.articleNumber, pattern),
+                      ilike(articles.name, pattern),
+                      ilike(articleSuppliers.supplierArticleNumber, pattern)
+                    )
                   )
                 )
             )
