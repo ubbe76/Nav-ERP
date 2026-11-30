@@ -1674,6 +1674,13 @@
       "when": 1796028615280,
       "tag": "0238_io_supplier_order_number",
       "breakpoints": true
+    },
+    {
+      "idx": 239,
+      "version": "7",
+      "when": 1796033365835,
+      "tag": "0239_order_confirmations",
+      "breakpoints": true
     }
   ]
 }

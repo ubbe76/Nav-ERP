@@ -12,9 +12,11 @@ export interface PurchaseOrderCandidate {
   supplierOrderNumber: string | null;
   // ISO timestamp — "the latest" among several candidates.
   createdAt: string;
-  // Every row's received quantity is already invoiced (by live supplier
-  // invoices).
-  fullyInvoiced: boolean;
+  // May be proposed when the document names no order: the invoice — goods
+  // received and not yet fully invoiced (live supplier invoices); the order
+  // confirmation — an order still waiting for its confirmation (Utkast,
+  // Skickad).
+  fallbackEligible: boolean;
 }
 
 // Upper case letters and digits only — "IO-1005", "io 1005" and "IO1005"
@@ -65,8 +67,9 @@ export interface PurchaseOrderMatch {
 
 // A unique candidate on the reference (or the text's tokens) ⇒ high when it
 // was named with the series' prefix (a token always is) or by its
-// Leverantörens ordernummer, low when only the bare number matched; several ⇒ low with the latest. No reference and no
-// token, but exactly one received order that is not fully invoiced ⇒ low.
+// Leverantörens ordernummer, low when only the bare number matched; several
+// ⇒ low with the latest. No reference and no token, but exactly one
+// fallbackEligible order ⇒ low.
 export function matchPurchaseOrder(input: {
   reference: string | null;
   tokens: string[];
@@ -85,7 +88,7 @@ export function matchPurchaseOrder(input: {
     if (hits.length > 1) return { purchaseOrderId: latest(hits.map((h) => h.order)).id, confidence: "low" };
   }
   if (input.reference === null && input.tokens.length === 0) {
-    const open = input.orders.filter((o) => !o.fullyInvoiced);
+    const open = input.orders.filter((o) => o.fallbackEligible);
     if (open.length === 1) return { purchaseOrderId: open[0]!.id, confidence: "low" };
   }
   return null;
@@ -110,7 +113,19 @@ export interface PurchaseOrderRowCandidate {
 // room for it, then the first. A hit gives articleId + purchaseOrderRowId,
 // high when the quantity fits within what is received and not yet invoiced.
 // Each order row is matched at most once.
-export function matchInvoiceRows(rows: InvoiceScanRow[], orderRows: PurchaseOrderRowCandidate[]): InvoiceScanRow[] {
+// The fields a document row is matched on — an invoice row, or an order
+// confirmation row (order-confirmation/ai.ts reuses the matching).
+export interface MatchableRow {
+  description: string;
+  quantity: number | null;
+  unitPrice: number | null;
+  supplierArticleNumber: string | null;
+}
+
+export function matchInvoiceRows<R extends MatchableRow>(
+  rows: R[],
+  orderRows: PurchaseOrderRowCandidate[]
+): (R & { articleId: string | null; purchaseOrderRowId: string | null; confidence: "high" | "low" })[] {
   const used = new Set<string>();
   const free = () => orderRows.filter((r) => !used.has(r.id));
   const pick = (candidates: PurchaseOrderRowCandidate[], quantity: number | null) =>

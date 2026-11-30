@@ -5,6 +5,7 @@ import { SplitView } from "../../../../components/split/SplitView";
 import { PurchaseOrderDetail } from "../../../../components/purchase/PurchaseOrderDetail";
 import { DispatchesSection } from "../../../../components/purchase/DispatchesSection";
 import { ReceiptsSection } from "../../../../components/purchase/ReceiptsSection";
+import { OrderConfirmationsSection } from "../../../../components/purchase/OrderConfirmationsSection";
 import { MailSection } from "../../../../components/mail/MailSection";
 import { DeviationsSection } from "../../../../components/quality/DeviationsSection";
 import { AuditTrailSection } from "../../../../components/system/AuditTrailSection";
@@ -88,6 +89,8 @@ export default async function PurchaseOrderDetailPage(props: { params: Promise<{
               key: "dokument",
               label: "Dokument",
               node: (
+        <>
+        <OrderConfirmationsSection confirmations={order.orderConfirmations ?? []} />
         <MailSection
           documentLanguage={documentLanguageOf(order.supplierLanguage)}
           emails={emails}
@@ -117,6 +120,7 @@ export default async function PurchaseOrderDetailPage(props: { params: Promise<{
           pdfLinks={[{ label: "Ladda ner PDF", href: `/api/v1/purchase-orders/${order.id}/pdf` }]}
           drawingCount={drawingCount}
         />
+        </>
               ),
             },
             {

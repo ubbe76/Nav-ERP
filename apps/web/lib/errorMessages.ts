@@ -321,6 +321,16 @@ const MESSAGES: Record<string, MessageEntry> = {
     "Underlaget kom från fakturainkorgen och är den mottagna fakturan — det kan inte tas bort.",
   "invoice-scan-not-found": "Fakturan finns inte i fakturainkorgen längre — ladda om sidan.",
   "invoice-scan-busy": "En AI-tolkning av filen pågår redan — vänta tills den är klar och försök igen.",
+  // Ordererkännanden
+  "order-confirmation-not-found": "Ordererkännandet finns inte längre — ladda om sidan.",
+  "order-confirmation-duplicate": (err) => {
+    const existing = (err.body as { existing?: { confirmationNumber?: string } } | undefined)?.existing;
+    return `Samma fil finns redan bland ordererkännandena${existing?.confirmationNumber ? ` (${existing.confirmationNumber})` : ""}.`;
+  },
+  "order-confirmation-order-closed": "Inköpsordern är inte öppen längre — ordererkännanden läses bara in på öppna ordrar.",
+  "order-confirmation-ai-not-configured":
+    "AI-tolkning av ordererkännanden är inte inställd — välj läge och ange API-nyckel under System → Fakturaskanning.",
+  "order-confirmation-busy": "En AI-tolkning av filen pågår redan — vänta tills den är klar och försök igen.",
   // Reklamationer och avvikelser (Kvalitet)
   "deviation-not-found": "Avvikelsen finns inte längre — ladda om sidan.",
   // Meddelanden.

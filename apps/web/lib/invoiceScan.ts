@@ -216,6 +216,7 @@ export const INVOICE_SCAN_MAIL_INTERVAL_DEFAULT = 5;
 
 export interface InvoiceScanSettings {
   aiMode: InvoiceScanAiMode;
+  orderConfirmationAiMode: InvoiceScanAiMode;
   aiApiKeySet: boolean;
   aiModel: InvoiceScanAiModel;
   poMatching: boolean;

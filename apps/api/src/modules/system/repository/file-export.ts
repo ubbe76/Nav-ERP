@@ -12,6 +12,7 @@ import {
   invoiceDocuments,
   invoices,
   invoiceScans,
+  supplierOrderConfirmations,
   routingOperationFiles,
   routingOperations,
   shipmentFiles,
@@ -137,6 +138,27 @@ export const FILE_EXPORT_KINDS: ExportKind[] = [
       return rows.map((r) => ({ id: r.id, folder: ["Fakturainkorgen", r.number], filename: r.filename, modified: r.modified }));
     },
     data: (db, ids) => db.select({ id: invoiceScans.id, data: invoiceScans.data }).from(invoiceScans).where(inArray(invoiceScans.id, ids)),
+  },
+  {
+    key: "orderConfirmations",
+    // The supplier's order confirmations (the file is always kept).
+    async list(db) {
+      const rows = await db
+        .select({
+          id: supplierOrderConfirmations.id,
+          number: supplierOrderConfirmations.confirmationNumber,
+          filename: supplierOrderConfirmations.filename,
+          modified: supplierOrderConfirmations.createdAt,
+        })
+        .from(supplierOrderConfirmations)
+        .orderBy(asc(supplierOrderConfirmations.confirmationNumber));
+      return rows.map((r) => ({ id: r.id, folder: ["Ordererkännanden", r.number], filename: r.filename, modified: r.modified }));
+    },
+    data: (db, ids) =>
+      db
+        .select({ id: supplierOrderConfirmations.id, data: supplierOrderConfirmations.data })
+        .from(supplierOrderConfirmations)
+        .where(inArray(supplierOrderConfirmations.id, ids)),
   },
   {
     key: "verificationFiles",

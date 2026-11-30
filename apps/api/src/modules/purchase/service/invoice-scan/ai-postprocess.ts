@@ -72,12 +72,20 @@ function validVat(normalized: string): boolean {
 
 const sameDigits = (a: string | null, b: string | null) => a !== null && b !== null && a === b;
 
-export function interpretAiAnswer(input: AiPostProcessInput): InvoiceScanResult {
-  const { fields, company, suppliers, today, lines } = input;
-  const result = emptyInvoiceScanResult();
-  const checks: string[] = [];
-  const s = fields.supplier;
-
+// The supplier block of an AI answer — the identifiers it read (the
+// company's own dropped, check digits verified), the match on them (or on
+// the text layer when they match none) and the checks, worded for the
+// document (an invoice, an order confirmation). Shared by the invoice and
+// the order confirmation (order-confirmation/ai.ts).
+export function aiSupplierFields(input: {
+  supplier: AiInvoiceFields["supplier"];
+  company: CompanyIdentity;
+  suppliers: SupplierIdentity[];
+  lines: PdfTextLine[];
+  checks: string[];
+  doc: { definite: string; genitive: string };
+}): InvoiceScanResult["supplier"] {
+  const { supplier: s, company, suppliers, lines, checks, doc } = input;
   // --- The supplier's identifiers: own ones dropped, check digits verified ---
   const own = {
     orgNumber: normalizeOrgNumber(company.orgNumber),
@@ -104,7 +112,7 @@ export function interpretAiAnswer(input: AiPostProcessInput): InvoiceScanResult 
       return emptyScanField("ai");
     }
     if (normalized === null || !valid(normalized)) {
-      checks.push(`Leverantörens ${label} ${read.value} är inte giltigt — kontrollera det mot fakturan`);
+      checks.push(`Leverantörens ${label} ${read.value} är inte giltigt — kontrollera det mot ${doc.definite}`);
       return { value: read.value, confidence: "low", source: "ai" };
     }
     into.push(normalized);
@@ -134,14 +142,14 @@ export function interpretAiAnswer(input: AiPostProcessInput): InvoiceScanResult 
   if (!matched) {
     checks.push(
       match.candidates.length > 1
-        ? "Flera leverantörer i registret passar fakturan — välj rätt leverantör"
-        : "Ingen leverantör i registret har fakturans organisationsnummer, momsnummer, bankgiro, plusgiro eller IBAN"
+        ? `Flera leverantörer i registret passar ${doc.definite} — välj rätt leverantör`
+        : `Ingen leverantör i registret har ${doc.genitive} organisationsnummer, momsnummer, bankgiro, plusgiro eller IBAN`
     );
   } else if (match.matchedBy === "name") {
     checks.push("Leverantören hittades bara på namnet — kontrollera att det är rätt leverantör");
   }
   const country = s.country.value?.trim().toUpperCase() ?? null;
-  result.supplier = {
+  return {
     matchedSupplierId: match.matchedSupplierId,
     matchedBy: match.matchedBy,
     confidence: match.confidence,
@@ -158,6 +166,14 @@ export function interpretAiAnswer(input: AiPostProcessInput): InvoiceScanResult 
     city: ai(s.city.value, s.city.confidence),
     country: country === null ? emptyScanField("ai") : ai(country, /^[A-Z]{2}$/.test(country) ? s.country.confidence : "low"),
   };
+}
+
+export function interpretAiAnswer(input: AiPostProcessInput): InvoiceScanResult {
+  const { fields, company, suppliers, today, lines } = input;
+  const result = emptyInvoiceScanResult();
+  const checks: string[] = [];
+  result.supplier = aiSupplierFields({ supplier: fields.supplier, company, suppliers, lines, checks, doc: { definite: "fakturan", genitive: "fakturans" } });
+  const matched = result.supplier.matchedSupplierId ? (suppliers.find((x) => x.id === result.supplier.matchedSupplierId) ?? null) : null;
 
   // --- Fakturanummer ---
   const invoiceNumber = fields.invoiceNumber.value;

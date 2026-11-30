@@ -1,4 +1,5 @@
 import type { AiInvoiceFields } from "../../src/modules/purchase/service/invoice-scan/ai-fields.js";
+import type { AiOrderConfirmationFields } from "../../src/modules/purchase/service/order-confirmation/ai-fields.js";
 import {
   InvoiceInterpreterError,
   type AiInterpretation,
@@ -19,9 +20,12 @@ import { FAKE_OCR, FAKE_SUPPLIER } from "./invoice-pdf.js";
 export interface FakeInterpreter {
   factory: InvoiceInterpreterFactory;
   calls: { config: InvoiceInterpreterConfig; file: InvoiceInterpreterFile; context: InvoiceInterpreterContext }[];
+  // Ordererkännanden: the interpretOrderConfirmation calls, on their own.
+  orderConfirmationCalls: { config: InvoiceInterpreterConfig; file: InvoiceInterpreterFile; context: InvoiceInterpreterContext }[];
   tests: InvoiceInterpreterConfig[];
   state: {
     fields: AiInvoiceFields;
+    orderConfirmationFields: AiOrderConfirmationFields;
     truncated: boolean;
     error: Error | null;
     testError: Error | null;
@@ -72,10 +76,35 @@ export function sampleAiFields(overrides: Partial<AiInvoiceFields> = {}): AiInvo
   };
 }
 
+// The made-up test order confirmation as a confident model would read it:
+// the FAKE_SUPPLIER's SO-77812, one row of 10 at 250,00.
+export function sampleAiOrderConfirmationFields(overrides: Partial<AiOrderConfirmationFields> = {}): AiOrderConfirmationFields {
+  const base = sampleAiFields();
+  return {
+    supplier: base.supplier,
+    purchaseOrderReference: none,
+    supplierOrderNumber: sure("SO-77812"),
+    confirmationDate: none,
+    deliveryDate: none,
+    rows: [
+      { description: "Plåt 2 mm rostfri", supplierArticleNumber: "PL-200", ourArticleNumber: null, quantity: 10, unitPrice: 250, deliveryDate: null, confidence: "high" },
+    ],
+    ...overrides,
+  };
+}
+
 export function createFakeInvoiceInterpreter(): FakeInterpreter {
   const calls: FakeInterpreter["calls"] = [];
+  const orderConfirmationCalls: FakeInterpreter["orderConfirmationCalls"] = [];
   const tests: InvoiceInterpreterConfig[] = [];
-  const state: FakeInterpreter["state"] = { fields: sampleAiFields(), truncated: false, error: null, testError: null, gate: null };
+  const state: FakeInterpreter["state"] = {
+    fields: sampleAiFields(),
+    orderConfirmationFields: sampleAiOrderConfirmationFields(),
+    truncated: false,
+    error: null,
+    testError: null,
+    gate: null,
+  };
   let entered: (() => void) | null = null;
 
   const factory: InvoiceInterpreterFactory = (config): InvoiceInterpreter => ({
@@ -88,6 +117,15 @@ export function createFakeInvoiceInterpreter(): FakeInterpreter {
       if (state.error) throw state.error;
       return { fields: structuredClone(state.fields), truncated: state.truncated };
     },
+    async interpretOrderConfirmation(file, context) {
+      orderConfirmationCalls.push({ config, file, context });
+      if (state.gate) {
+        entered?.();
+        await state.gate;
+      }
+      if (state.error) throw state.error;
+      return { fields: structuredClone(state.orderConfirmationFields), truncated: state.truncated };
+    },
     async testConnection() {
       tests.push(config);
       if (state.testError) throw state.testError;
@@ -97,6 +135,7 @@ export function createFakeInvoiceInterpreter(): FakeInterpreter {
   return {
     factory,
     calls,
+    orderConfirmationCalls,
     tests,
     state,
     hold() {

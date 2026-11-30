@@ -28,6 +28,8 @@ import { AI_TEXTS, aiErrorText, type InvoiceInterpreterFactory } from "./invoice
 
 export const INVOICE_SCAN_SETTING_KEYS = {
   aiMode: "invoice_scan_ai_mode",
+  // Ordererkännanden: their own AI mode, the same key and model.
+  orderConfirmationAiMode: "invoice_scan_order_confirmation_ai_mode",
   aiApiKey: "invoice_scan_ai_api_key",
   aiModel: "invoice_scan_ai_model",
   poMatching: "invoice_scan_po_matching",
@@ -87,6 +89,7 @@ export class InvoiceScanMailFoldersEqualError extends Error {
 
 export interface InvoiceScanSettings {
   aiMode: InvoiceScanAiMode;
+  orderConfirmationAiMode: InvoiceScanAiMode;
   aiApiKey: string | null;
   aiModel: InvoiceScanAiModel;
   poMatching: boolean;
@@ -118,6 +121,7 @@ export function createInvoiceScanSettingsService(deps: {
   async function read(): Promise<InvoiceScanSettings> {
     const raw = await repo.readSettings();
     const mode = raw.get(K.aiMode);
+    const ocMode = raw.get(K.orderConfirmationAiMode);
     const model = raw.get(K.aiModel);
     const port = Number(raw.get(K.mailPort));
     const interval = Number(raw.get(K.mailIntervalMinutes));
@@ -125,6 +129,7 @@ export function createInvoiceScanSettingsService(deps: {
     const lastMs = last ? Date.parse(last) : NaN;
     return {
       aiMode: (INVOICE_SCAN_AI_MODES as readonly string[]).includes(mode ?? "") ? (mode as InvoiceScanAiMode) : "off",
+      orderConfirmationAiMode: (INVOICE_SCAN_AI_MODES as readonly string[]).includes(ocMode ?? "") ? (ocMode as InvoiceScanAiMode) : "off",
       aiApiKey: blankToNull(raw.get(K.aiApiKey)),
       aiModel: (INVOICE_SCAN_AI_MODELS as readonly string[]).includes(model ?? "") ? (model as InvoiceScanAiModel) : INVOICE_SCAN_AI_MODEL_DEFAULT,
       // Matcha mot inköpsorder: on unless explicitly turned off.
@@ -194,6 +199,7 @@ export function createInvoiceScanSettingsService(deps: {
       if (sameMailFolder(nextFolder, nextProcessed)) throw new InvoiceScanMailFoldersEqualError();
 
       if (input.aiMode !== undefined) await set(K.aiMode, input.aiMode);
+      if (input.orderConfirmationAiMode !== undefined) await set(K.orderConfirmationAiMode, input.orderConfirmationAiMode);
       await secret(K.aiApiKey, input.aiApiKey);
       if (input.aiModel !== undefined) await set(K.aiModel, input.aiModel);
       if (input.poMatching !== undefined) await set(K.poMatching, String(input.poMatching));

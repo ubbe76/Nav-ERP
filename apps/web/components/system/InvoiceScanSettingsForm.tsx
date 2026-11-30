@@ -54,6 +54,8 @@ function sameFolder(a: string, b: string): boolean {
 
 export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSettings }) {
   const [aiMode, setAiMode] = useState<InvoiceScanAiMode>(initial.aiMode);
+  // Ordererkännanden: their own mode, the same key and model.
+  const [ocAiMode, setOcAiMode] = useState<InvoiceScanAiMode>(initial.orderConfirmationAiMode);
   const [aiApiKey, setAiApiKey] = useState("");
   const [aiApiKeySet, setAiApiKeySet] = useState(initial.aiApiKeySet);
   const [aiModel, setAiModel] = useState<InvoiceScanAiModel>(initial.aiModel);
@@ -83,6 +85,7 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
   const [base, setBase] = useState(initial);
   const dirty =
     aiMode !== base.aiMode ||
+    ocAiMode !== base.orderConfirmationAiMode ||
     aiApiKey !== "" ||
     aiModel !== base.aiModel ||
     poMatching !== base.poMatching ||
@@ -100,6 +103,7 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
   function apply(updated: InvoiceScanSettings) {
     setBase(updated);
     setAiMode(updated.aiMode);
+    setOcAiMode(updated.orderConfirmationAiMode);
     setAiApiKeySet(updated.aiApiKeySet);
     setAiModel(updated.aiModel);
     setPoMatching(updated.poMatching);
@@ -148,6 +152,7 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
         method: "PATCH",
         body: JSON.stringify({
           aiMode,
+          orderConfirmationAiMode: ocAiMode,
           // "" keeps the stored key / password.
           aiApiKey: aiApiKey.trim(),
           aiModel,
@@ -254,12 +259,13 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
           <div>
             <div className={cardStyles.label}>AI-tolkning</div>
             <div className={cardStyles.description}>
-              Reglerna läser alltid PDF:ens textlager lokalt. AI-tolkning är ett tillägg som läser fakturor reglerna inte
-              klarar, foton och inskannade PDF utan textlager. Utan en API-nyckel lämnar ingen fil Nav.
+              Reglerna läser alltid PDF:ens textlager lokalt. AI-tolkning är ett tillägg som läser fakturor och
+              ordererkännanden reglerna inte klarar, foton och inskannade PDF utan textlager. Fakturor och
+              ordererkännanden har var sitt läge men samma modell och API-nyckel. Utan en API-nyckel lämnar ingen fil Nav.
             </div>
           </div>
           <FormRow>
-            <Field label="Läge" htmlFor="scanAiMode">
+            <Field label="Läge för fakturor" htmlFor="scanAiMode">
               <Select id="scanAiMode" value={aiMode} onChange={(e) => setAiMode(e.target.value as InvoiceScanAiMode)}>
                 {(Object.keys(INVOICE_SCAN_AI_MODE_LABELS) as InvoiceScanAiMode[]).map((mode) => (
                   <option key={mode} value={mode}>
@@ -268,6 +274,17 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
                 ))}
               </Select>
             </Field>
+            <Field label="Läge för ordererkännanden" htmlFor="scanOcAiMode">
+              <Select id="scanOcAiMode" value={ocAiMode} onChange={(e) => setOcAiMode(e.target.value as InvoiceScanAiMode)}>
+                {(Object.keys(INVOICE_SCAN_AI_MODE_LABELS) as InvoiceScanAiMode[]).map((mode) => (
+                  <option key={mode} value={mode}>
+                    {INVOICE_SCAN_AI_MODE_LABELS[mode]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </FormRow>
+          <FormRow>
             <Field label="Modell" htmlFor="scanAiModel">
               <Select id="scanAiModel" value={aiModel} onChange={(e) => setAiModel(e.target.value as InvoiceScanAiModel)}>
                 {(Object.keys(INVOICE_SCAN_AI_MODEL_LABELS) as InvoiceScanAiModel[]).map((model) => (

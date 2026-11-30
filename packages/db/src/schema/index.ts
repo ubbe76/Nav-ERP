@@ -26,5 +26,6 @@ export * from "./bank-reconciliation";
 export * from "./dimensions";
 export * from "./budget";
 export * from "./invoice-scan";
+export * from "./order-confirmation";
 export * from "./quality";
 export * from "./messages";

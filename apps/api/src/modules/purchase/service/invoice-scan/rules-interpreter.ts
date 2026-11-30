@@ -88,8 +88,10 @@ export interface RulesInput {
 const B = "(?<![\\p{L}\\d])";
 const E = "(?![\\p{L}])";
 const label = (alternatives: string) => new RegExp(`${B}(?:${alternatives})${E}`, "iu");
+// The same label pattern for another document's rules (order-confirmation/rules.ts).
+export const labelPattern = label;
 
-interface LabelSet {
+export interface LabelSet {
   labels: RegExp[];
   // A line matching this never answers for the field ("Summa exkl. moms"
   // is not the VAT amount, "Att betala senast" not the amount due).
@@ -169,7 +171,7 @@ function normalizeName(raw: string): string {
 
 type Parsed<T> = T | null;
 
-function parseToken(text: string): Parsed<string> {
+export function parseToken(text: string): Parsed<string> {
   for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9\-\/._]{0,49}/g)) {
     const token = m[0].replace(/[._\-/]+$/, "");
     if (/\d/.test(token) && findDates(token).length === 0) return token;
@@ -310,6 +312,26 @@ function findLabelled<T>(
   return null;
 }
 
+// A label set's value without learned labels — another document's rules
+// (order confirmations) use the same search, cell exclusion and position
+// rules as the invoice's fields.
+export function findLabelledValue<T>(lines: PdfTextLine[], set: LabelSet, parse: (text: string) => T | null): T | null {
+  for (const re of set.labels) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!;
+      const match = re.exec(line.text);
+      if (!match) continue;
+      if (set.exclude) {
+        const { index: cellIndex } = cellAt(line, match.index);
+        if (set.exclude.test(line.cells[cellIndex]!.text)) continue;
+      }
+      const value = valueNearLabel(lines, i, match, parse);
+      if (value !== null) return value;
+    }
+  }
+  return null;
+}
+
 function field<T>(value: T | null, confidence: "high" | "low", source: ScanFieldSource): ScanField<T> {
   return value === null ? emptyScanField(source) : { value, confidence, source };
 }
@@ -444,7 +466,7 @@ export function matchSupplierOnIdentifiers(
 }
 
 // The supplier block for Skapa leverantör: what stood on the invoice.
-function supplierFields(
+export function supplierFields(
   lines: PdfTextLine[],
   match: SupplierMatch,
   company: CompanyIdentity,

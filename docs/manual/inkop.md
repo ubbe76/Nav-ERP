@@ -6,7 +6,7 @@ Inköpsmodulen i Nav|ERP omfattar leverantörsregistret, förfrågningar (prisf�
 
 Menyvalet **Inköp** öppnar modulens sida, där alla inköpsfunktioner ligger grupperade i ett rutnät:
 
-- **Inköp** — **Inköpsorder**, **Förfrågningar** och **Inleverans**.
+- **Inköp** — **Inköpsorder**, **Förfrågningar**, **Ordererkännanden** och **Inleverans**.
 - **Leverantörsfakturor** — **Leverantörsfakturor**, **Fakturainkorg** och **Fakturaunderlag**.
 - **Reskontra** — **Öppna poster** och **Betalningar**.
 - **Register** — **Leverantörer** och **Grunddata**.
@@ -272,6 +272,8 @@ Har några rader som inte är mottagna ett eget bekräftat datum när du sparar 
 
 Leverantörens eget nummer på ordern, som brukar stå på leverantörens orderbekräftelse, följesedel och faktura. Fyll i det i fältet **Leverantörens ordernummer** i orderhuvudet (högst 50 tecken) och spara. Fältet kan ändras så länge ordern är i status Utkast, Skickad, Bekräftad eller Delvis mottagen. Ändrar du bara det här fältet frågar Nav inte om en ny revision, eftersom numret är leverantörens svar och inte en ändring av beställningen.
 
+Du kan också låta Nav fylla i det genom att läsa in leverantörens ordererkännande, se [Ordererkännanden](#ordererkannanden).
+
 Numret används på flera ställen:
 
 - **PDF:en.** Inköpsordern skriver ut numret som **Ert ordernummer**. Det är ju leverantörens eget ordernummer.
@@ -397,6 +399,52 @@ Knappen **Ändra status manuellt** längst till höger i orderkortets knapprad l
 Ordern har ett revisionsnummer (**Rev** i orderkortets huvud) som börjar på 1. Varje gång orderns innehåll sparas — ändringar i orderhuvudet (leveransdatum, växelkurs, referenser, anteckning, villkor) och på raderna (lägg till, ändra, ta bort) — ställs frågan **"Ska ordern få en ny revision?"**: **OK** räknar upp revisionen med 1, **Avbryt** sparar ändringen utan att revisionen ändras. Hela orderhuvudet sparas i ett svep, så frågan kommer en gång även om du ändrar flera fält samtidigt. Statusändringar, inleveranser och e-postutskick påverkar inte revisionen. Revisionen skrivs ut direkt efter ordernumret på inköpsorderns PDF (t.ex. **Inköpsorder IO-1024 / 2**), så leverantören ser vilken version av ordern de har; utskriften kan stängas av med inställningen **Visa orderns revision på dokument** (se [System](/hjalp/system)).
 
 Sektionen **Historik** längst ner på orderkortet visar orderns egna händelser — se [Händelselogg](/hjalp/system#handelselogg).
+
+## Ordererkännanden
+
+Skickar leverantören ett **ordererkännande** (orderbekräftelse) som PDF eller foto läser Nav in det, föreslår vilken inköpsorder det hör till och fyller i leverantörens ordernummer och leveransdatum. Du granskar förslaget bredvid originalet och trycker **Bekräfta ordern** — först då ändras inköpsordern.
+
+Det finns två vägar in:
+
+- **Inköp → Ordererkännanden.** Dra och släpp filerna på uppladdningsytan eller klicka **Ladda upp filer** (PDF, JPEG eller PNG, högst 20 MB per fil och högst 20 åt gången). Nav letar upp leverantören och inköpsordern ur texten.
+- **Läs in ordererkännande…** i knappraden på inköpsorderkortet (när ordern är Utkast, Skickad, Bekräftad eller Delvis mottagen). Du väljer filen och hamnar direkt på granskningen med den ordern vald. Finns samma fil redan tar Nav dig till den befintliga posten.
+
+Varje fil får ett eget **OE**-nummer. Listan har flikarna **Att granska**, **Inlästa**, **Avvisade** och **Alla**, ett filter på **Källa** (**Uppladdad**, **Från inköpsordern**, **E-post**) och kolumnerna **Nr**, **Inkommen**, **Källa**, **Fil**, **Leverantör**, **Inköpsorder** (länk till ordern), **Lev. ordernr**, **Leveransdatum** och **Status** (**Ny**, **Tolkad**, **Inläst**, **Avvisad**).
+
+### Vad som läses
+
+Nav läser PDF:ens textlager och hittar leverantören, vårt ordernummer (t.ex. IO-1005, eller leverantörens "Er order"), leverantörens eget ordernummer, ordererkännandets datum och leveransdatumet. Står leveransen som en vecka, t.ex. "v. 49", blir datumet **fredagen** den veckan och fältet märks **Osäker — kontrollera mot originalet**. Foton och inskannade PDF utan textlager läses inte av reglerna — då visas bilden bredvid ett tomt förslag och du fyller i fälten för hand, eller trycker **Tolka med AI**.
+
+**Tolka med AI.** När AI-tolkning är inställd för ordererkännanden (System → Fakturaskanning, **Läge för ordererkännanden**, se [AI-tolkning](/hjalp/system#ai-tolkning)) finns knappen **Tolka med AI** på granskningssidan. AI:n läser också raderna: leverantörens artikelnummer, antal, à-pris och leveransdatum per rad. Raderna kopplas till inköpsorderns rader på leverantörens artikelnummer, vårt artikelnummer eller antal och pris, och en rad som skiljer sig från ordern får **Ändra antal** / **Ändra pris** att kryssa i. Med läget **Automatiskt när reglerna inte räcker** tolkar AI:n av sig själv ett ordererkännande som är ett foto eller en inskannad PDF, eller där reglerna inte hittade inköpsordern eller leveransdatumet. Leverantören och inköpsordern matchas alltid här i Nav, och inget ändras på inköpsordern förrän du trycker **Bekräfta ordern**.
+
+### Granska ett ordererkännande
+
+Klicka på en post i listan. **Originalet** ligger till vänster och förslaget till höger. Fälten är:
+
+- **Inköpsorder** — leverantörens öppna inköpsorder att välja bland, förvald till den som Nav föreslår. Byter du order visas den orderns rader. Hittades leverantören inte finns inget att välja; läs då in ordererkännandet från inköpsorderkortet i stället.
+- **Leverantörens ordernummer** (högst 50 tecken) och **Bekräftat leveransdatum** — förifyllda ur ordererkännandet, annars ur ordern. Det du skriver skrivs aldrig över av **Tolka igen**.
+- **Raderna** — **Artikel**, **Beställt**, **Mottaget**, **À-pris**, **Önskat** och **Bekräftat**. Ett datum du skriver på en rad gäller bara den raden; lämnar du fältet tomt följer raden ordern. När ordererkännandet har rader som hör till orderraderna visas dess antal, pris och datum bredvid (märkt **Erk.**). Skiljer sig antal eller pris kan du kryssa **Ändra antal** och **Ändra pris** per rad; omarkerat ändras inget.
+
+Under förslaget kan kontrollerna som tolkningen gjorde visas, och ett fält som inte är säkert märks **Osäker — kontrollera mot originalet**. **Tolka igen** läser filen på nytt.
+
+### Bekräfta ordern
+
+**Bekräfta ordern** gör allt i en enda transaktion på den valda inköpsordern:
+
+- skriver **Leverantörens ordernummer** och **Bekräftat leveransdatum** på ordern;
+- sätter bekräftat datum på de rader du fyllt i, och rader utan datum får samma fyllning som vid **Bekräfta** (önskat datum blir bekräftat där inget redan är bekräftat);
+- ändrar antal och pris på de rader du kryssat för — och bara då ökas ordens revision, en gång. Datum och nummer ger ingen ny revision. Antalet kan aldrig bli lägre än det som redan är mottaget;
+- sätter ordern till **Bekräftad** om rutan **Bekräfta ordern (status Bekräftad)** är ikryssad (förval). Är ordern redan Bekräftad eller Delvis mottagen behåller den sin status.
+
+Det går alltså också på en redan bekräftad order, till exempel när leverantören skickar ett reviderat ordererkännande — de nyare datumen gäller. Posten får status **Inläst** och visar vem som gjorde det och när, med länk till ordern. Ordern måste vara öppen; en stängd eller avbruten order nekas.
+
+### Dokument på inköpsordern
+
+Filen följer med inköpsordern: fliken **Dokument** har avsnittet **Ordererkännanden** med OE-numret (länk till granskningen), filnamnet (öppnar filen i en ny flik), datum och status.
+
+### Avvisa, Återställ och Ta bort
+
+**Avvisa…** flyttar ett ordererkännande som inte ska läsas in (fel mottagare, en dubblett) till **Avvisade**; du anger en **Orsak**. **Återställ** lägger tillbaka det under **Att granska**. **Ta bort** tar bort posten och filen för alltid och finns bara på avvisade ordererkännanden — ett inläst är inköpsorderns dokument.
 
 ## Inleverans
 

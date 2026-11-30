@@ -713,8 +713,8 @@ export function createInvoiceScanRepository(db: Db) {
     },
 
     // The supplier's orders with goods received (the Skapa dialog's Hämta
-    // från inköpsorder), each with whether every received quantity is
-    // already invoiced by live supplier invoices.
+    // från inköpsorder), each with whether some received quantity is not
+    // yet invoiced by live supplier invoices (the fallback proposal).
     async receivedPurchaseOrders(supplierId: string) {
       const rows = await db
         .select({
@@ -724,7 +724,7 @@ export function createInvoiceScanRepository(db: Db) {
           createdAt: purchaseOrders.createdAt,
           // Qualified by hand: drizzle renders a column without its table in
           // a single-table select, which the subquery would capture.
-          fullyInvoiced: sql<boolean>`NOT EXISTS (
+          fallbackEligible: sql<boolean>`EXISTS (
             SELECT 1 FROM ${purchaseOrderRows} por
             WHERE por.purchase_order_id = purchase_orders.id
               AND por.quantity_received > COALESCE((

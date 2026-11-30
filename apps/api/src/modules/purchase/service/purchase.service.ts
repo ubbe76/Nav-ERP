@@ -1754,11 +1754,12 @@ export function createPurchaseService(
     async getPurchaseOrder(id: string) {
       const order = await repo.findPurchaseOrderById(id);
       if (!order) return null;
-      const [supplier, book, linkedSalesOrders, defaults] = await Promise.all([
+      const [supplier, book, linkedSalesOrders, defaults, orderConfirmations] = await Promise.all([
         repo.findSupplierById(order.supplierId),
         repo.vatCodeBook(),
         repo.linkedSalesOrders(id),
         repo.supplierOrderDefaults(order.supplierId),
+        repo.orderConfirmations(id),
       ]);
       return {
         ...order,
@@ -1770,6 +1771,9 @@ export function createPurchaseService(
         // the lego rows belong to — the card's "Hämta från kundorder".
         deliveryAddress: orderDeliveryAddress(order),
         linkedSalesOrders,
+        // Ordererkännanden: the supplier's confirmations of this order (the
+        // card's Dokument tab), newest first.
+        orderConfirmations,
       };
     },
 

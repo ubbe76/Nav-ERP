@@ -121,6 +121,11 @@ export const INKOP_SECTIONS: ModuleNavSection[] = [
         description: "Prisförfrågan till leverantör som konverteras till inköpsorder när svaret kommer.",
       },
       {
+        href: "/inkop/ordererkannanden",
+        title: "Ordererkännanden",
+        description: "Leverantörernas ordererkännanden som PDF eller foto — tolkas till ett förslag som bekräftar inköpsordern.",
+      },
+      {
         href: "/inkop/inleverans",
         title: "Inleverans",
         description: "Rapportera mottaget gods på en hel inköpsorder — restantal förifylls per rad.",
