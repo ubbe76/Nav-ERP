@@ -14,6 +14,7 @@ import { countWarehousesInUse } from "../../stock/service/warehouse-mode.js";
 import { sharePayrollConfigInTx } from "../../payroll/repository/payroll-period-guard.js";
 import { readStorageUsage } from "./storage.js";
 import { exportStoredFiles } from "./file-export.js";
+import { openSetting, openSettingRows, upsertSetting } from "./secret-settings.js";
 
 // Never selects `logo` (bytea) as part of a normal row — that would put
 // binary data in a JSON response. Callers that need the actual bytes use
@@ -91,12 +92,6 @@ function settingsWriter(tx: Tx) {
 }
 export type SettingsWriter = ReturnType<typeof settingsWriter>;
 
-async function upsertSetting(executor: Db | Tx, key: string, value: string) {
-  await executor
-    .insert(systemSettings)
-    .values({ key, value })
-    .onConflictDoUpdate({ target: systemSettings.key, set: { value } });
-}
 
 export function createSystemRepository(db: Db) {
   return {
@@ -195,14 +190,17 @@ export function createSystemRepository(db: Db) {
 
     async getSetting(key: string) {
       const [row] = await db.select().from(systemSettings).where(eq(systemSettings.key, key));
-      return row?.value ?? null;
+      // smtp_password is sealed (secret-settings.ts); an unreadable one is null.
+      return openSetting(key, row?.value);
     },
 
     // Every system_settings row in ONE select — getSettings() builds its
     // whole typed view off this instead of ~30 separate getSetting() round
     // trips (one per key, via Promise.all).
     async getAllSettings() {
-      return db.select({ key: systemSettings.key, value: systemSettings.value }).from(systemSettings);
+      const rows = await db.select({ key: systemSettings.key, value: systemSettings.value }).from(systemSettings);
+      // Secrets opened, an unreadable one left out (= not set).
+      return [...openSettingRows(rows)].map(([key, value]) => ({ key, value }));
     },
 
     // PATCH /settings: every write in ONE transaction — a refused reference

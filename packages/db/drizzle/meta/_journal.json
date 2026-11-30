@@ -1681,6 +1681,13 @@
       "when": 1796033365835,
       "tag": "0239_order_confirmations",
       "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1796043716225,
+      "tag": "0240_plugin_webhook_secret_text",
+      "breakpoints": true
     }
   ]
 }

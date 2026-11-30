@@ -30,6 +30,7 @@ import { DEFAULT_POSTING_SETTINGS } from "./helpers/services.js";
 import { createFakeInvoiceInterpreter, sampleAiFields } from "./helpers/fake-invoice-interpreter.js";
 import { buildLetter, createFakeInvoiceMailbox } from "./helpers/fake-invoice-mailbox.js";
 import { FAKE_BUYER, FAKE_SUPPLIER, invoicePdf, jpegImage, pngImage } from "./helpers/invoice-pdf.js";
+import { openSetting } from "../src/modules/system/repository/secret-settings.js";
 
 // Fakturaskanning steg 3 — the e-mail box against the database, through the
 // fake mailbox (real MIME, never the network): the attachment selection,
@@ -690,7 +691,8 @@ describe("Testa anslutning", () => {
     });
     await mail.testMail({ mailPassword: "nytt-losen", mailProcessedFolder: "Arkiv/Fakturor", mailTls: false, mailPort: 143 });
     expect(mailbox.configs.at(-1)).toMatchObject({ password: "nytt-losen", processedFolder: "Arkiv/Fakturor", tls: false, port: 143 });
-    expect(await setting("invoice_scan_mail_password")).toBe(PASSWORD);
+    // Stored sealed (secret-settings.ts); unchanged once opened.
+    expect(openSetting("invoice_scan_mail_password", await setting("invoice_scan_mail_password"))).toBe(PASSWORD);
     expect(await setting("invoice_scan_mail_host")).toBe("imap.navkund.example");
   });
 

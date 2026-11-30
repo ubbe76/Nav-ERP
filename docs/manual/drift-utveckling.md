@@ -74,6 +74,8 @@ Vill du bara titta i en dump utan att röra driften — återställ den i en eng
 
 Observera att backupen täcker **databasen**, som innehåller allt inklusive uppladdade ritningar, underlag och arkiverade fakturor samt företagslogotyp. Själva volymen `erp_postgres_data` säkerhetskopieras inte separat.
 
+**`SECRETS_KEY` ingår inte i backupen.** De API-nycklar och lösenord som sparas under System ligger krypterade i databasen med nyckeln `SECRETS_KEY` i `.env` (se README:ns installation). Spara en kopia av nyckeln i en lösenordshanterare eller ett kassaskåp, skilt från kopiorna — då avslöjar en kopia som hamnar fel inga nycklar. Återställs en dump på en server med en annan nyckel läses de sparade nycklarna och lösenorden som tomma och skrivs in igen under System; resten av datan påverkas inte. När `api` startar krypteras nycklar och lösenord som fortfarande ligger okrypterade (från en version före 0.8.33, eller en äldre dump).
+
 ### Krypterad extern backup (bokföringslagen)
 
 Den nattliga dumpen ligger på **samma disk** som databasen och sparas bara 30 dagar — den skyddar mot misstag, inte mot en trasig disk, brand eller stöld. Bokföringslagen (7 kap.) kräver att räkenskapsinformationen bevaras **på ett betryggande sätt i 7 år** efter utgången av det kalenderår då räkenskapsåret avslutades. Därför finns en krypterad kopia utanför servern, byggd på `rclone` (valfri lagringstjänst) och `gpg` (AES-256):

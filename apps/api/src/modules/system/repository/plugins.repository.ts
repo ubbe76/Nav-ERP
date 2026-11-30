@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, max, notExists, or, sql } from "drizzle-orm";
 import { permissionGroups, pluginDeliveries, pluginEvents, plugins, userSettings, users, type Db, type Tx } from "@navet/db";
 import { PLUGIN_TEST_EVENT_TYPE, type Permission, type PluginManifest, type PluginStatus } from "@navet/shared";
+import { openPluginSecret, sealPluginSecret } from "./secret-settings.js";
 
 // Tillägg — the plugins, their technical users and groups, and the webhook
 // outbox. Every multi-table write runs in ONE transaction; nothing here ever
@@ -124,7 +125,8 @@ export function createPluginsRepository(db: Db) {
       .innerJoin(permissionGroups, eq(permissionGroups.id, plugins.permissionGroupId))
       .where(where)
       .orderBy(asc(plugins.name));
-    return rows;
+    // The webhook secret is sealed (secret-settings.ts).
+    return rows.map((r) => ({ ...r, plugin: openPluginSecret(r.plugin) }));
   }
 
   return {
@@ -140,7 +142,7 @@ export function createPluginsRepository(db: Db) {
         .where(and(eq(pluginDeliveries.status, "failed"), gte(pluginDeliveries.lastAttemptAt, failedSince)))
         .groupBy(pluginDeliveries.pluginId)
         .as("failed");
-      return db
+      const rows = await db
         .select({
           plugin: plugins,
           lastDeliveredAt: lastDelivered.at,
@@ -150,6 +152,7 @@ export function createPluginsRepository(db: Db) {
         .leftJoin(lastDelivered, eq(lastDelivered.pluginId, plugins.id))
         .leftJoin(failed, eq(failed.pluginId, plugins.id))
         .orderBy(asc(plugins.name));
+      return rows.map((r) => ({ ...r, plugin: openPluginSecret(r.plugin) }));
     },
 
     async get(id: string): Promise<PluginWithAccess | null> {
@@ -208,7 +211,7 @@ export function createPluginsRepository(db: Db) {
             permissionGroupId: group!.id,
             apiKeyHash: values.apiKeyHash,
             apiKeyPrefix: values.apiKeyPrefix,
-            webhookSecret: values.webhookSecret,
+            webhookSecret: sealPluginSecret(values.webhookSecret),
             installedBy: values.installedBy,
           })
           .returning({ id: plugins.id });
@@ -267,7 +270,7 @@ export function createPluginsRepository(db: Db) {
             })
             .where(eq(permissionGroups.id, current.permissionGroupId));
         }
-        return row ?? null;
+        return row ? openPluginSecret(row) : null;
       });
     },
 
@@ -277,12 +280,16 @@ export function createPluginsRepository(db: Db) {
         .set({ apiKeyHash: hash, apiKeyPrefix: prefix, updatedAt: new Date() })
         .where(eq(plugins.id, id))
         .returning();
-      return row ?? null;
+      return row ? openPluginSecret(row) : null;
     },
 
     async setWebhookSecret(id: string, secret: string): Promise<PluginRow | null> {
-      const [row] = await db.update(plugins).set({ webhookSecret: secret, updatedAt: new Date() }).where(eq(plugins.id, id)).returning();
-      return row ?? null;
+      const [row] = await db
+        .update(plugins)
+        .set({ webhookSecret: sealPluginSecret(secret), updatedAt: new Date() })
+        .where(eq(plugins.id, id))
+        .returning();
+      return row ? openPluginSecret(row) : null;
     },
 
     // Avinstallera, in one transaction: the plugin goes (its deliveries
@@ -317,7 +324,7 @@ export function createPluginsRepository(db: Db) {
           .set({ active: false, deletedAt: now, permissionGroupId: null, updatedAt: now })
           .where(eq(users.id, current.userId));
         await tx.delete(permissionGroups).where(eq(permissionGroups.id, current.permissionGroupId));
-        return current;
+        return openPluginSecret(current);
       });
     },
 
@@ -420,7 +427,7 @@ export function createPluginsRepository(db: Db) {
         .innerJoin(permissionGroups, eq(permissionGroups.id, plugins.permissionGroupId))
         .innerJoin(pluginEvents, eq(pluginEvents.id, pluginDeliveries.eventId))
         .where(inArray(pluginDeliveries.id, ids));
-      return rows.map((r) => ({ ...r, claimedUntil: r.claimedUntil!, manifest: r.manifest as PluginManifest }));
+      return rows.map((r) => openPluginSecret({ ...r, claimedUntil: r.claimedUntil!, manifest: r.manifest as PluginManifest }));
     },
 
     // The outcome of one attempt, owner-checked on the claim (millisecond

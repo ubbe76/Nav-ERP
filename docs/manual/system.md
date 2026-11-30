@@ -604,7 +604,13 @@ Misslyckade utskick får knappen **Skicka om**, som gör om utskicket med samma 
 
 **System → Säkerhetskopiering** (endast administratörer). Knappen **Ladda ner säkerhetskopia** skapar och laddar ner en **komplett** kopia av hela databasen som en komprimerad SQL-fil (`.sql.gz`). Kopian innehåller allt i systemet — artiklar, lager, ordrar, förfrågningar, leverantörsfakturor, kunder/leverantörer, uppladdade ritningar, leverantörsfakturornas underlag, företagslogotypen och inställningar (all data ligger i databasen, inget lagras separat på disk).
 
-Använd den för att ta en kopia innan du gör något riskabelt, eller för att flytta hela ERP:en till en annan server. Filen innehåller alla uppgifter, inklusive lösenord och andra hemligheter — **förvara den säkert**. Avbryts nedladdningen avslutas också kopieringen på servern, så det går bra att börja om.
+Använd den för att ta en kopia innan du gör något riskabelt, eller för att flytta hela ERP:en till en annan server. Filen innehåller alla uppgifter — **förvara den säkert**. Avbryts nedladdningen avslutas också kopieringen på servern, så det går bra att börja om.
+
+### Krypterade nycklar och lösenord
+
+API-nycklar och lösenord som sparas under System — e-post (SMTP), e-postlådorna för fakturor och ordererkännanden, AI-nyckeln, frakttjänsterna, e-fakturan, Riksbankens nyckel och tilläggens webhook-hemligheter — lagras **krypterade** i databasen med nyckeln `SECRETS_KEY` i serverns `.env`. En säkerhetskopia eller en databasdump avslöjar dem alltså inte, och de visas aldrig i Nav efter att de sparats.
+
+Nyckeln finns bara på servern. **Spara en kopia av den på ett säkert ställe utanför servern**, skilt från säkerhetskopiorna: den behövs för att återställa en kopia på en ny server. Saknas nyckeln, eller är det en annan nyckel, läses de sparade nycklarna och lösenorden som tomma — fälten visar att inget är sparat — och de skrivs in igen. All annan data påverkas inte. Se [Drift & utveckling](/hjalp/drift-utveckling#backup).
 
 Utöver knappen körs en **automatisk säkerhetskopia varje natt** på servern. Den ligger på samma disk som databasen, så bokföringslagens krav på att räkenskapsinformationen bevaras betryggande i sju år uppfylls av den **krypterade externa säkerhetskopian** med årsarkiv — den sätts upp på servern, se [Krypterad extern backup](/hjalp/drift-utveckling#krypterad-extern-backup-bokforingslagen). Att **återställa** en kopia (eller flytta systemet till en ny server) görs på servern enligt drift-guiden — se [Drift & utveckling](/hjalp/drift-utveckling).
 

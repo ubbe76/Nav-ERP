@@ -34,6 +34,7 @@ import type { TrackingEvent } from "../service/freight-provider.js";
 import type { ParcelArticle, ParcelDraft, ParcelPackageType } from "../service/parcels.js";
 import type { RecipientSource } from "../service/recipient.js";
 import { ShipmentDeliveryUndoneError } from "../service/shipping.errors.js";
+import { openSettingRows, upsertSetting } from "../../system/repository/secret-settings.js";
 
 export interface FreightProductKey {
   carrierCode: string;
@@ -124,14 +125,12 @@ export function createShippingRepository(db: Db) {
 
     async readFreightSettings(): Promise<Map<string, string>> {
       const rows = await db.select().from(systemSettings).where(like(systemSettings.key, "freight_%"));
-      return new Map(rows.map((r) => [r.key, r.value]));
+      // The carriers' keys and secrets are sealed (secret-settings.ts).
+      return openSettingRows(rows);
     },
 
     async setSetting(key: string, value: string) {
-      await db
-        .insert(systemSettings)
-        .values({ key, value })
-        .onConflictDoUpdate({ target: systemSettings.key, set: { value } });
+      await upsertSetting(db, key, value);
     },
 
     async deleteSetting(key: string) {

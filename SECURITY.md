@@ -29,4 +29,4 @@ Nav|ERP är en tidig version (0.x) och **inte redo för produktion**. Bara den s
 
 ## Driftsätt säkert
 
-README:s avsnitt [Driftsätta på en annan server](README.md#driftsätta-på-en-annan-server-tex-en-vps) beskriver det viktigaste: egna värden för `POSTGRES_PASSWORD` och `JWT_SECRET`, bara webbens port öppen utåt (helst bakom en omvänd proxy med HTTPS) och att det första kontot skapas direkt efter installationen med engångskoden ur API:ts logg.
+README:s avsnitt [Driftsätta på en annan server](README.md#driftsätta-på-en-annan-server-tex-en-vps) beskriver det viktigaste: egna värden för `POSTGRES_PASSWORD`, `JWT_SECRET` och `SECRETS_KEY` (som krypterar de API-nycklar och lösenord som lagras i databasen — spara en kopia utanför servern), bara webbens port öppen utåt (helst bakom en omvänd proxy med HTTPS) och att det första kontot skapas direkt efter installationen med engångskoden ur API:ts logg.
