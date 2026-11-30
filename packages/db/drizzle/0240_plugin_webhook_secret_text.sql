@@ -1,0 +1,1 @@
+ALTER TABLE "plugins" ALTER COLUMN "webhook_secret" SET DATA TYPE text;

@@ -14,6 +14,7 @@ import {
   type Tx,
 } from "@navet/db";
 import type { EinvoiceReceptionOutcome, EinvoiceStatus } from "@navet/shared";
+import { openSettingRows, upsertSetting } from "../../system/repository/secret-settings.js";
 
 // E-faktura (Peppol) — the module's own tables and the einvoice_* settings
 // keys. Reads of invoices/customers/company_info go through the narrow
@@ -83,14 +84,12 @@ export function createEinvoiceRepository(db: Db) {
 
     async readSettings(): Promise<Map<string, string>> {
       const rows = await db.select().from(systemSettings).where(like(systemSettings.key, "einvoice_%"));
-      return new Map(rows.map((r) => [r.key, r.value]));
+      // The API key and the webhook secret are sealed (secret-settings.ts).
+      return openSettingRows(rows);
     },
 
     async setSetting(key: string, value: string) {
-      await db
-        .insert(systemSettings)
-        .values({ key, value })
-        .onConflictDoUpdate({ target: systemSettings.key, set: { value } });
+      await upsertSetting(db, key, value);
     },
 
     async deleteSetting(key: string) {

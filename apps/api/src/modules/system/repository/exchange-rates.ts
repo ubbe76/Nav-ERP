@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gte, inArray, lte, sql, type SQL } from "dri
 import { listSortOrder } from "./list-sort.js";
 import { exchangeRates, systemSettings, users, type Db, type Tx } from "@navet/db";
 import type { ExchangeRateSource, ListExchangeRatesQuery } from "@navet/shared";
+import { openSettingRows, upsertSetting } from "./secret-settings.js";
 
 // Valutakurser — the DB leaf of system/service/exchange-rates.ts. Db | Tx
 // throughout (the same composable seam as posting-settings.ts and
@@ -147,7 +148,8 @@ export async function readExchangeRateSettings(executor: Db | Tx): Promise<Map<s
     .select({ key: systemSettings.key, value: systemSettings.value })
     .from(systemSettings)
     .where(inArray(systemSettings.key, Object.values(EXCHANGE_RATE_SETTING_KEYS)));
-  return new Map(rows.map((row) => [row.key, row.value] as const));
+  // riksbank_api_key is sealed (secret-settings.ts).
+  return openSettingRows(rows);
 }
 
 export async function writeExchangeRateSetting(executor: Db | Tx, key: string, value: string | null): Promise<void> {
@@ -155,5 +157,5 @@ export async function writeExchangeRateSetting(executor: Db | Tx, key: string, v
     await executor.delete(systemSettings).where(eq(systemSettings.key, key));
     return;
   }
-  await executor.insert(systemSettings).values({ key, value }).onConflictDoUpdate({ target: systemSettings.key, set: { value } });
+  await upsertSetting(executor, key, value);
 }

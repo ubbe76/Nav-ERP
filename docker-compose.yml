@@ -81,6 +81,10 @@ services:
       # container left on UTC would compare schedules 1–2 h off.
       TZ: Europe/Stockholm
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET måste sättas — generera en lång slumpsträng}
+      # Seals the API keys and passwords stored in the database (0.8.33):
+      # without it a dump or backup does not reveal them. Keep a copy outside
+      # the server — a lost key means entering every key and password again.
+      SECRETS_KEY: ${SECRETS_KEY:?SECRETS_KEY måste sättas i .env — generera med openssl rand -hex 32 och spara en kopia utanför servern}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
       # Unset by default — the api derives Secure from NODE_ENV then. Set to
       # "false" to force a non-Secure cookie on a plain-HTTP LAN deployment.

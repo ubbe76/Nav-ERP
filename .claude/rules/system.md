@@ -151,6 +151,18 @@ Användarens val: alla fyra orderkorten (kundorder/offert, inköpsorder, förfr�
 - **`PATCH /settings`** skriver allt i EN transaktion (`repo.writeSettings`, `SettingsWriter`): referenserna prövas först (Ställkostnadsartikeln `FOR KEY SHARE`, Förvalt tema med `lockThemeForSetting`), och ett fel lämnar inget halvsparat; händelseloggen skrivs efter commit.
 - Test: `systemgranskning.test.ts` (även valutakursen, leveransprecisionen, räntefakturorna och rapportdatumen nedan i respektive regelfil).
 
+## Hemligheter i databasen (0240, 2026-11-30)
+
+Användarens fråga: "Är API-nycklar och liknande som är ifyllda säkra för intrång och insyn?" — mitt förslag 1, krypteringen med en nyckel i `.env`, valdes.
+
+- **Rena `system/service/secret-box.ts`:** AES-256-GCM, slumpad IV per värde, formen `nav-sealed:v1:` + base64url(iv | tag | chiffer), **platsen som AAD** (`system_settings:<nyckel>`, `plugins:webhook_secret`), så ett värde som kopierats till en annan nyckel inte öppnas. Ett värde utan prefixet är klartext från före krypteringen och lämnas tillbaka som det är.
+- **Nyckeln** `SECRETS_KEY` (64 hextecken, `secrets-key.ts`): `docker-compose.yml` vägrar starta utan den, `server.ts` kontrollerar den före `buildApp` (`assertSecretsKey`; saknas i production ⇒ start avbruten med instruktionen) och loggar ett fingeravtryck (8 tecken av SHA-256), aldrig nyckeln. `npm run dev` utan nyckel får en fast utvecklingsnyckel; testerna sätter sin egen i `test/setup.ts`.
+- **EN lista, EN skrivväg, EN läsväg** (`system/repository/secret-settings.ts`): `SECRET_SETTING_KEYS` (SMTP, e-fakturans nyckel och webhook-hemlighet, AI-nyckeln, de två e-postlådornas lösenord, de tre fraktnycklarna, Riksbanken), `upsertSetting` (krypterar en hemlighet, tomt lämnas tomt) och `openSetting`/`openSettingRows`. Modulernas `setSetting`/`readSettings` (fakturaskanning, e-faktura, frakt, valutakurser, systeminställningarna inkl. `getAllSettings`) går genom dem. Tilläggens `webhook_secret` (kolumnen `text` sedan 0240) krypteras i `plugins.repository` (`sealPluginSecret`) och öppnas på varje rad som läses (`openPluginSecret`).
+- **Fel nyckel = inte satt:** en hemlighet som inte öppnas läses som saknad (vyerna visar att inget är sparat), serverloggen får platsens namn en gång per process (`onUnreadableSecret`), aldrig värdet. Tilläggets hemlighet blir `""` (leveranserna faller på signaturen tills **Byt hemlighet**).
+- **Vid start** krypterar `sealStoredSecrets` i EN transaktion det som fortfarande ligger i klartext (från före 0.8.33, eller en återställd äldre dump) — redan krypterade värden rörs aldrig, inte ens när de inte öppnas, så en felaktig nyckel förstör inget.
+- **Medvetet inte:** nyckelbyte med två nycklar (en ny nyckel = skriv in hemligheterna igen), krypterade OAuth-klienthemligheter (de är redan bcrypt-hashade) och kryptering av `.env` själv.
+- Test: `secret-settings.test.ts` (lådan, nyckelns regler, varje hemlighet genom sin moduls repository, SMTP till transporten, fel nyckel, kryptering vid start, tilläggen, vakten mot en hemlighetsliknande nyckel i `src` som saknas i listan).
+
 ## Extern backup
 
 - `scripts/offsite-backup.sh` (gpg AES-256 → rclone till `REMOTES` i `~/.config/nav-erp-backup/config`; `daglig/` `DAILY_DAYS`, `manad/` `MONTHLY_YEARS`, `arkiv/ÅÅÅÅ/` raderas aldrig och får SIE 4 via `scripts/lib/export-sie.sh`, som signerar en 5-minuterstoken med `.env`:s `JWT_SECRET`), `scripts/offsite-restore.sh` (lista/hämta/verifiera) och `scripts/offsite-backup-setup.sh` (installation från grunden, behåller befintlig lösenfras). Kompletterar — ersätter inte — den lokala `scripts/backup-db.sh`.

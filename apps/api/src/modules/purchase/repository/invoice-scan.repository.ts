@@ -24,6 +24,7 @@ import { ilikePattern, type InvoiceScanHintField, type InvoiceScanMailOutcome, t
 import { getNextOrderNumber, NumberSeriesNotConfiguredError } from "../../system/service/number-series.js";
 import { isUniqueViolation } from "../../system/service/db-errors.js";
 import { mailJobState } from "./mail-job-state.js";
+import { openSettingRows, upsertSetting } from "../../system/repository/secret-settings.js";
 
 // Fakturaskanning — the inbox's repository (spec §1). Listings never select
 // `data`; the file is read on its own (readFile) or under the conversion's
@@ -762,11 +763,12 @@ export function createInvoiceScanRepository(db: Db) {
 
     async readSettings(): Promise<Map<string, string>> {
       const rows = await db.select().from(systemSettings).where(like(systemSettings.key, "invoice\\_scan\\_%"));
-      return new Map(rows.map((r) => [r.key, r.value]));
+      // The API key and the mail passwords are sealed (secret-settings.ts).
+      return openSettingRows(rows);
     },
 
     async setSetting(key: string, value: string) {
-      await db.insert(systemSettings).values({ key, value }).onConflictDoUpdate({ target: systemSettings.key, set: { value } });
+      await upsertSetting(db, key, value);
     },
 
     async deleteSetting(key: string) {

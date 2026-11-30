@@ -129,13 +129,15 @@ cp .env.example .env
 npm install
 ```
 
-Fyll sedan i de två obligatoriska värdena i `.env` — Docker Compose vägrar
+Fyll sedan i de tre obligatoriska värdena i `.env` — Docker Compose vägrar
 starta något medan de är tomma:
 
 - **`POSTGRES_PASSWORD`** — för lokal utveckling `erp_dev_password`, som
   matchar npm-skriptens inbyggda standard (porten är bunden till
   `127.0.0.1` och nås inte från nätverket).
 - **`JWT_SECRET`** — `openssl rand -hex 32`.
+- **`SECRETS_KEY`** — `openssl rand -hex 32` (ett eget värde, inte samma som
+  `JWT_SECRET`).
 
 `.env` läses automatiskt av Docker Compose (för `POSTGRES_PASSWORD`/
 `JWT_SECRET`/`WEB_ORIGIN`/`NEXT_PUBLIC_API_URL`, se docker-compose.yml). De lokala npm-skripten
@@ -279,8 +281,9 @@ chmod 600 .env
 ```
 
 `chmod 600` gör att bara `naverp` kan läsa `.env` — filen innehåller
-databasens lösenord och `JWT_SECRET`, som räcker för att logga in som vem
-som helst.
+databasens lösenord, `JWT_SECRET`, som räcker för att logga in som vem
+som helst, och `SECRETS_KEY`, som låser upp de lagrade API-nycklarna och
+lösenorden.
 
 Ändra sedan i `.env` innan du startar något:
 
@@ -292,8 +295,17 @@ som helst.
 - **`JWT_SECRET`** — ett nytt slumpat värde (`openssl rand -hex 32`). Det
   signerar både inloggningssessioner och OAuth2-klienttokens, så den som
   känner till det kan logga in som vilken användare som helst.
+- **`SECRETS_KEY`** — ett eget slumpat värde (`openssl rand -hex 32`, 64
+  hexadecimala tecken). Nav krypterar med det de API-nycklar och lösenord som
+  sparas i databasen (SMTP, e-postlådorna, AI-nyckeln, frakttjänsterna,
+  e-fakturan, Riksbanken och tilläggens webhook-hemligheter), så en
+  databasdump eller säkerhetskopia avslöjar dem inte. **Spara en kopia av
+  nyckeln på ett säkert ställe utanför servern** (en lösenordshanterare),
+  skilt från säkerhetskopiorna: en återställning på en ny server behöver den,
+  och utan den — eller med en annan nyckel — läses de sparade nycklarna och
+  lösenorden som tomma och måste skrivas in igen. Resten av datan påverkas inte.
 
-Båda är tomma i `.env.example`, och så länge någon av dem är tom vägrar
+Alla tre är tomma i `.env.example`, och så länge någon av dem är tom vägrar
 `docker compose up` starta och avbryter direkt med t.ex.:
 
 ```
@@ -453,6 +465,17 @@ innan `docker compose up`:
   Byt du lösenordet behöver `npm run dev:api`/`db:migrate` på servern
   `DATABASE_URL` med det nya lösenordet.
 
+**Uppgraderar du till 0.8.33 eller senare från en äldre version** behöver
+`.env` en ny rad innan `docker compose up` — Compose vägrar annars starta:
+
+```bash
+echo "SECRETS_KEY=$(openssl rand -hex 32)" >> .env
+```
+
+Spara en kopia av nyckeln utanför servern (se ovan). Vid första starten
+krypterar `api` de nycklar och lösenord som redan är sparade; inget behöver
+skrivas in igen.
+
 Har din `.env` raden `NODE_ENV=development` (den stod i äldre versioner av
 `.env.example`), ta bort den — annars körs containrarna i utvecklingsläge
 och sessionskakan blir inte `Secure` ens bakom HTTPS.
@@ -477,7 +500,7 @@ som `naverp` och återställ dumpen:
 
 ```bash
 git clone https://github.com/ubbe76/Nav-ERP.git && cd Nav-ERP
-cp .env.example .env && chmod 600 .env   # sätt POSTGRES_PASSWORD, JWT_SECRET, WEB_ORIGIN
+cp .env.example .env && chmod 600 .env   # sätt POSTGRES_PASSWORD, JWT_SECRET, SECRETS_KEY, WEB_ORIGIN
 docker compose up -d --build
 scripts/restore-db.sh erp-2026-07-20_0230.sql.gz
 ```
@@ -488,6 +511,9 @@ start gör ingen skada — skriptet rensar både `public`- och `drizzle`-schemat
 innan det läser in dumpen, så det den skapade ersätts i sin helhet. Observera att ett nytt
 `JWT_SECRET` gör gamla inloggningssessioner och OAuth2-klienttokens ogiltiga —
 användare loggar in igen och konfiguratorns klienttokens hämtas på nytt.
+Använd **samma `SECRETS_KEY`** som på den gamla servern: dumpen innehåller
+API-nycklarna och lösenorden krypterade med den. Med en ny nyckel läses de
+som tomma och måste skrivas in igen under System.
 
 ### Begränsningar att känna till
 

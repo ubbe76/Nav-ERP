@@ -21,6 +21,11 @@ if (process.env.VITEST_POOL_ID && process.env.TEST_BASE_DATABASE_URL) {
 // count the Stockholm day with stockholmToday() too.
 process.env.TZ = "UTC";
 
+// Hemligheterna i databasen are sealed with SECRETS_KEY: the suite uses its
+// own fixed key (never the development fallback), so a test that reads the
+// raw row sees the production format. secret-settings.test.ts swaps it.
+process.env.SECRETS_KEY = "0f1e2d3c4b5a69788796a5b4c3d2e1f00112233445566778899aabbccddeeff0";
+
 // Runs per test file. Migrating the test database happens once in
 // global-setup.ts; this is only the guard, kept here as well so the check
 // survives even if the global setup is ever removed or reordered.

@@ -1,9 +1,35 @@
+import { db } from "@navet/db";
 import { buildApp } from "./app.js";
+import { onUnreadableSecret, sealStoredSecrets } from "./modules/system/repository/secret-settings.js";
+import { assertSecretsKey } from "./modules/system/service/secrets-key.js";
 import { startScheduler } from "./scheduler.js";
 
 const port = Number(process.env.API_PORT ?? 4000);
 
+// Hemligheterna i databasen: SECRETS_KEY is checked before anything is
+// built — a missing (in production) or malformed key stops the start with
+// the instruction, instead of the first saved password failing later.
+let secretsKeyInfo: ReturnType<typeof assertSecretsKey>;
+try {
+  secretsKeyInfo = assertSecretsKey();
+} catch (err) {
+  console.error((err as Error).message);
+  process.exit(1);
+}
+
 const app = buildApp();
+onUnreadableSecret((place) => app.log.warn({ place }, "secret could not be decrypted with SECRETS_KEY — read as not set"));
+
+// Secrets still stored in plain text (saved before encryption, or a restored
+// older dump) are sealed once before the server listens.
+async function sealSecretsAtStart() {
+  app.log.info(
+    { fingerprint: secretsKeyInfo.fingerprint, development: secretsKeyInfo.development },
+    secretsKeyInfo.development ? "SECRETS_KEY not set — using the development key" : "SECRETS_KEY loaded"
+  );
+  const sealed = await sealStoredSecrets(db);
+  if (sealed.settings > 0 || sealed.plugins > 0) app.log.info(sealed, "sealed secrets stored in plain text");
+}
 
 // Fastify refuses addHook once listening, so the hook is registered up front
 // and reads the scheduler through a reference assigned after listen succeeds.
@@ -43,8 +69,8 @@ async function printSetupCode() {
   );
 }
 
-app
-  .listen({ port, host: "0.0.0.0" })
+sealSecretsAtStart()
+  .then(() => app.listen({ port, host: "0.0.0.0" }))
   .then(() => {
     // Background jobs run only in the real server process, never in tests.
     scheduler = startScheduler(

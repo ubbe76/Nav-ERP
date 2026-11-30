@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgEnum, pgTable, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgEnum, pgTable, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 import { permissionGroups, users } from "./auth";
 
 // Tillägg (migration 0141): external programs an administrator installs under
@@ -32,9 +32,10 @@ export const plugins = pgTable("plugins", {
   apiKeyHash: varchar("api_key_hash", { length: 64 }).notNull().unique(),
   // The key's first characters, for display.
   apiKeyPrefix: varchar("api_key_prefix", { length: 12 }).notNull(),
-  // Kept in clear text: Nav signs every webhook and context token with it
-  // (like the SMTP password). Write-only in the API.
-  webhookSecret: varchar("webhook_secret", { length: 64 }).notNull(),
+  // Nav signs every webhook and context token with it (like the SMTP
+  // password), so it is stored sealed with SECRETS_KEY, not hashed
+  // (system/repository/secret-settings.ts, 0240). Write-only in the API.
+  webhookSecret: text("webhook_secret").notNull(),
   status: pluginStatusEnum("status").notNull().default("active"),
   installedBy: uuid("installed_by").references(() => users.id, { onDelete: "set null" }),
   installedAt: timestamp("installed_at", { withTimezone: true }).notNull().defaultNow(),
