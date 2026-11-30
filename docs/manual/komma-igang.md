@@ -271,7 +271,7 @@ Alla registerlistor (artiklar, kunder, leverantörer, ordrar, saldon, transaktio
 
 ## Artikelväljaren
 
-Där en artikel ska väljas (orderrader, tillverkningsorder, struktur) finns en **sökbar artikelväljare**: klicka i fältet så visas de första träffarna, skriv för att söka på artikelnummer eller benämning, välj med piltangenterna + Enter eller med klick.
+Där en artikel ska väljas (orderrader, tillverkningsorder, struktur) finns en **sökbar artikelväljare**: klicka i fältet så visas de första träffarna, skriv för att söka på artikelnummer eller benämning, välj med piltangenterna + Enter eller med klick. Du kan också söka på en leverantörs eller kunds artikelnummer; träffen visar då vems nummer det var, till exempel *Kundens art.nr VK-77 · Verkstaden AB*. Detsamma gäller artikelsökningen i **Sök eller gå till** (Ctrl+K).
 
 ## Tider (tt:mm)
 

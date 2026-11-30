@@ -2,6 +2,7 @@
 
 import { SearchPicker } from "./SearchPicker";
 import type { Article } from "../../lib/types";
+import { articleSearchMatchText } from "../../lib/articleSearchMatch";
 import styles from "./SearchPicker.module.css";
 
 // The closed field only needs the id (to highlight the current pick) and
@@ -62,6 +63,9 @@ export function ArticlePicker({
             {article.name}
             {article.isPhantom ? " · Fantom" : ""}
             {configurable && (article.configuratorMode === "variants" || article.configuratorMode === "to_order") ? " · Konfigurerbar" : ""}
+            {/* A hit on a supplier's or customer's article number: its own line,
+                so a narrow row picker does not cut it off after the benämning. */}
+            {article.searchMatch && <span className={styles.optionMatch}>{articleSearchMatchText(article.searchMatch)}</span>}
           </span>
         </>
       )}

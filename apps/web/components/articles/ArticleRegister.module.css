@@ -26,6 +26,12 @@
   font-size: 12px;
   color: var(--color-text-muted);
 }
+/* Why a search hit matched: a supplier's or customer's article number. */
+.searchMatch {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
 .bar {
   position: sticky;
   bottom: var(--app-statusbar-height);

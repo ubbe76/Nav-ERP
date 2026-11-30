@@ -29,6 +29,7 @@ import { ARTICLE_TYPE_LABELS, type Article, type ArticleGroup, type ArticleType,
 import shellStyles from "../../components/AppShell.module.css";
 import styles from "../../app/artiklar/page.module.css";
 import editStyles from "./ArticleRegister.module.css";
+import { articleSearchMatchText } from "../../lib/articleSearchMatch";
 import { GatedLink } from "../ui/GatedLink";
 import { HelpLink } from "../ui/HelpLink";
 import { Checkbox } from "../ui/Field";
@@ -531,7 +532,16 @@ export function ArticlesPageClient({
                   </>
                 );
               case "name":
-                if (!editable) return article.name;
+                if (!editable) {
+                  // A hit on a supplier's or customer's article number says which.
+                  if (!article.searchMatch) return article.name;
+                  return (
+                    <>
+                      {article.name}
+                      <span className={editStyles.searchMatch}>{articleSearchMatchText(article.searchMatch)}</span>
+                    </>
+                  );
+                }
                 return (
                   <div className={editStyles.nameCell}>
                     <div className={editStyles.control} data-draft={marked("name")}>

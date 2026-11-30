@@ -23,6 +23,7 @@ import {
 } from "../../lib/types";
 import { formatMoney, formatQuantity } from "../../lib/format";
 import { listOutlookMark } from "../../lib/deliveryRisk";
+import { articleSearchMatchText } from "../../lib/articleSearchMatch";
 import { SUPPLIER_CONFIRMATION_TEXT } from "../../lib/overviewCardRows";
 import type { MultiFilter } from "../../lib/listFilter";
 import {
@@ -254,7 +255,8 @@ export const SPLIT_LISTS: Record<string, SplitListConfig> = {
         // Programramen steg 3: the summary beside the list; Öppna artikelkort there.
         href: `/artiklar/register/${a.id}`,
         primary: a.name,
-        secondary: join(a.articleNumber, ARTICLE_TYPE_LABELS[a.type]),
+        // A hit on a supplier's or customer's article number says which.
+        secondary: join(a.articleNumber, ARTICLE_TYPE_LABELS[a.type], a.searchMatch && articleSearchMatchText(a.searchMatch)),
         status: a.active ? null : { label: "Inaktiv", tone: "draft" },
       };
     },
