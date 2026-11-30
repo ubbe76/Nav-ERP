@@ -159,7 +159,7 @@ export const MAIL_SKIP_TEXTS: Record<MailSkipReason, string> = {
   wrong_content: "innehållet är inte en PDF, JPEG eller PNG",
   empty: "tom fil",
   too_large: "större än 20 MB",
-  too_many_attachments: `fler än ${MAIL_MAX_ATTACHMENTS} fakturabilagor i brevet — lästes inte in`,
+  too_many_attachments: `fler än ${MAIL_MAX_ATTACHMENTS} bilagor i brevet — lästes inte in`,
 };
 
 // The letter's one outcome: imported when at least one attachment became a

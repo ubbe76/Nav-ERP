@@ -505,6 +505,24 @@ export function createAlertsService(deps: {
       ];
     },
 
+    // E-postlådan för ordererkännanden kunde inte läsas: the same rule for
+    // the confirmations' own box (invoice_scan_oc_mail_last_error).
+    async order_confirmation_mail_failed() {
+      const state = await repo.invoiceScanMailState("invoice_scan_oc_mail");
+      if (!state.enabled || !state.lastError) return [];
+      const since = state.lastSuccessAt ? stockholmNow(state.lastSuccessAt) : null;
+      return [
+        {
+          key: "order_confirmation_mail",
+          severity: "red" as const,
+          href: "/system/fakturaskanning",
+          primary: state.lastError,
+          secondary: since ? `Senast lästes lådan ${since.date} ${since.time}` : "Lådan har inte lästs någon gång",
+          date: state.lastRunAt ? stockholmNow(state.lastRunAt).date : null,
+        },
+      ];
+    },
+
     async plugin_delivery_failed() {
       const since = new Date(nowFn().getTime() - PLUGIN_FAILED_DAYS * DAY_MS);
       const rows = await repo.failedPluginDeliveries(since);

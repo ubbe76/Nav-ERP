@@ -261,6 +261,22 @@ const foldersDifferIssue = { message: INVOICE_SCAN_MAIL_FOLDERS_EQUAL_TEXT, path
 const secretSchema = (max: number, message: string) =>
   z.string().max(max).regex(/^[\x20-\x7E]*$/, message).nullable().optional();
 
+// One e-mail box's fields — the invoice inbox's (top level) and the order
+// confirmations' (orderConfirmationMail).
+const mailboxFields = {
+  mailEnabled: z.boolean().optional(),
+  mailHost: z.string().trim().max(255).nullable().optional(),
+  mailPort: blankSafe(z.coerce.number().int().min(1).max(65535)).optional(),
+  mailTls: z.boolean().optional(),
+  mailUser: z.string().trim().max(320).nullable().optional(),
+  mailPassword: secretSchema(500, "Lösenordet får bara innehålla vanliga tecken"),
+  mailFolder: z.string().trim().min(1).max(200).optional(),
+  mailProcessedFolder: z.string().trim().min(1).max(200).optional(),
+  mailIntervalMinutes: blankSafe(z.coerce.number().int().min(1).max(60)).optional(),
+};
+export const updateMailboxSettingsSchema = z.object(mailboxFields).strict().refine(foldersDiffer, foldersDifferIssue);
+export type UpdateMailboxSettingsInput = z.infer<typeof updateMailboxSettingsSchema>;
+
 export const updateInvoiceScanSettingsSchema = z
   .object({
     aiMode: z.enum(INVOICE_SCAN_AI_MODES).optional(),
@@ -269,15 +285,9 @@ export const updateInvoiceScanSettingsSchema = z
     aiApiKey: secretSchema(500, "API-nyckeln får bara innehålla vanliga tecken"),
     aiModel: z.enum(INVOICE_SCAN_AI_MODELS).optional(),
     poMatching: z.boolean().optional(),
-    mailEnabled: z.boolean().optional(),
-    mailHost: z.string().trim().max(255).nullable().optional(),
-    mailPort: blankSafe(z.coerce.number().int().min(1).max(65535)).optional(),
-    mailTls: z.boolean().optional(),
-    mailUser: z.string().trim().max(320).nullable().optional(),
-    mailPassword: secretSchema(500, "Lösenordet får bara innehålla vanliga tecken"),
-    mailFolder: z.string().trim().min(1).max(200).optional(),
-    mailProcessedFolder: z.string().trim().min(1).max(200).optional(),
-    mailIntervalMinutes: blankSafe(z.coerce.number().int().min(1).max(60)).optional(),
+    ...mailboxFields,
+    // Ordererkännanden: their own e-mail box (step 4 of the spec).
+    orderConfirmationMail: updateMailboxSettingsSchema.optional(),
   })
   .strict()
   .refine(foldersDiffer, foldersDifferIssue);
@@ -345,6 +355,21 @@ export interface InvoiceScanEinvoiceInfo {
   attachments: InvoiceScanEinvoiceAttachment[];
 }
 
+// One e-mail box as the settings page sees it (the password write-only).
+export interface MailboxSettingsView {
+  mailEnabled: boolean;
+  mailHost: string | null;
+  mailPort: number;
+  mailTls: boolean;
+  mailUser: string | null;
+  mailPasswordSet: boolean;
+  mailFolder: string;
+  mailProcessedFolder: string;
+  mailIntervalMinutes: number;
+  mailLastRunAt: string | null;
+  mailLastError: string | null;
+}
+
 export interface InvoiceScanSettingsView {
   aiMode: InvoiceScanAiMode;
   orderConfirmationAiMode: InvoiceScanAiMode;
@@ -362,4 +387,5 @@ export interface InvoiceScanSettingsView {
   mailIntervalMinutes: number;
   mailLastRunAt: string | null;
   mailLastError: string | null;
+  orderConfirmationMail: MailboxSettingsView;
 }

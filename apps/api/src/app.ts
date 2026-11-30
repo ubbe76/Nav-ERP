@@ -114,6 +114,7 @@ import { invoiceScanRoutes } from "./modules/purchase/routes/invoice-scan.routes
 import { createOrderConfirmationRepository } from "./modules/purchase/repository/order-confirmation.repository.js";
 import { createOrderConfirmationService } from "./modules/purchase/service/order-confirmation.service.js";
 import { orderConfirmationRoutes } from "./modules/purchase/routes/order-confirmation.routes.js";
+import { createOrderConfirmationMailService } from "./modules/purchase/service/order-confirmation-mail.service.js";
 import type { InvoiceInterpreterFactory } from "./modules/purchase/service/invoice-scan/invoice-interpreter.js";
 import type { InvoiceMailboxFactory } from "./modules/purchase/service/invoice-scan/invoice-mailbox.js";
 import { createSupplierPaymentRepository } from "./modules/purchase/repository/supplier-payment.repository.js";
@@ -608,12 +609,14 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   // Ordererkännanden: the supplier's order confirmation applied to the
   // purchase order in the purchase repository's one transaction; the invoice
   // scan's identity readers for the rules.
+  const orderConfirmationRepository = createOrderConfirmationRepository(database);
   const orderConfirmationService = createOrderConfirmationService({
-    repo: createOrderConfirmationRepository(database),
+    repo: orderConfirmationRepository,
     applyToOrder: (orderId, plan, finish) => purchaseRepository.applyOrderConfirmation(orderId, plan, finish),
     identities: {
       supplierIdentities: () => invoiceScanRepository.supplierIdentities(),
       purchaseOrderPrefix: () => invoiceScanRepository.purchaseOrderPrefix(),
+      knownSenderAddresses: () => invoiceScanRepository.knownSenderAddresses(),
     },
     company: systemService,
     articles: articleService,
@@ -653,6 +656,16 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     log: (msg, extra) => app.log.error(extra ?? {}, msg),
   });
   app.decorate("invoiceScanMail", invoiceScanMailService);
+  // Ordererkännanden: their own e-mail box, the same job.
+  const orderConfirmationMailService = createOrderConfirmationMailService({
+    repo: orderConfirmationRepository,
+    settings: invoiceScanSettingsService,
+    confirmations: orderConfirmationService,
+    mailboxes: options.invoiceMailboxes,
+    audit: auditRepository,
+    log: (msg, extra) => app.log.error(extra ?? {}, msg),
+  });
+  app.decorate("orderConfirmationMail", orderConfirmationMailService);
   // articleService is the price writer for "Sätt standardpris"/"Sätt
   // försäljningspris" on a saved calculation — injected so the standard cost
   // travels the same path the article card uses and gets its history row.
@@ -1204,7 +1217,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
         await registerModule(
           protectedRoutes,
           invoiceScanRoutes,
-          { service: invoiceScanService, settings: invoiceScanSettingsService, mail: invoiceScanMailService },
+          { service: invoiceScanService, settings: invoiceScanSettingsService, mail: invoiceScanMailService, orderConfirmationMail: orderConfirmationMailService },
           { read: office, write: ["inkop"] }
         );
         await registerModule(protectedRoutes, orderConfirmationRoutes, { service: orderConfirmationService }, { read: office, write: ["inkop"] });

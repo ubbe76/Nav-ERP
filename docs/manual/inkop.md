@@ -408,6 +408,7 @@ Det finns två vägar in:
 
 - **Inköp → Ordererkännanden.** Dra och släpp filerna på uppladdningsytan eller klicka **Ladda upp filer** (PDF, JPEG eller PNG, högst 20 MB per fil och högst 20 åt gången). Nav letar upp leverantören och inköpsordern ur texten.
 - **Läs in ordererkännande…** i knappraden på inköpsorderkortet (när ordern är Utkast, Skickad, Bekräftad eller Delvis mottagen). Du väljer filen och hamnar direkt på granskningen med den ordern vald. Finns samma fil redan tar Nav dig till den befintliga posten.
+- **E-post.** Med en egen e-postlåda för ordererkännanden (System → Fakturaskanning, se [E-postlåda för ordererkännanden](/hjalp/system#e-postlada-for-ordererkannanden)) läses bifogade ordererkännanden in av sig själva, med källan **E-post**.
 
 Varje fil får ett eget **OE**-nummer. Listan har flikarna **Att granska**, **Inlästa**, **Avvisade** och **Alla**, ett filter på **Källa** (**Uppladdad**, **Från inköpsordern**, **E-post**) och kolumnerna **Nr**, **Inkommen**, **Källa**, **Fil**, **Leverantör**, **Inköpsorder** (länk till ordern), **Lev. ordernr**, **Leveransdatum** och **Status** (**Ny**, **Tolkad**, **Inläst**, **Avvisad**).
 

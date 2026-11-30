@@ -32,6 +32,7 @@ describe("the catalog", () => {
       "email_failed",
       "plugin_delivery_failed",
       "invoice_scan_mail_failed",
+      "order_confirmation_mail_failed",
       "recurring_verification_failed",
       "sales_order_late",
       "sales_order_delivery_risk",
@@ -100,7 +101,12 @@ describe("visibleKinds", () => {
     const all = user(["artiklar", "inkop", "forsaljning", "tillverkning", "lager", "personal", "kvalitet", "ekonomi", "rapporter"]);
     expect(visibleKinds(all)).toEqual(
       ALERT_KIND_CATALOG.map((d) => d.kind).filter(
-        (k) => k !== "email_failed" && k !== "plugin_delivery_failed" && k !== "invoice_scan_mail_failed" && k !== "einvoice_receive_failed"
+        (k) =>
+          k !== "email_failed" &&
+          k !== "plugin_delivery_failed" &&
+          k !== "invoice_scan_mail_failed" &&
+          k !== "order_confirmation_mail_failed" &&
+          k !== "einvoice_receive_failed"
       )
     );
   });

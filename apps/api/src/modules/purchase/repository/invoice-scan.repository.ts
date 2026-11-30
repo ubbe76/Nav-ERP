@@ -23,6 +23,7 @@ import { listSortOrder } from "../../system/repository/list-sort.js";
 import { ilikePattern, type InvoiceScanHintField, type InvoiceScanMailOutcome, type InvoiceScanSource, type InvoiceScanStatus, type ListInvoiceScansQuery } from "@navet/shared";
 import { getNextOrderNumber, NumberSeriesNotConfiguredError } from "../../system/service/number-series.js";
 import { isUniqueViolation } from "../../system/service/db-errors.js";
+import { mailJobState } from "./mail-job-state.js";
 
 // Fakturaskanning — the inbox's repository (spec §1). Listings never select
 // `data`; the file is read on its own (readFile) or under the conversion's
@@ -196,6 +197,8 @@ const createdColumns = {
 };
 
 export function createInvoiceScanRepository(db: Db) {
+  // The e-mail job's lease and run stamps (mail-job-state.ts).
+  const mailJob = mailJobState(db, { lease: MAIL_LEASE_KEY, lastRun: MAIL_RUN_KEY, lastError: MAIL_ERROR_KEY, lastSuccess: MAIL_SUCCESS_KEY });
   // The list's columns: the scan without its file, the matched supplier's
   // name and the created supplier invoice's LF- number and values.
   const listSelect = () =>
@@ -268,44 +271,20 @@ export function createInvoiceScanRepository(db: Db) {
     // The job's lease (same atomic-upsert pattern as the e-invoice status
     // job): a run holds it at most ttlMs; one that dies lets it expire.
     async claimMailLease(now: Date, ttlMs: number): Promise<string | null> {
-      const until = new Date(now.getTime() + ttlMs).toISOString();
-      const rows = await db.execute(sql`
-        INSERT INTO system_settings (key, value) VALUES (${MAIL_LEASE_KEY}, ${until})
-        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
-        WHERE system_settings.value = '' OR system_settings.value::timestamptz <= ${now.toISOString()}::timestamptz
-        RETURNING key`);
-      return rows.length > 0 ? until : null;
+      return mailJob.claim(now, ttlMs);
     },
 
-    // Extends the run's lease to `next`, only while it is still `until` (ours):
-    // the new value, or null when another run has taken over.
+    // Extends the run's lease to `next`, only while it is still `until` (ours).
     async renewMailLease(until: string, next: Date): Promise<string | null> {
-      const value = next.toISOString();
-      const rows = await db
-        .update(systemSettings)
-        .set({ value })
-        .where(and(eq(systemSettings.key, MAIL_LEASE_KEY), eq(systemSettings.value, until)))
-        .returning({ key: systemSettings.key });
-      return rows.length > 0 ? value : null;
+      return mailJob.renew(until, next);
     },
 
-    // Owner-checked: only the run that wrote `until` releases.
     async releaseMailLease(until: string) {
-      await db.delete(systemSettings).where(and(eq(systemSettings.key, MAIL_LEASE_KEY), eq(systemSettings.value, until)));
+      await mailJob.release(until);
     },
 
-    // After every run: when it ran, and its error as Swedish text (null =
-    // it went through, which also stamps the last successful read).
     async stampMailRun(at: Date, error: string | null) {
-      const upsert = (key: string, value: string) =>
-        db.insert(systemSettings).values({ key, value }).onConflictDoUpdate({ target: systemSettings.key, set: { value } });
-      await upsert(MAIL_RUN_KEY, at.toISOString());
-      if (error === null) {
-        await db.delete(systemSettings).where(eq(systemSettings.key, MAIL_ERROR_KEY));
-        await upsert(MAIL_SUCCESS_KEY, at.toISOString());
-      } else {
-        await upsert(MAIL_ERROR_KEY, error);
-      }
+      await mailJob.stamp(at, error);
     },
 
     async list(query: ListInvoiceScansQuery) {

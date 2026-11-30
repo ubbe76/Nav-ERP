@@ -214,6 +214,21 @@ export const INVOICE_SCAN_MAIL_FOLDER_DEFAULT = "INBOX";
 export const INVOICE_SCAN_MAIL_PROCESSED_FOLDER_DEFAULT = "Nav/Inlästa";
 export const INVOICE_SCAN_MAIL_INTERVAL_DEFAULT = 5;
 
+// One IMAP mailbox as the API shows it (the password is write-only).
+export interface MailboxSettings {
+  mailEnabled: boolean;
+  mailHost: string | null;
+  mailPort: number;
+  mailTls: boolean;
+  mailUser: string | null;
+  mailPasswordSet: boolean;
+  mailFolder: string;
+  mailProcessedFolder: string;
+  mailIntervalMinutes: number;
+  mailLastRunAt: string | null;
+  mailLastError: string | null;
+}
+
 export interface InvoiceScanSettings {
   aiMode: InvoiceScanAiMode;
   orderConfirmationAiMode: InvoiceScanAiMode;
@@ -231,6 +246,8 @@ export interface InvoiceScanSettings {
   mailIntervalMinutes: number;
   mailLastRunAt: string | null;
   mailLastError: string | null;
+  // The ordererkännanden mailbox (nested; the invoice box is the flat fields).
+  orderConfirmationMail: MailboxSettings;
 }
 
 export type InvoiceScanMailOutcome = "imported" | "no_attachment" | "duplicate" | "too_large" | "unsupported" | "error";

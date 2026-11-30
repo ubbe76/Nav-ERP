@@ -193,7 +193,7 @@ Det som skickas till AI-tjänsten är **fakturafilen och företagets namn och or
 
 **Matcha mot inköpsorder** (förval på) låter tolkningen föreslå vilken inlevererad inköpsorder fakturan hör till och koppla fakturans rader till orderraderna. Av ger inga inköpsordersförslag, och raderna från AI blir fria rader utan koppling till artiklar.
 
-### E-postlåda
+### E-postlåda för fakturor
 
 Nav kan läsa en IMAP-låda och lägga bifogade fakturor i Fakturainkorgen. Använd gärna en egen låda för fakturor.
 
@@ -208,7 +208,13 @@ Under fälten visas **Senaste körning** och, om den misslyckades, orsaken; avis
 
 ### Senast lästa brev
 
-Listan **Senast lästa brev** visar de senaste breven som lästes: **Körd**, **Avsändare**, **Ämne**, **Resultat** och **Detalj** med länk till fakturorna som skapades. Resultatet är **Inläst**, **Ingen bilaga**, **Fanns redan** (samma fil fanns i inkorgen), **För stor**, **Filtypen stöds inte** (t.ex. XML) eller **Fel**. **Uppdatera** hämtar listan igen.
+Listan **Senast lästa brev (fakturor)** visar de senaste breven som lästes: **Körd**, **Avsändare**, **Ämne**, **Resultat** och **Detalj** med länk till fakturorna som skapades. Resultatet är **Inläst**, **Ingen bilaga**, **Fanns redan** (samma fil fanns i inkorgen), **För stor**, **Filtypen stöds inte** (t.ex. XML) eller **Fel**. **Uppdatera** hämtar listan igen.
+
+### E-postlåda för ordererkännanden
+
+Leverantörernas ordererkännanden kan komma till en egen IMAP-låda, till exempel `order@…`, som Nav läser på samma sätt som fakturalådan och lägger i [Ordererkännanden](/hjalp/inkop#ordererkannanden). Använd en annan adress än fakturalådan — då hamnar fakturor och ordererkännanden aldrig i fel inkorg.
+
+Fälten är desamma som för fakturalådan: **Aktiverad**, **Server**, **Anslutning**, **Port**, **Användare**, **Lösenord**, **Mapp**, **Mapp för inlästa** och **Intervall (minuter)**, med samma regler för lösenordet och mapparna, samma gränser per körning och egen **Testa anslutning**. Breven listas i **Senast lästa brev (ordererkännanden)**, där **Fanns redan** betyder att samma fil redan fanns bland ordererkännandena och länken **Öppna ordererkännande** går till posten. Varje bifogad PDF (eller foto, när brevet saknar PDF) blir ett eget **OE**-nummer som tolkas direkt. Med **Läge för ordererkännanden** **Automatiskt när reglerna inte räcker** tolkas den med AI på samma villkor som fakturorna från e-post: bara när avsändaren är känd och verifierad. Misslyckas en körning visas orsaken under fälten och aviseringen **E-postlådan för ordererkännanden kunde inte läsas** pekar hit.
 
 ## Bank
 

@@ -79,7 +79,11 @@ app
     // (1–60 minutes) holds; the job itself checks the interval, whether the
     // box is turned on and its lease (invoice_scan_mail_lease_until).
     invoiceMailScheduler = startScheduler(
-      [{ name: "invoice_scan_mail", run: () => app.invoiceScanMail.runMailIfDue() }],
+      [
+        { name: "invoice_scan_mail", run: () => app.invoiceScanMail.runMailIfDue() },
+        // Ordererkännanden: their own box, the same job (invoice_scan_oc_mail_*).
+        { name: "order_confirmation_mail", run: () => app.orderConfirmationMail.runMailIfDue() },
+      ],
       { intervalMs: 60_000, firstDelayMs: 75_000, log: (msg, extra) => app.log.error(extra ?? {}, msg) }
     );
     return printSetupCode();
