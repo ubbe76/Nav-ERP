@@ -5,6 +5,7 @@ import type { DocumentRateSourceValue } from "./currency";
 import type { DocumentLanguage } from "./documentLanguage";
 import type { MailSignatureCompanyField } from "./mailSignature";
 import type { Permission } from "./permissions";
+import type { PurchaseOrderConfirmationRef } from "./orderConfirmation";
 import type { MarkupLevel } from "./markupLevels";
 import type { TerminalPrintWorkOrder } from "./terminalPrint";
 import type { VatBoxSetting, VatDeclarationBoxes, VatReportingPeriod } from "./vatBoxes";
@@ -1126,6 +1127,8 @@ export interface PurchaseOrder extends DocumentTermsFields {
   // GET :id only: who a sent order goes to — the supplier's E-post för
   // inköpsorder, else its huvudkontakt's address, else its E-post.
   defaultRecipient?: string | null;
+  // GET :id only: the order confirmations read for this order, newest first.
+  orderConfirmations?: PurchaseOrderConfirmationRef[];
   // GET :id only: the supplier's Momskod (förval, else derived from its
   // country — `derived`) and the VAT it charges with it (0 for EU, omvänd
   // moms, momsfritt). Live; null only with an empty code register.
@@ -4222,6 +4225,7 @@ export type NumberSeriesKey =
   | "stock_count"
   | "quote"
   | "invoice_scan"
+  | "order_confirmation"
   | "deviation"
   | "serial";
 
@@ -4246,6 +4250,7 @@ export const NUMBER_SERIES_LABELS: Record<NumberSeriesKey, string> = {
   shipment: "Försändelse",
   stock_count: "Inventering",
   invoice_scan: "Fakturainkorg",
+  order_confirmation: "Ordererkännande",
   deviation: "Avvikelse",
 };
 
@@ -5939,6 +5944,8 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   // Fakturaskanning.
   invoice_scan: "Fakturainkorg",
   invoice_scan_settings: "Fakturaskanningsinställningar",
+  // Ordererkännanden.
+  order_confirmation: "Ordererkännande",
   theme: "Tema",
   plugin: "Tillägg",
 };
@@ -5998,6 +6005,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   closed: "Stängd",
   // Inköpsorder: the last receipt (or a row change) left nothing to receive.
   closed_automatically: "Stängd automatiskt",
+  order_confirmation_applied: "Ordererkännande inläst",
   rows_follow_confirmed: "Raderna följer orderns bekräftade datum",
   completed: "Färdigrapporterad",
   posted: "Bokförd",

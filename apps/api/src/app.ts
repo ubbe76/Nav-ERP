@@ -111,6 +111,9 @@ import { createInvoiceScanService } from "./modules/purchase/service/invoice-sca
 import { createInvoiceScanSettingsService } from "./modules/purchase/service/invoice-scan-settings.service.js";
 import { createInvoiceScanMailService } from "./modules/purchase/service/invoice-scan-mail.service.js";
 import { invoiceScanRoutes } from "./modules/purchase/routes/invoice-scan.routes.js";
+import { createOrderConfirmationRepository } from "./modules/purchase/repository/order-confirmation.repository.js";
+import { createOrderConfirmationService } from "./modules/purchase/service/order-confirmation.service.js";
+import { orderConfirmationRoutes } from "./modules/purchase/routes/order-confirmation.routes.js";
 import type { InvoiceInterpreterFactory } from "./modules/purchase/service/invoice-scan/invoice-interpreter.js";
 import type { InvoiceMailboxFactory } from "./modules/purchase/service/invoice-scan/invoice-mailbox.js";
 import { createSupplierPaymentRepository } from "./modules/purchase/repository/supplier-payment.repository.js";
@@ -569,8 +572,9 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     systemService,
     planReader
   );
+  const purchaseRepository = createPurchaseRepository(database, { lockOn: postingPeriodLockOn });
   const purchaseService = createPurchaseService(
-    createPurchaseRepository(database, { lockOn: postingPeriodLockOn }),
+    purchaseRepository,
     registerService,
     mailService,
     documentPdfService,
@@ -600,6 +604,24 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     repo: invoiceScanRepository,
     audit: auditRepository,
     interpreters: options.invoiceInterpreters,
+  });
+  // Ordererkännanden: the supplier's order confirmation applied to the
+  // purchase order in the purchase repository's one transaction; the invoice
+  // scan's identity readers for the rules.
+  const orderConfirmationService = createOrderConfirmationService({
+    repo: createOrderConfirmationRepository(database),
+    applyToOrder: (orderId, plan, finish) => purchaseRepository.applyOrderConfirmation(orderId, plan, finish),
+    identities: {
+      supplierIdentities: () => invoiceScanRepository.supplierIdentities(),
+      purchaseOrderPrefix: () => invoiceScanRepository.purchaseOrderPrefix(),
+    },
+    company: systemService,
+    articles: articleService,
+    settings: invoiceScanSettingsService,
+    interpreters: options.invoiceInterpreters,
+    claimAutomaticAiCall: (day, max) => invoiceScanRepository.claimAutomaticAiCall(day, max),
+    audit: auditRepository,
+    log: (msg, extra) => app.log.error(extra ?? {}, msg),
   });
   // E-faktura, mottagning: the inbox reads a received post's original
   // through the einvoice module, which is built after purchase — bound late
@@ -1185,6 +1207,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
           { service: invoiceScanService, settings: invoiceScanSettingsService, mail: invoiceScanMailService },
           { read: office, write: ["inkop"] }
         );
+        await registerModule(protectedRoutes, orderConfirmationRoutes, { service: orderConfirmationService }, { read: office, write: ["inkop"] });
         await registerModule(protectedRoutes, supplierPaymentRoutes, { service: supplierPaymentService }, { read: office, write: ["inkop"] });
         await registerModule(protectedRoutes, bankSettingsRoutes, { service: bankSettingsService }, { read: ["inkop", "forsaljning", "ekonomi"], write: ["admin"] });
         await registerModule(protectedRoutes, paymentBatchRoutes, { service: paymentBatchService }, { read: ["inkop", "ekonomi"], write: ["inkop"] });

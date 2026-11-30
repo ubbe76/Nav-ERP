@@ -20,6 +20,10 @@ const UNBOUNDED_OK = new Set([
   // body — the draft it becomes is written through the bounded LF schemas.
   "invoiceScanRowSchema",
   "invoiceScanResultSchema",
+  // Ordererkännanden: the same — what is applied goes through the bounded
+  // applyOrderConfirmationSchema.
+  "orderConfirmationRowSchema",
+  "orderConfirmationResultSchema",
 ]);
 // Bounded by a refine the walker cannot read: one of 0, 6, 12 or 25 (isVatRate).
 const BOUNDED_BY_REFINE = new Set<z.ZodTypeAny>([shared.vatRateSchema, shared.postingVatRateSchema]);

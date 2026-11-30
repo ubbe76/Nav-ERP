@@ -228,6 +228,7 @@ describe("/settings/invoice-scan", () => {
     const defaults = await app.inject({ url: "/api/v1/settings/invoice-scan", headers: { cookie: admin } });
     expect(defaults.json()).toEqual({
       aiMode: "off",
+      orderConfirmationAiMode: "off",
       aiApiKeySet: false,
       aiModel: "claude-opus-5-5",
       poMatching: true,

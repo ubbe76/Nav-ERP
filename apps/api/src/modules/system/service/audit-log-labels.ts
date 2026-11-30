@@ -53,6 +53,8 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   // Fakturaskanning.
   invoice_scan: "Fakturainkorg",
   invoice_scan_settings: "Fakturaskanningsinställningar",
+  // Ordererkännanden.
+  order_confirmation: "Ordererkännande",
   theme: "Tema",
   plugin: "Tillägg",
 };
@@ -109,6 +111,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   closed: "Stängd",
   // Inköpsorder: the last receipt (or a row change) left nothing to receive.
   closed_automatically: "Stängd automatiskt",
+  order_confirmation_applied: "Ordererkännande inläst",
   rows_follow_confirmed: "Raderna följer orderns bekräftade datum",
   completed: "Färdigrapporterad",
   posted: "Bokförd",

@@ -104,6 +104,8 @@ import { loadVatCodeBook } from "../../economy/repository/vat-codes.js";
 import { resolveDimensions, type DimensionInput, type ResolveDimensionsOptions } from "../../economy/service/dimension-check.js";
 import { purchaseRowArrivalDate } from "../../planning/repository/effective-dates.js";
 import { listSortOrder } from "../../system/repository/list-sort.js";
+import { confirmFill } from "../service/confirm-fill.js";
+import { orderConfirmationsOfOrder } from "./order-confirmations-of-order.js";
 
 export type ReceiveGoodsResult =
   // batchNumber (#8): the batch the goods were booked in — null for an
@@ -160,6 +162,46 @@ export type PurchaseRowMutationResult =
   // The order left the editable statuses between the service's read and the
   // row lock (received, closed or cancelled meanwhile).
   | { ok: false; reason: "invalid_status"; status: PurchaseOrderStatus };
+
+// Ordererkännanden: what applying a confirmation writes (applyOrderConfirmation).
+// Quantities and prices in the article's base unit, as the row columns.
+export interface OrderConfirmationApplyPlan {
+  supplierOrderNumber?: string | null;
+  confirmedDeliveryDate?: string | null;
+  rows: { rowId: string; confirmedDeliveryDate?: string | null; quantity?: number; unitPrice?: number }[];
+  confirm: boolean;
+}
+
+export interface OrderConfirmationAppliedRow {
+  rowId: string;
+  articleNumber: string;
+  before: { quantity: string; unitPrice: string; confirmedDeliveryDate: string | null };
+  after: { quantity: string; unitPrice: string; confirmedDeliveryDate: string | null };
+}
+
+export type OrderConfirmationApplyResult =
+  | {
+      ok: true;
+      orderNumber: string;
+      statusBefore: PurchaseOrderStatus;
+      status: PurchaseOrderStatus;
+      revisionBumped: boolean;
+      header: {
+        before: { supplierOrderNumber: string | null; confirmedDeliveryDate: string | null };
+        after: { supplierOrderNumber: string | null; confirmedDeliveryDate: string | null };
+      };
+      // The rows whose date, quantity or price changed.
+      rows: OrderConfirmationAppliedRow[];
+      // What the Bekräfta fill added (as confirmOrder's audit detail).
+      filled: { orderDate: string | null; rows: { articleNumber: string; confirmedDeliveryDate: string }[] };
+    }
+  | { ok: false; reason: "order_not_found" | "confirmation_not_open" }
+  | { ok: false; reason: "invalid_status"; status: PurchaseOrderStatus }
+  | { ok: false; reason: "row_not_found" | "quantity_below_received"; rowId: string };
+
+// Rolls applyOrderConfirmation's transaction back when the confirmation is
+// no longer new/interpreted (applied or rejected meanwhile).
+class ConfirmationNotOpen extends Error {}
 
 // Rows are editable in these statuses only — re-checked under the order lock
 // by every row write (the service's own check reads unlocked).
@@ -996,6 +1038,11 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
       });
     },
 
+    // Ordererkännanden: the card's Dokument tab.
+    async orderConfirmations(id: string) {
+      return orderConfirmationsOfOrder(db, id);
+    },
+
     async findPurchaseOrderById(id: string) {
       const [row] = await db
         .select({
@@ -1280,17 +1327,14 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           .for("update");
         if (!order || (order.status !== "draft" && order.status !== "sent")) return null;
 
-        const orderDate = order.confirmedDeliveryDate === null ? order.expectedDeliveryDate : null;
-        const confirmedRows =
-          order.confirmedDeliveryDate !== null
-            ? []
-            : rows.filter(
-                (r) =>
-                  r.confirmedDeliveryDate === null &&
-                  r.expectedDeliveryDate !== null &&
-                  r.expectedDeliveryDate !== orderDate &&
-                  Number(r.quantityReceived) < Number(r.quantityOrdered)
-              );
+        // The one fill rule (confirm-fill.ts), shared with applying an order
+        // confirmation.
+        const fill = confirmFill(
+          order,
+          rows.map((r) => ({ ...r, quantityOrdered: Number(r.quantityOrdered), quantityReceived: Number(r.quantityReceived) }))
+        );
+        const orderDate = fill.orderDate;
+        const confirmedRows = rows.filter((r) => fill.rowIds.includes(r.id));
         if (confirmedRows.length > 0) {
           await tx
             .update(purchaseOrderRows)
@@ -1315,6 +1359,165 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           },
         };
       });
+    },
+
+    // Ordererkännanden: Bekräfta ordern — the reviewer's choices applied in
+    // ONE transaction. The order's rows (sorted on id, FOR UPDATE) → the
+    // order (FOR UPDATE), the row → order order of updateRow and the receipt;
+    // the status again under the lock (an open order). Then the supplier's
+    // number and the dates (header and rows), quantity and price on the rows
+    // the reviewer chose (base unit — the service converted them, a quantity
+    // never below received), the Bekräfta fill and Bekräftad when `confirm`
+    // and the order is Utkast/Skickad, one revision when a quantity or price
+    // changed, the received status recomputed when a quantity changed on a
+    // partly received order. `finish` runs last in the same transaction (the
+    // confirmation marked applied); false rolls everything back.
+    async applyOrderConfirmation(
+      orderId: string,
+      plan: OrderConfirmationApplyPlan,
+      finish: (tx: Tx) => Promise<boolean>
+    ): Promise<OrderConfirmationApplyResult> {
+      try {
+        return await db.transaction(async (tx): Promise<OrderConfirmationApplyResult> => {
+          const rows = await tx
+            .select({
+              id: purchaseOrderRows.id,
+              articleNumber: articles.articleNumber,
+              quantityOrdered: purchaseOrderRows.quantityOrdered,
+              quantityReceived: purchaseOrderRows.quantityReceived,
+              unitPrice: purchaseOrderRows.unitPrice,
+              expectedDeliveryDate: purchaseOrderRows.expectedDeliveryDate,
+              confirmedDeliveryDate: purchaseOrderRows.confirmedDeliveryDate,
+            })
+            .from(purchaseOrderRows)
+            .innerJoin(articles, eq(articles.id, purchaseOrderRows.articleId))
+            .where(eq(purchaseOrderRows.purchaseOrderId, orderId))
+            .orderBy(asc(purchaseOrderRows.id))
+            .for("update", { of: purchaseOrderRows });
+          const [order] = await tx
+            .select({
+              status: purchaseOrders.status,
+              orderNumber: purchaseOrders.orderNumber,
+              expectedDeliveryDate: purchaseOrders.expectedDeliveryDate,
+              confirmedDeliveryDate: purchaseOrders.confirmedDeliveryDate,
+              supplierOrderNumber: purchaseOrders.supplierOrderNumber,
+            })
+            .from(purchaseOrders)
+            .where(eq(purchaseOrders.id, orderId))
+            .for("update");
+          if (!order) return { ok: false, reason: "order_not_found" };
+          if (!PURCHASE_ORDER_OPEN_STATUSES.includes(order.status)) return { ok: false, reason: "invalid_status", status: order.status };
+
+          const byId = new Map(rows.map((r) => [r.id, r]));
+          for (const change of plan.rows) {
+            const row = byId.get(change.rowId);
+            if (!row) return { ok: false, reason: "row_not_found", rowId: change.rowId };
+            if (change.quantity !== undefined && change.quantity < Number(row.quantityReceived)) {
+              return { ok: false, reason: "quantity_below_received", rowId: change.rowId };
+            }
+          }
+
+          // The rows: dates, and quantity/price only where they change.
+          const changedRows: OrderConfirmationAppliedRow[] = [];
+          let contentChanged = false;
+          let quantityChanged = false;
+          const after = new Map(rows.map((r) => [r.id, { ...r }]));
+          for (const change of plan.rows) {
+            const row = byId.get(change.rowId)!;
+            const set: { confirmedDeliveryDate?: string | null; quantityOrdered?: string; unitPrice?: string } = {};
+            if (change.confirmedDeliveryDate !== undefined && change.confirmedDeliveryDate !== row.confirmedDeliveryDate) {
+              set.confirmedDeliveryDate = change.confirmedDeliveryDate;
+            }
+            if (change.quantity !== undefined && round4(change.quantity) !== round4(Number(row.quantityOrdered))) {
+              set.quantityOrdered = String(change.quantity);
+              quantityChanged = true;
+            }
+            if (change.unitPrice !== undefined && round4(change.unitPrice) !== round4(Number(row.unitPrice))) {
+              set.unitPrice = String(change.unitPrice);
+            }
+            if (Object.keys(set).length === 0) continue;
+            if (set.quantityOrdered !== undefined || set.unitPrice !== undefined) contentChanged = true;
+            const [updated] = await tx.update(purchaseOrderRows).set(set).where(eq(purchaseOrderRows.id, row.id)).returning();
+            after.set(row.id, { ...row, ...updated!, articleNumber: row.articleNumber });
+            changedRows.push({
+              rowId: row.id,
+              articleNumber: row.articleNumber,
+              before: { quantity: row.quantityOrdered, unitPrice: row.unitPrice, confirmedDeliveryDate: row.confirmedDeliveryDate },
+              after: { quantity: updated!.quantityOrdered, unitPrice: updated!.unitPrice, confirmedDeliveryDate: updated!.confirmedDeliveryDate },
+            });
+          }
+
+          // The header: the supplier's number and the order's date.
+          const header: { supplierOrderNumber?: string | null; confirmedDeliveryDate?: string | null } = {};
+          if (plan.supplierOrderNumber !== undefined && plan.supplierOrderNumber !== order.supplierOrderNumber) {
+            header.supplierOrderNumber = plan.supplierOrderNumber;
+          }
+          if (plan.confirmedDeliveryDate !== undefined && plan.confirmedDeliveryDate !== order.confirmedDeliveryDate) {
+            header.confirmedDeliveryDate = plan.confirmedDeliveryDate;
+          }
+          const confirmedNow = plan.confirmedDeliveryDate !== undefined ? plan.confirmedDeliveryDate : order.confirmedDeliveryDate;
+
+          // Bekräftad: the Bekräfta fill for what the confirmation left undated.
+          let filled: { orderDate: string | null; rows: { articleNumber: string; confirmedDeliveryDate: string }[] } = { orderDate: null, rows: [] };
+          const confirms = plan.confirm && (order.status === "draft" || order.status === "sent");
+          if (confirms) {
+            const fill = confirmFill(
+              { expectedDeliveryDate: order.expectedDeliveryDate, confirmedDeliveryDate: confirmedNow },
+              [...after.values()].map((r) => ({
+                id: r.id,
+                expectedDeliveryDate: r.expectedDeliveryDate,
+                confirmedDeliveryDate: r.confirmedDeliveryDate,
+                quantityOrdered: Number(r.quantityOrdered),
+                quantityReceived: Number(r.quantityReceived),
+              }))
+            );
+            if (fill.rowIds.length > 0) {
+              await tx
+                .update(purchaseOrderRows)
+                .set({ confirmedDeliveryDate: sql`${purchaseOrderRows.expectedDeliveryDate}` })
+                .where(inArray(purchaseOrderRows.id, fill.rowIds));
+            }
+            if (fill.orderDate !== null) header.confirmedDeliveryDate = fill.orderDate;
+            filled = {
+              orderDate: fill.orderDate,
+              rows: fill.rowIds.map((id) => ({ articleNumber: after.get(id)!.articleNumber, confirmedDeliveryDate: after.get(id)!.expectedDeliveryDate! })),
+            };
+          }
+
+          await tx
+            .update(purchaseOrders)
+            .set({
+              ...header,
+              ...(confirms ? { status: "confirmed" as const, confirmedAt: sql`coalesce(${purchaseOrders.confirmedAt}, now())` } : {}),
+              ...(contentChanged ? { revision: sql`${purchaseOrders.revision} + 1` } : {}),
+              updatedAt: new Date(),
+            })
+            .where(eq(purchaseOrders.id, orderId));
+          // Lowering a quantity on a partly received order can complete it.
+          const status = quantityChanged && order.status === "partially_received" ? await recomputePartiallyReceived(tx, orderId) : confirms ? "confirmed" : order.status;
+
+          if (!(await finish(tx))) throw new ConfirmationNotOpen();
+          return {
+            ok: true,
+            orderNumber: order.orderNumber,
+            statusBefore: order.status,
+            status,
+            revisionBumped: contentChanged,
+            header: {
+              before: { supplierOrderNumber: order.supplierOrderNumber, confirmedDeliveryDate: order.confirmedDeliveryDate },
+              after: {
+                supplierOrderNumber: header.supplierOrderNumber !== undefined ? header.supplierOrderNumber : order.supplierOrderNumber,
+                confirmedDeliveryDate: header.confirmedDeliveryDate !== undefined ? header.confirmedDeliveryDate : order.confirmedDeliveryDate,
+              },
+            },
+            rows: changedRows,
+            filled,
+          };
+        });
+      } catch (err) {
+        if (err instanceof ConfirmationNotOpen) return { ok: false, reason: "confirmation_not_open" };
+        throw err;
+      }
     },
 
     // fromStatuses: only from one of those (null when the order has moved

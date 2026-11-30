@@ -1,5 +1,6 @@
 import type { InvoiceScanAiModel } from "@navet/shared";
 import type { AiInvoiceFields } from "./ai-fields.js";
+import type { AiOrderConfirmationFields } from "../order-confirmation/ai-fields.js";
 
 // Fakturaskanning — the ONE seam between Nav and an AI interpretation
 // (spec §3.5). The inbox service only ever speaks this format;
@@ -32,8 +33,17 @@ export interface AiInterpretation {
   truncated: boolean;
 }
 
+// Ordererkännanden (step 3): the same call shape for a supplier's order
+// confirmation — the same file, the same context, its own fields.
+export interface AiOrderConfirmationInterpretation {
+  fields: AiOrderConfirmationFields;
+  // Cut off at max_tokens: the head fields survived, the rows are empty.
+  truncated: boolean;
+}
+
 export interface InvoiceInterpreter {
   interpret(file: InvoiceInterpreterFile, context: InvoiceInterpreterContext): Promise<AiInterpretation>;
+  interpretOrderConfirmation(file: InvoiceInterpreterFile, context: InvoiceInterpreterContext): Promise<AiOrderConfirmationInterpretation>;
   // Testa anslutning: a minimal call with the key and model; throws
   // InvoiceInterpreterError on any failure.
   testConnection(): Promise<void>;

@@ -56,7 +56,7 @@ export type ScanConfidence = (typeof SCAN_CONFIDENCES)[number];
 export const SCAN_FIELD_SOURCES = ["rules", "learned", "ai", "supplier", "purchase_order", "einvoice"] as const;
 export type ScanFieldSource = (typeof SCAN_FIELD_SOURCES)[number];
 
-function scanField<T extends z.ZodTypeAny>(value: T) {
+export function scanField<T extends z.ZodTypeAny>(value: T) {
   return z.object({
     value: value.nullable(),
     confidence: z.enum(SCAN_CONFIDENCES),
@@ -264,6 +264,8 @@ const secretSchema = (max: number, message: string) =>
 export const updateInvoiceScanSettingsSchema = z
   .object({
     aiMode: z.enum(INVOICE_SCAN_AI_MODES).optional(),
+    // Ordererkännanden: Av, Manuellt or Automatiskt like the invoices.
+    orderConfirmationAiMode: z.enum(INVOICE_SCAN_AI_MODES).optional(),
     aiApiKey: secretSchema(500, "API-nyckeln får bara innehålla vanliga tecken"),
     aiModel: z.enum(INVOICE_SCAN_AI_MODELS).optional(),
     poMatching: z.boolean().optional(),
@@ -345,6 +347,7 @@ export interface InvoiceScanEinvoiceInfo {
 
 export interface InvoiceScanSettingsView {
   aiMode: InvoiceScanAiMode;
+  orderConfirmationAiMode: InvoiceScanAiMode;
   aiApiKeySet: boolean;
   aiModel: InvoiceScanAiModel;
   poMatching: boolean;

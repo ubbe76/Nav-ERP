@@ -31,7 +31,9 @@ import { toBaseQuantity, toUnitPrice, toUnitQuantity } from "../../lib/units";
 import { requoteFor } from "../../lib/rowRequote";
 import { formatMoney, formatUnitPrice, formatQuantity, round2 } from "../../lib/format";
 import { currencyLabel } from "../../lib/currency";
-import { apiFetch } from "../../lib/api";
+import { API_URL, apiErrorFromBody, apiFetch } from "../../lib/api";
+import { openDocument } from "../../lib/tabNavigation";
+import type { OrderConfirmationUploadResult } from "../../lib/orderConfirmation";
 import { useSupplierDeliveryDateSuggestion } from "../../lib/useDeliveryDateSuggestion";
 import { DeliveryDateHint } from "../ui/DeliveryDateHint";
 import { apiErrorMessage } from "../../lib/errorMessages";
@@ -262,6 +264,38 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
   }, [editingRowId, editQuantity, editUnitId, editUnitOptions, editPriceTouched, rows, order.supplierId, order.currency]);
 
   const canInkop = useCan()(["inkop"]);
+  // Läs in ordererkännande…: the file goes to the order-confirmation inbox
+  // with this order chosen, and the review page opens.
+  const confirmationInput = useRef<HTMLInputElement>(null);
+  const [uploadingConfirmation, setUploadingConfirmation] = useState(false);
+  async function uploadConfirmation(file: File | undefined) {
+    if (!file) return;
+    setActionError(null);
+    setUploadingConfirmation(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch(`${API_URL}/api/v1/order-confirmations?purchaseOrderId=${order.id}`, {
+        method: "POST",
+        credentials: "include",
+        body,
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw apiErrorFromBody(res.status, payload, "Uppladdningen misslyckades");
+      const result = payload as OrderConfirmationUploadResult;
+      const target = result.created[0]?.id ?? result.duplicates[0]?.existing.id;
+      if (!target) {
+        setActionError(result.rejected[0]?.reason ?? "Filen kunde inte läsas in");
+        return;
+      }
+      openDocument(`/inkop/ordererkannanden/${target}`, (href) => router.push(href), "Ordererkännande");
+    } catch (err) {
+      setActionError(apiErrorMessage(err, "Uppladdningen misslyckades"));
+    } finally {
+      setUploadingConfirmation(false);
+      if (confirmationInput.current) confirmationInput.current.value = "";
+    }
+  }
   // + Ny rad straight in the rows table (Programramen steg 3); Fler fält…
   // opens Lägg till rad with the article chosen.
   const entryEnabled = rowsEditable && canInkop;
@@ -469,6 +503,22 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
           <Button type="button" variant="secondary" disabled={actionPending !== null || rowEditOpen} title={rowEditTitle} onClick={() => setModal("changeSupplier")}>
             Byt leverantör…
           </Button>
+        )}
+
+        {(order.status === "draft" || order.status === "sent" || order.status === "confirmed" || order.status === "partially_received") && canInkop && (
+          <>
+            <Button type="button" variant="secondary" disabled={uploadingConfirmation || rowEditOpen} title={rowEditTitle} onClick={() => confirmationInput.current?.click()}>
+              {uploadingConfirmation ? "Läser in…" : "Läs in ordererkännande…"}
+            </Button>
+            <input
+              ref={confirmationInput}
+              type="file"
+              hidden
+              accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+              aria-label="Välj ordererkännande att läsa in"
+              onChange={(e) => void uploadConfirmation(e.target.files?.[0])}
+            />
+          </>
         )}
 
         {order.status === "received" && (

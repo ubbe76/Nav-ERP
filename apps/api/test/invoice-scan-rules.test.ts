@@ -492,8 +492,8 @@ describe("the status whitelist", () => {
 
 describe("purchase order matching", () => {
   const orders = [
-    { id: "po-1", orderNumber: "IO-1005", supplierOrderNumber: null, createdAt: "2026-09-01T10:00:00Z", fullyInvoiced: false },
-    { id: "po-2", orderNumber: "IO-1007", supplierOrderNumber: "SO-88410", createdAt: "2026-09-10T10:00:00Z", fullyInvoiced: true },
+    { id: "po-1", orderNumber: "IO-1005", supplierOrderNumber: null, createdAt: "2026-09-01T10:00:00Z", fallbackEligible: true },
+    { id: "po-2", orderNumber: "IO-1007", supplierOrderNumber: "SO-88410", createdAt: "2026-09-10T10:00:00Z", fallbackEligible: false },
   ];
 
   it("matches the reference with or without the series prefix", () => {
