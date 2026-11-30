@@ -1667,6 +1667,13 @@
       "when": 1795544467378,
       "tag": "0237_rapportera_kalla",
       "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1796028615280,
+      "tag": "0238_io_supplier_order_number",
+      "breakpoints": true
     }
   ]
 }

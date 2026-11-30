@@ -1086,6 +1086,9 @@ export function createPurchaseService(
       vat: vat ? { rate: vat.rate, grossLabel: "totalInclVat" } : null,
       requestedDeliveryDate: order.expectedDeliveryDate,
       revision: showOrderRevisionOnDocuments ? order.revision : null,
+      // Leverantörens ordernummer — the supplier's own number, printed as
+      // Ert ordernummer (their order number from their point of view).
+      customerOrderNumber: order.supplierOrderNumber,
       yourReference: order.yourReference,
       ourReference: order.ourReference,
       deliveryTerm: localizedTermLabel(order.deliveryTermCode, order.deliveryTermName, order.deliveryTermNameEn, language),
@@ -1423,6 +1426,7 @@ export function createPurchaseService(
             exchangeRate: plan.from.exchangeRate,
             status: result.statusBefore,
             ...(plan.confirmedDeliveryDate !== null ? { confirmedDeliveryDate: plan.confirmedDeliveryDate } : {}),
+            ...(plan.supplierOrderNumber !== null ? { supplierOrderNumber: plan.supplierOrderNumber } : {}),
           },
           after: { supplier: plan.to.supplierName, currency: plan.to.currency, exchangeRate: plan.to.exchangeRate, status: "draft" },
           rows: plan.rows

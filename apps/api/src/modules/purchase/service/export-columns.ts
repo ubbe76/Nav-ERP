@@ -92,6 +92,7 @@ export const PURCHASE_ORDER_CSV_COLUMNS: CsvColumn<PurchaseOrderRow>[] = [
   { label: "Bekräftat leveransdatum", value: (r) => r.confirmedDeliveryDate, format: "date" },
   { label: "Nästa leveransdatum", value: (r) => r.nextDeliveryDate, format: "date" },
   { label: "Bekräftad av leverantör", value: (r) => (r.supplierConfirmation ? SUPPLIER_CONFIRMATION_LABELS[r.supplierConfirmation] : null) },
+  { label: "Leverantörens ordernummer", value: (r) => r.supplierOrderNumber },
   { label: "Er referens", value: (r) => r.yourReference },
   { label: "Vår referens", value: (r) => r.ourReference },
   { label: "Notering", value: (r) => r.note },

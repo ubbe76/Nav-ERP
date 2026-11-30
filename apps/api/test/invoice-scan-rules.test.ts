@@ -492,8 +492,8 @@ describe("the status whitelist", () => {
 
 describe("purchase order matching", () => {
   const orders = [
-    { id: "po-1", orderNumber: "IO-1005", createdAt: "2026-09-01T10:00:00Z", fullyInvoiced: false },
-    { id: "po-2", orderNumber: "IO-1007", createdAt: "2026-09-10T10:00:00Z", fullyInvoiced: true },
+    { id: "po-1", orderNumber: "IO-1005", supplierOrderNumber: null, createdAt: "2026-09-01T10:00:00Z", fullyInvoiced: false },
+    { id: "po-2", orderNumber: "IO-1007", supplierOrderNumber: "SO-88410", createdAt: "2026-09-10T10:00:00Z", fullyInvoiced: true },
   ];
 
   it("matches the reference with or without the series prefix", () => {
@@ -507,6 +507,16 @@ describe("purchase order matching", () => {
     // A series without prefix: every reference is a bare number.
     const bare = [{ ...orders[0]!, orderNumber: "1005" }];
     expect(matchPurchaseOrder({ reference: "1005", tokens: [], orders: bare, prefix: "" })).toEqual({ purchaseOrderId: "po-1", confidence: "low" });
+  });
+
+  it("matches Leverantörens ordernummer as high (the supplier's own number names its order)", () => {
+    expect(matchPurchaseOrder({ reference: "SO-88410", tokens: [], orders, prefix: "IO-" })).toEqual({ purchaseOrderId: "po-2", confidence: "high" });
+    expect(matchPurchaseOrder({ reference: "so 88410", tokens: [], orders, prefix: "IO-" })).toEqual({ purchaseOrderId: "po-2", confidence: "high" });
+    // A bare number in the supplier's number is not a match.
+    expect(matchPurchaseOrder({ reference: "88410", tokens: [], orders, prefix: "IO-" })).toBeNull();
+    // The same digits as our IO number and another order's supplier number: two candidates, low.
+    const clash = [orders[0]!, { ...orders[1]!, supplierOrderNumber: "1005" }];
+    expect(matchPurchaseOrder({ reference: "1005", tokens: [], orders: clash, prefix: "IO-" })).toEqual({ purchaseOrderId: "po-2", confidence: "low" });
   });
 
   it("takes the latest of several candidates as low", () => {

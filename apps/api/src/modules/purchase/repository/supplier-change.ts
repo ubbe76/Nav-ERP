@@ -63,6 +63,7 @@ export async function loadSupplierChangeFacts(dbc: Db | Tx, orderId: string, sup
       currency: purchaseOrders.currency,
       exchangeRate: purchaseOrders.exchangeRate,
       confirmedDeliveryDate: purchaseOrders.confirmedDeliveryDate,
+      supplierOrderNumber: purchaseOrders.supplierOrderNumber,
     })
     .from(purchaseOrders)
     .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
@@ -286,7 +287,8 @@ export async function changeOrderSupplier(
       .where(and(eq(purchaseOrderRows.purchaseOrderId, orderId), isNotNull(purchaseOrderRows.confirmedDeliveryDate)));
     // As a new order to this supplier: currency, terms and the förval. A
     // Skickad or Bekräftad order goes back to draft (no longer confirmed:
-    // confirmed_at cleared); the revision is bumped once.
+    // confirmed_at cleared) and Leverantörens ordernummer, the old
+    // supplier's, is cleared; the revision is bumped once.
     const [updated] = await tx
       .update(purchaseOrders)
       .set({
@@ -299,6 +301,7 @@ export async function changeOrderSupplier(
         freightPaidByUs: facts.defaults.freightPaidByUs,
         yourReference: facts.defaults.yourReference,
         confirmedDeliveryDate: null,
+        supplierOrderNumber: null,
         status: "draft",
         confirmedAt: null,
         revision: sql`${purchaseOrders.revision} + 1`,

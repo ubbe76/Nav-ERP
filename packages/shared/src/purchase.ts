@@ -232,6 +232,15 @@ export const updateSupplierSchema = z
   .refine((data) => Object.keys(data).length > 0, "At least one field must be provided");
 export type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>;
 
+// Leverantörens ordernummer (0238): the supplier's own number for the order,
+// from its order confirmation — printed as Ert ordernummer on the PO
+// document. Trimmed; blank is stored as none (null).
+const supplierOrderNumberSchema = z
+  .string()
+  .trim()
+  .max(50)
+  .transform((value) => (value === "" ? null : value));
+
 // Header only — rows are added separately via createPurchaseOrderRowSchema,
 // mirroring the article/BOM pattern (create article, then add BOM rows).
 // No `currency` here — it's always snapshotted from the supplier, never
@@ -248,6 +257,7 @@ export const createPurchaseOrderSchema = z.object({
   // the supplier's huvudkontakt; "" is an explicit "none".
   yourReference: z.string().max(100).optional(),
   ourReference: z.string().max(100).optional(),
+  supplierOrderNumber: supplierOrderNumberSchema.optional(),
   // "Frakt på vårt konto" — omitted = the supplier's förval.
   freightPaidByUs: z.boolean().optional(),
   // Projekt (kostnadsställen och projekt): follows into the supplier invoice.
@@ -324,6 +334,9 @@ export interface SupplierChangePreview {
   // `confirmedDeliveryDate` (here and per row) is what is cleared.
   clearsConfirmedDates: boolean;
   confirmedDeliveryDate: string | null;
+  // Leverantörens ordernummer was the old supplier's number: cleared by the
+  // change. What is cleared (null = none). Not compared with `expected`.
+  supplierOrderNumber: string | null;
   from: { supplierId: string; supplierName: string; currency: string; exchangeRate: number };
   to: { supplierId: string; supplierName: string; currency: string; exchangeRate: number };
   // What the order takes from the new supplier, as a new order would.
@@ -433,6 +446,7 @@ export const updatePurchaseOrderHeaderSchema = z
     exchangeRate: blankSafe(z.coerce.number().min(numericStep(6)).max(numericMax(12, 6))).optional(),
     yourReference: z.string().max(100).nullable().optional(),
     ourReference: z.string().max(100).nullable().optional(),
+    supplierOrderNumber: supplierOrderNumberSchema.nullable().optional(),
     deliveryTermId: z.string().uuid().nullable().optional(),
     paymentTermId: z.string().uuid().nullable().optional(),
     carrierId: z.string().uuid().nullable().optional(),

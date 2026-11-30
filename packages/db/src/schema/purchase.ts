@@ -228,6 +228,11 @@ export const purchaseOrders = pgTable("purchase_orders", {
   // contact, Vår referens = our buyer) — like Monitor's IO header fields.
   yourReference: varchar("your_reference", { length: 100 }),
   ourReference: varchar("our_reference", { length: 100 }),
+  // Leverantörens ordernummer (0238): the supplier's own number for the
+  // order, from its order confirmation. Printed as Ert ordernummer on the PO
+  // document, searched by the list and matched by the invoice scanning;
+  // cleared by Byt leverantör (it was the old supplier's).
+  supplierOrderNumber: varchar("supplier_order_number", { length: 50 }),
   // Projekt (migration 0149): follows into the supplier invoice when the
   // fakturaunderlag is fetched from this order.
   projectId: uuid("project_id").references(() => projects.id, { onDelete: "restrict" }),

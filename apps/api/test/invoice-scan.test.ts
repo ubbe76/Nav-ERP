@@ -407,9 +407,9 @@ describe("Avvisa, Återställ, Radera", () => {
 });
 
 describe("Matcha mot inköpsorder", () => {
-  async function receivedOrder(supplierId: string, orderNumber: string) {
+  async function receivedOrder(supplierId: string, orderNumber: string, supplierOrderNumber: string | null = null) {
     const article = await testArticleService.createArticle(parsed(createArticleSchema, { articleNumber: `ART-${crypto.randomUUID().slice(0, 6)}`, name: "Plåt", type: "purchased", active: true }));
-    const [order] = await db.insert(purchaseOrders).values({ orderNumber, supplierId, status: "received" }).returning();
+    const [order] = await db.insert(purchaseOrders).values({ orderNumber, supplierId, supplierOrderNumber, status: "received" }).returning();
     await db.insert(purchaseOrderRows).values({ purchaseOrderId: order!.id, articleId: article.id, quantityOrdered: "4", quantityReceived: "4", unitPrice: "250" });
     return order!;
   }
@@ -421,6 +421,14 @@ describe("Matcha mot inköpsorder", () => {
     const created = await uploadOne(await invoicePdf({ orderReference: "IO-9102" }));
     const detail = await service.get(created.id);
     expect(detail.result!.purchaseOrderId).toEqual({ value: order.id, confidence: "high", source: "rules" });
+  });
+
+  it("finds the purchase order by Leverantörens ordernummer on the invoice", async () => {
+    const supplier = await makeSupplier();
+    await receivedOrder(supplier.id, "IO-9151", "SO-40017");
+    const order = await receivedOrder(supplier.id, "IO-9152", "SO-40018");
+    const created = await uploadOne(await invoicePdf({ orderReference: "SO-40018" }));
+    expect((await service.get(created.id)).result!.purchaseOrderId).toEqual({ value: order.id, confidence: "high", source: "rules" });
   });
 
   it("proposes the supplier's one open received order (low) when the invoice names none", async () => {

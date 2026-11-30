@@ -35,6 +35,7 @@ export interface SupplierChangeFacts {
     currency: string;
     exchangeRate: number;
     confirmedDeliveryDate: string | null;
+    supplierOrderNumber: string | null;
   };
   supplier: {
     id: string;
@@ -160,6 +161,8 @@ export function planSupplierChange(facts: SupplierChangeFacts, newRate: number):
     // cleared under the locks whatever it is by then (the audit row has them).
     clearsConfirmedDates: order.confirmedDeliveryDate !== null || facts.rows.some((r) => r.confirmedDeliveryDate !== null),
     confirmedDeliveryDate: order.confirmedDeliveryDate,
+    // The old supplier's number — cleared with the confirmed dates.
+    supplierOrderNumber: order.supplierOrderNumber,
     from: { supplierId: order.supplierId, supplierName: order.supplierName, currency: order.currency, exchangeRate: order.exchangeRate },
     to: { supplierId: supplier.id, supplierName: supplier.name, currency: supplier.currency, exchangeRate: newRate },
     terms: {

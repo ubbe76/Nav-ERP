@@ -720,6 +720,7 @@ export function createInvoiceScanRepository(db: Db) {
         .select({
           id: purchaseOrders.id,
           orderNumber: purchaseOrders.orderNumber,
+          supplierOrderNumber: purchaseOrders.supplierOrderNumber,
           createdAt: purchaseOrders.createdAt,
           // Qualified by hand: drizzle renders a column without its table in
           // a single-table select, which the subquery would capture.
