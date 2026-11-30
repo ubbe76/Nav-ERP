@@ -504,7 +504,7 @@ describe("the run's limits", () => {
     expect(await scans()).toHaveLength(MAIL_MAX_ATTACHMENTS);
     const [entry] = await mailLog();
     expect(entry!.outcome).toBe("imported");
-    expect(entry!.detail).toContain(`faktura-${MAIL_MAX_ATTACHMENTS + 1}.pdf: fler än ${MAIL_MAX_ATTACHMENTS} fakturabilagor i brevet — lästes inte in`);
+    expect(entry!.detail).toContain(`faktura-${MAIL_MAX_ATTACHMENTS + 1}.pdf: fler än ${MAIL_MAX_ATTACHMENTS} bilagor i brevet — lästes inte in`);
     expect(entry!.detail).toContain(`faktura-${MAIL_MAX_ATTACHMENTS + 2}.pdf: fler än`);
     expect(mailbox.state.processed).toHaveLength(1);
   });

@@ -554,29 +554,26 @@ export function createAlertsRepository(db: Db) {
       };
     },
 
-    async invoiceScanMailState(): Promise<{ enabled: boolean; lastError: string | null; lastRunAt: Date | null; lastSuccessAt: Date | null }> {
+    // An e-mail box job's state: the invoice inbox's (invoice_scan_mail_*)
+    // or the order confirmations' (invoice_scan_oc_mail_*).
+    async invoiceScanMailState(
+      prefix: "invoice_scan_mail" | "invoice_scan_oc_mail" = "invoice_scan_mail"
+    ): Promise<{ enabled: boolean; lastError: string | null; lastRunAt: Date | null; lastSuccessAt: Date | null }> {
       const rows = await db
         .select()
         .from(systemSettings)
-        .where(
-          inArray(systemSettings.key, [
-            "invoice_scan_mail_enabled",
-            "invoice_scan_mail_last_error",
-            "invoice_scan_mail_last_run_at",
-            "invoice_scan_mail_last_success_at",
-          ])
-        );
+        .where(inArray(systemSettings.key, [`${prefix}_enabled`, `${prefix}_last_error`, `${prefix}_last_run_at`, `${prefix}_last_success_at`]));
       const value = new Map(rows.map((r) => [r.key, r.value]));
       const instant = (key: string) => {
         const ms = Date.parse(value.get(key) ?? "");
         return Number.isFinite(ms) ? new Date(ms) : null;
       };
-      const lastError = value.get("invoice_scan_mail_last_error")?.trim();
+      const lastError = value.get(`${prefix}_last_error`)?.trim();
       return {
-        enabled: value.get("invoice_scan_mail_enabled") === "true",
+        enabled: value.get(`${prefix}_enabled`) === "true",
         lastError: lastError ? lastError : null,
-        lastRunAt: instant("invoice_scan_mail_last_run_at"),
-        lastSuccessAt: instant("invoice_scan_mail_last_success_at"),
+        lastRunAt: instant(`${prefix}_last_run_at`),
+        lastSuccessAt: instant(`${prefix}_last_success_at`),
       };
     },
 

@@ -107,6 +107,15 @@ export const ALERT_KIND_CATALOG: readonly AlertKindDef[] = [
     listHref: "/system/fakturaskanning",
     area: "system",
   },
+  // Ordererkännanden: their own e-mail box, the same page.
+  {
+    kind: "order_confirmation_mail_failed",
+    label: "E-postlådan för ordererkännanden kunde inte läsas",
+    severity: "red",
+    rule: ["admin"],
+    listHref: "/system/fakturaskanning",
+    area: "system",
+  },
   // Återkommande verifikat: a month the job could not create (locked
   // period, inactive account …) — fixed and retried with Kör nu.
   {

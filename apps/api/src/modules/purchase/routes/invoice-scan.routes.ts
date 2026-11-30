@@ -30,6 +30,7 @@ import {
   type InvoiceScanSettingsService,
 } from "../service/invoice-scan-settings.service.js";
 import { InvoiceScanMailTestFailedError, type InvoiceScanMailService } from "../service/invoice-scan-mail.service.js";
+import type { OrderConfirmationMailService } from "../service/order-confirmation-mail.service.js";
 import { InvalidStatusTransitionError } from "../service/purchase.service.js";
 import { invoiceError } from "./supplier-invoice.routes.js";
 
@@ -82,9 +83,9 @@ async function readFiles(req: FastifyRequest): Promise<UploadedFile[] | "too_man
 
 export async function invoiceScanRoutes(
   app: FastifyInstance,
-  opts: { service: InvoiceScanService; settings: InvoiceScanSettingsService; mail: InvoiceScanMailService }
+  opts: { service: InvoiceScanService; settings: InvoiceScanSettingsService; mail: InvoiceScanMailService; orderConfirmationMail: OrderConfirmationMailService }
 ) {
-  const { service, settings, mail } = opts;
+  const { service, settings, mail, orderConfirmationMail } = opts;
 
   async function run<T>(reply: FastifyReply, fn: () => Promise<T>) {
     try {
@@ -216,4 +217,11 @@ export async function invoiceScanRoutes(
   );
   // Senast lästa brev: { rows } newest first.
   app.get("/settings/invoice-scan/mail-log", ADMIN, async (req) => mail.mailLog(listInvoiceScanMailLogQuerySchema.parse(req.query)));
+  // Ordererkännanden: their own box's Testa anslutning and Senast lästa brev.
+  app.post("/settings/invoice-scan/order-confirmation-mail/test", ADMIN, async (req, reply) =>
+    run(reply, () => orderConfirmationMail.testMail(testInvoiceScanMailSchema.parse(req.body ?? {})))
+  );
+  app.get("/settings/invoice-scan/order-confirmation-mail/log", ADMIN, async (req) =>
+    orderConfirmationMail.mailLog(listInvoiceScanMailLogQuerySchema.parse(req.query))
+  );
 }

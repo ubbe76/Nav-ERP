@@ -1,55 +1,45 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useState, type FormEvent } from "react";
 import { Button } from "../ui/Button";
 import { Field, Input, Select, Toggle } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { SectionHeading } from "../ui/SectionHeading";
-import { StatusPill } from "../ui/StatusPill";
-import { Table } from "../ui/Table";
-import { ApiError, apiFetch } from "../../lib/api";
+import { apiFetch } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { confirmDelete } from "../../lib/confirm";
 import { useUnsavedGuard } from "../../lib/unsavedGuard";
-import { formatStockholmDateTime } from "../../lib/date";
 import {
   INVOICE_SCAN_AI_MODE_LABELS,
   INVOICE_SCAN_AI_MODEL_LABELS,
-  INVOICE_SCAN_MAIL_OUTCOME_LABELS,
-  INVOICE_SCAN_MAIL_OUTCOME_PILL,
   type InvoiceScanAiMode,
   type InvoiceScanAiModel,
-  type InvoiceScanMailLogRow,
   type InvoiceScanSettings,
+  type MailboxSettings,
 } from "../../lib/invoiceScan";
 import cardStyles from "./SettingsForm.module.css";
 import styles from "./InvoiceScanSettingsForm.module.css";
+import { MailboxFields, MailLogCard, testErrorText, useMailboxState } from "./MailboxSettingsFields";
 
 // System → Fakturaskanning (admin). Like the e-invoice and freight forms the
 // secrets are write-only: the API key and the mailbox password are never sent
 // back, a blank field keeps the stored one and the Ta bort buttons remove it.
 
-// A test route that the API of this version does not have yet answers 404.
-function testErrorText(err: unknown, fallback: string): string {
-  if (err instanceof ApiError && err.status === 404 && !err.code) {
-    return "Testet finns inte i den här versionen av Nav.";
-  }
-  return apiErrorMessage(err, fallback);
-}
-
-// Mapp and Mapp för inlästa must differ (the API refuses it too, 400
-// invoice-scan-mail-folders-equal) — compared as the API does: level by
-// level, trimmed, case-insensitive.
-const FOLDERS_EQUAL_TEXT = "Mapp för inlästa får inte vara samma mapp som den som läses.";
-function sameFolder(a: string, b: string): boolean {
-  const canon = (path: string) =>
-    path
-      .split("/")
-      .map((part) => part.trim().toLowerCase())
-      .filter((part) => part !== "")
-      .join("/");
-  return canon(a) === canon(b);
+// The invoice box is the flat mail fields of the settings view.
+function invoiceMailbox(s: InvoiceScanSettings): MailboxSettings {
+  return {
+    mailEnabled: s.mailEnabled,
+    mailHost: s.mailHost,
+    mailPort: s.mailPort,
+    mailTls: s.mailTls,
+    mailUser: s.mailUser,
+    mailPasswordSet: s.mailPasswordSet,
+    mailFolder: s.mailFolder,
+    mailProcessedFolder: s.mailProcessedFolder,
+    mailIntervalMinutes: s.mailIntervalMinutes,
+    mailLastRunAt: s.mailLastRunAt,
+    mailLastError: s.mailLastError,
+  };
 }
 
 export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSettings }) {
@@ -60,26 +50,14 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
   const [aiApiKeySet, setAiApiKeySet] = useState(initial.aiApiKeySet);
   const [aiModel, setAiModel] = useState<InvoiceScanAiModel>(initial.aiModel);
   const [poMatching, setPoMatching] = useState(initial.poMatching);
-  const [mailEnabled, setMailEnabled] = useState(initial.mailEnabled);
-  const [mailHost, setMailHost] = useState(initial.mailHost ?? "");
-  const [mailPort, setMailPort] = useState(String(initial.mailPort));
-  const [mailTls, setMailTls] = useState(initial.mailTls);
-  const [mailUser, setMailUser] = useState(initial.mailUser ?? "");
-  const [mailPassword, setMailPassword] = useState("");
-  const [mailPasswordSet, setMailPasswordSet] = useState(initial.mailPasswordSet);
-  const [mailFolder, setMailFolder] = useState(initial.mailFolder);
-  const [mailProcessedFolder, setMailProcessedFolder] = useState(initial.mailProcessedFolder);
-  const [mailInterval, setMailInterval] = useState(String(initial.mailIntervalMinutes));
-  const [lastRunAt, setLastRunAt] = useState(initial.mailLastRunAt);
-  const [lastError, setLastError] = useState(initial.mailLastError);
+  const invMail = useMailboxState(invoiceMailbox(initial));
+  const ocMail = useMailboxState(initial.orderConfirmationMail);
 
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [aiTestNotice, setAiTestNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const [aiTesting, setAiTesting] = useState(false);
-  const [mailTestNotice, setMailTestNotice] = useState<{ text: string; ok: boolean } | null>(null);
-  const [mailTesting, setMailTesting] = useState(false);
 
   // Last saved settings — the unsaved-changes guard compares against them.
   const [base, setBase] = useState(initial);
@@ -89,15 +67,8 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
     aiApiKey !== "" ||
     aiModel !== base.aiModel ||
     poMatching !== base.poMatching ||
-    mailEnabled !== base.mailEnabled ||
-    mailHost !== (base.mailHost ?? "") ||
-    mailPort !== String(base.mailPort) ||
-    mailTls !== base.mailTls ||
-    mailUser !== (base.mailUser ?? "") ||
-    mailPassword !== "" ||
-    mailFolder !== base.mailFolder ||
-    mailProcessedFolder !== base.mailProcessedFolder ||
-    mailInterval !== String(base.mailIntervalMinutes);
+    invMail.dirty ||
+    ocMail.dirty;
   useUnsavedGuard(dirty);
 
   function apply(updated: InvoiceScanSettings) {
@@ -107,43 +78,23 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
     setAiApiKeySet(updated.aiApiKeySet);
     setAiModel(updated.aiModel);
     setPoMatching(updated.poMatching);
-    setMailEnabled(updated.mailEnabled);
-    setMailHost(updated.mailHost ?? "");
-    setMailPort(String(updated.mailPort));
-    setMailTls(updated.mailTls);
-    setMailUser(updated.mailUser ?? "");
-    setMailPasswordSet(updated.mailPasswordSet);
-    setMailFolder(updated.mailFolder);
-    setMailProcessedFolder(updated.mailProcessedFolder);
-    setMailInterval(String(updated.mailIntervalMinutes));
-    setLastRunAt(updated.mailLastRunAt);
-    setLastError(updated.mailLastError);
-  }
-
-  // The port follows Anslutning while it is the other choice's standard port
-  // (993 ↔ 143); a port of its own stays.
-  function changeMailTls(tls: boolean) {
-    setMailTls(tls);
-    if (tls && mailPort.trim() === "143") setMailPort("993");
-    if (!tls && mailPort.trim() === "993") setMailPort("143");
+    invMail.apply(invoiceMailbox(updated));
+    ocMail.apply(updated.orderConfirmationMail);
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setSaved(false);
-    const port = Number(mailPort);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      setError("Porten måste vara ett heltal mellan 1 och 65535");
+    const inv = invMail.buildBody();
+    if ("error" in inv) {
+      setError(inv.error);
       return;
     }
-    const minutes = Number(mailInterval);
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) {
-      setError("Intervallet måste vara ett heltal mellan 1 och 60 minuter");
-      return;
-    }
-    if (sameFolder(mailFolder, mailProcessedFolder)) {
-      setError(FOLDERS_EQUAL_TEXT);
+    // The confirmations' box is sent only when something in it changed.
+    const oc = ocMail.dirty ? ocMail.buildBody() : null;
+    if (oc && "error" in oc) {
+      setError(`Ordererkännanden: ${oc.error}`);
       return;
     }
     setPending(true);
@@ -157,20 +108,12 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
           aiApiKey: aiApiKey.trim(),
           aiModel,
           poMatching,
-          mailEnabled,
-          mailHost: mailHost.trim() || null,
-          mailPort: port,
-          mailTls,
-          mailUser: mailUser.trim() || null,
-          mailPassword,
-          mailFolder: mailFolder.trim() || undefined,
-          mailProcessedFolder: mailProcessedFolder.trim() || undefined,
-          mailIntervalMinutes: minutes,
+          ...inv.body,
+          ...(oc && "body" in oc ? { orderConfirmationMail: oc.body } : {}),
         }),
       });
       apply(updated);
       setAiApiKey("");
-      setMailPassword("");
       setSaved(true);
     } catch (err) {
       setError(apiErrorMessage(err, "Kunde inte spara inställningarna"));
@@ -179,20 +122,22 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
     }
   }
 
-  async function removeSecret(field: "aiApiKey" | "mailPassword") {
-    // Only the flags come from the answer: apply() would overwrite the other,
-    // unsaved fields in the form.
+  async function removeSecret(field: "aiApiKey" | "mailPassword" | "ocMailPassword") {
     if (!(await confirmDelete(field === "aiApiKey" ? "Ta bort den sparade API-nyckeln?" : "Ta bort det sparade lösenordet?"))) return;
     setError(null);
     try {
       const updated = await apiFetch<InvoiceScanSettings>("/api/v1/settings/invoice-scan", {
         method: "PATCH",
-        body: JSON.stringify({ [field]: null }),
+        body: JSON.stringify(
+          field === "ocMailPassword" ? { orderConfirmationMail: { mailPassword: null } } : { [field]: null }
+        ),
       });
+      // Only the flags come from the answer: apply() would overwrite the
+      // other, unsaved fields in the form.
       setAiApiKeySet(updated.aiApiKeySet);
-      setMailPasswordSet(updated.mailPasswordSet);
-      setLastError(updated.mailLastError);
-      setBase((prev) => ({ ...prev, aiApiKeySet: updated.aiApiKeySet, mailPasswordSet: updated.mailPasswordSet, mailLastError: updated.mailLastError }));
+      invMail.applyPasswordRemoved(invoiceMailbox(updated));
+      ocMail.applyPasswordRemoved(updated.orderConfirmationMail);
+      setBase((prev) => ({ ...prev, aiApiKeySet: updated.aiApiKeySet }));
     } catch (err) {
       setError(apiErrorMessage(err, field === "aiApiKey" ? "Kunde inte ta bort nyckeln" : "Kunde inte ta bort lösenordet"));
     }
@@ -211,42 +156,6 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
       setAiTestNotice({ ok: false, text: testErrorText(err, "Anslutningen misslyckades") });
     } finally {
       setAiTesting(false);
-    }
-  }
-
-  async function testMail() {
-    setMailTestNotice(null);
-    if (sameFolder(mailFolder, mailProcessedFolder)) {
-      setMailTestNotice({ ok: false, text: FOLDERS_EQUAL_TEXT });
-      return;
-    }
-    setMailTesting(true);
-    try {
-      const res = await apiFetch<{ ok: boolean; unseen: number; processedFolderExists: boolean }>(
-        "/api/v1/settings/invoice-scan/test-mail",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            mailHost: mailHost.trim() || null,
-            mailPort: Number(mailPort),
-            mailTls,
-            mailUser: mailUser.trim() || null,
-            // Blank = the stored password.
-            ...(mailPassword ? { mailPassword } : {}),
-            mailFolder: mailFolder.trim() || undefined,
-            mailProcessedFolder: mailProcessedFolder.trim() || undefined,
-          }),
-        }
-      );
-      const unseen = `${res.unseen} ${res.unseen === 1 ? "oläst brev" : "olästa brev"} i ${mailFolder}`;
-      const processed = res.processedFolderExists
-        ? `Mappen ${mailProcessedFolder} finns.`
-        : `Mappen ${mailProcessedFolder} skapas vid första körningen.`;
-      setMailTestNotice({ ok: true, text: `Anslutningen fungerar — ${unseen}. ${processed}` });
-    } catch (err) {
-      setMailTestNotice({ ok: false, text: testErrorText(err, "Anslutningen misslyckades") });
-    } finally {
-      setMailTesting(false);
     }
   }
 
@@ -347,88 +256,30 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
             orderraderna. Av ger fria rader utan koppling.
           </FormHint>
 
-          <SectionHeading spaced>E-postlåda</SectionHeading>
+          <SectionHeading spaced>E-postlåda för fakturor</SectionHeading>
           <FormHint>
             Nav kan läsa en IMAP-låda och lägga bifogade fakturor (PDF, och JPEG/PNG när brevet saknar PDF) i
             Fakturainkorgen, högst 10 bilagor per brev. Lästa brev flyttas till mappen för inlästa, som inte får vara
             samma mapp som den som läses. Använd en egen låda för fakturor.
           </FormHint>
-          <FormRow>
-            <Field label="Aktiverad" htmlFor="scanMailEnabled">
-              <Toggle id="scanMailEnabled" checked={mailEnabled} onChange={(e) => setMailEnabled(e.target.checked)} />
-            </Field>
-          </FormRow>
-          <FormRow>
-            <Field label="Server" htmlFor="scanMailHost">
-              <Input id="scanMailHost" value={mailHost} maxLength={255} placeholder="imap.example.se" onChange={(e) => setMailHost(e.target.value)} />
-            </Field>
-            <Field label="Port" htmlFor="scanMailPort">
-              <Input id="scanMailPort" type="number" size="xs" min="1" max="65535" step="1" value={mailPort} onChange={(e) => setMailPort(e.target.value)} />
-            </Field>
-            <Field label="Anslutning" htmlFor="scanMailTls">
-              <Select id="scanMailTls" value={mailTls ? "ssl" : "starttls"} onChange={(e) => changeMailTls(e.target.value === "ssl")}>
-                <option value="ssl">SSL/TLS (port 993)</option>
-                <option value="starttls">STARTTLS (port 143)</option>
-              </Select>
-            </Field>
-          </FormRow>
+          <MailboxFields
+            state={invMail}
+            idPrefix="scanMail"
+            testPath="/api/v1/settings/invoice-scan/test-mail"
+            onRemovePassword={() => void removeSecret("mailPassword")}
+          />
+
+          <SectionHeading spaced>E-postlåda för ordererkännanden</SectionHeading>
           <FormHint>
-            SSL/TLS krypterar från början och är det som många e-postleverantörer kallar SSL. Med STARTTLS måste servern
-            slå på krypteringen — en server som inte gör det får aldrig lösenordet i klartext. Hos ett webbhotell är
-            servernamnet ofta leverantörens eget, inte er domän.
+            Ordererkännanden som skickas hit läses in under Inköp → Ordererkännanden. Använd en egen adress (t.ex.
+            order@…), inte fakturaadressen. Mappen för inlästa får inte vara samma mapp som den som läses.
           </FormHint>
-          <FormRow>
-            <Field label="Användare" htmlFor="scanMailUser">
-              <Input id="scanMailUser" value={mailUser} maxLength={320} autoComplete="off" onChange={(e) => setMailUser(e.target.value)} />
-            </Field>
-            <Field label="Lösenord" htmlFor="scanMailPassword">
-              <Input
-                id="scanMailPassword"
-                type="password"
-                value={mailPassword}
-                onChange={(e) => setMailPassword(e.target.value)}
-                placeholder={mailPasswordSet ? "Lösenord sparat" : ""}
-                autoComplete="new-password"
-              />
-            </Field>
-          </FormRow>
-          {mailPasswordSet && (
-            <FormHint>
-              Byter du server eller användare måste lösenordet skrivas in igen — det sparade lösenordet skickas aldrig till
-              en annan server eller användare.
-            </FormHint>
-          )}
-          {mailPasswordSet && (
-            <div>
-              <Button type="button" variant="ghost" size="small" onClick={() => removeSecret("mailPassword")}>
-                Ta bort lösenord
-              </Button>
-            </div>
-          )}
-          <FormRow>
-            <Field label="Mapp" htmlFor="scanMailFolder">
-              <Input id="scanMailFolder" value={mailFolder} maxLength={200} onChange={(e) => setMailFolder(e.target.value)} />
-            </Field>
-            <Field label="Mapp för inlästa" htmlFor="scanMailProcessed">
-              <Input id="scanMailProcessed" value={mailProcessedFolder} maxLength={200} onChange={(e) => setMailProcessedFolder(e.target.value)} />
-            </Field>
-          </FormRow>
-          <FormRow>
-            <Field label="Intervall (minuter)" htmlFor="scanMailInterval">
-              <Input id="scanMailInterval" type="number" size="xs" min="1" max="60" step="1" value={mailInterval} onChange={(e) => setMailInterval(e.target.value)} />
-            </Field>
-            <div className={styles.actionsRow}>
-              <Button type="button" variant="secondary" disabled={mailTesting} onClick={testMail}>
-                {mailTesting ? "Testar…" : "Testa anslutning"}
-              </Button>
-            </div>
-          </FormRow>
-          {mailTestNotice &&
-            (mailTestNotice.ok ? <FormHint>{mailTestNotice.text}</FormHint> : <FormNotice>{mailTestNotice.text}</FormNotice>)}
-          <FormHint>
-            {lastRunAt ? `Senaste körning: ${formatStockholmDateTime(lastRunAt)}` : "E-postlådan har inte lästs ännu"}
-          </FormHint>
-          {lastError && <FormNotice>Senaste körningen misslyckades: {lastError}</FormNotice>}
+          <MailboxFields
+            state={ocMail}
+            idPrefix="ocMail"
+            testPath="/api/v1/settings/invoice-scan/order-confirmation-mail/test"
+            onRemovePassword={() => void removeSecret("ocMailPassword")}
+          />
 
           <FormActions>
             <Button type="submit" variant="primary" disabled={pending}>
@@ -439,95 +290,13 @@ export function InvoiceScanSettingsForm({ initial }: { initial: InvoiceScanSetti
         </Form>
       </div>
 
-      <MailLogCard />
-    </div>
-  );
-}
-
-function MailLogCard() {
-  const [rows, setRows] = useState<InvoiceScanMailLogRow[] | null>(null);
-  const [state, setState] = useState<"loading" | "ok" | "unavailable" | "error">("loading");
-
-  async function load() {
-    setState("loading");
-    try {
-      const res = await apiFetch<{ rows: InvoiceScanMailLogRow[] }>("/api/v1/settings/invoice-scan/mail-log?limit=50");
-      setRows(res.rows);
-      setState("ok");
-    } catch (err) {
-      // The log route is built after the settings; an older API answers 404.
-      setState(err instanceof ApiError && err.status === 404 && !err.code ? "unavailable" : "error");
-    }
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  return (
-    <div className={cardStyles.card} style={{ maxWidth: "none" }}>
-      <SectionHeading
-        actions={
-          <Button type="button" variant="secondary" size="small" disabled={state === "loading"} onClick={() => void load()}>
-            Uppdatera
-          </Button>
-        }
-      >
-        Senast lästa brev
-      </SectionHeading>
-      {state === "loading" && <FormHint>Hämtar loggen…</FormHint>}
-      {state === "unavailable" && <FormHint>Loggen över lästa brev finns inte i den här versionen av Nav.</FormHint>}
-      {state === "error" && <FormError>Kunde inte hämta loggen</FormError>}
-      {state === "ok" && rows && (
-        <div className={styles.logTable}>
-          <Table<InvoiceScanMailLogRow>
-            columns={[
-              { key: "runAt", label: "Körd", width: "150px" },
-              { key: "emailFrom", label: "Avsändare", width: "minmax(0, 1fr)" },
-              { key: "emailSubject", label: "Ämne", width: "minmax(0, 1.2fr)" },
-              { key: "outcome", label: "Resultat", width: "minmax(130px, 0.8fr)" },
-              { key: "detail", label: "Detalj", width: "minmax(0, 1fr)" },
-            ]}
-            rows={rows}
-            emptyText="Inga brev har lästs ännu"
-            renderCell={(row, key) => {
-              switch (key) {
-                case "runAt":
-                  return formatStockholmDateTime(row.runAt);
-                case "emailFrom":
-                  return <span className={styles.logCell}>{row.emailFrom ?? "–"}</span>;
-                case "emailSubject":
-                  return <span className={styles.logCell}>{row.emailSubject ?? "–"}</span>;
-                case "outcome":
-                  return (
-                    <StatusPill
-                      status={INVOICE_SCAN_MAIL_OUTCOME_PILL[row.outcome]}
-                      label={INVOICE_SCAN_MAIL_OUTCOME_LABELS[row.outcome]}
-                      compact
-                    />
-                  );
-                case "detail":
-                  return (
-                    <span className={styles.logCell}>
-                      {row.detail ?? ""}
-                      {row.scanIds.map((id, i) => (
-                        <span key={id}>
-                          {row.detail || i > 0 ? " " : ""}
-                          <Link href={`/inkop/fakturainkorg/${id}`}>
-                            {row.scanIds.length > 1 ? `Öppna faktura ${i + 1}` : "Öppna faktura"}
-                          </Link>
-                        </span>
-                      ))}
-                      {!row.detail && row.scanIds.length === 0 ? "–" : ""}
-                    </span>
-                  );
-                default:
-                  return null;
-              }
-            }}
-          />
-        </div>
-      )}
+      <MailLogCard title="Senast lästa brev (fakturor)" path="/api/v1/settings/invoice-scan/mail-log" linkBase="/inkop/fakturainkorg" linkLabel="Öppna faktura" />
+      <MailLogCard
+        title="Senast lästa brev (ordererkännanden)"
+        path="/api/v1/settings/invoice-scan/order-confirmation-mail/log"
+        linkBase="/inkop/ordererkannanden"
+        linkLabel="Öppna ordererkännande"
+      />
     </div>
   );
 }

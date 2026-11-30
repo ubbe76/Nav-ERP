@@ -37,6 +37,7 @@ import {
 } from "./invoice-scan/invoice-interpreter.js";
 import { aiOrderConfirmationFieldsSchema } from "./order-confirmation/ai-fields.js";
 import { interpretOrderConfirmationAi } from "./order-confirmation/ai.js";
+import { senderAllowsAutomaticAi } from "./invoice-scan/sender-rule.js";
 import { hasSignature } from "./invoice-scan/file-signature.js";
 import type { CompanyIdentity, SupplierIdentity } from "./invoice-scan/rules-interpreter.js";
 import { interpretOrderConfirmationRules } from "./order-confirmation/rules.js";
@@ -144,7 +145,13 @@ export function createOrderConfirmationService(deps: {
   ) => Promise<OrderConfirmationApplyResult>;
   // The invoice scan's readers: the active suppliers' identifiers and the
   // purchase order series' prefix.
-  identities: { supplierIdentities(): Promise<SupplierIdentity[]>; purchaseOrderPrefix(): Promise<string> };
+  identities: {
+    supplierIdentities(): Promise<SupplierIdentity[]>;
+    purchaseOrderPrefix(): Promise<string>;
+    // Avsändarregeln (automatic AI on an e-mailed confirmation): the known
+    // suppliers' and users' addresses.
+    knownSenderAddresses?(): Promise<{ suppliers: string[]; users: string[] }>;
+  };
   company: InvoiceScanCompanyReader;
   // Avrundning: a changed quantity rounds up like the card's Ändra.
   articles: { getArticle(id: string): Promise<{ rounding: string | null } | null> };
@@ -330,7 +337,7 @@ export function createOrderConfirmationService(deps: {
   // Automatic AI (läge Automatiskt när reglerna inte räcker): after the
   // rules, when they were not enough — an image, a PDF without a text layer,
   // or no delivery date or no order found. Never twice on the same file.
-  async function automaticAiFor(id: string): Promise<void> {
+  async function automaticAiFor(id: string, mail: { authenticatedDomains: string[] } | undefined): Promise<void> {
     const row = await repo.findById(id);
     if (!row || !ALLOWED_FROM.interpret.includes(row.status) || row.interpretedBy === "ai") return;
     const config = await settings.read();
@@ -343,6 +350,12 @@ export function createOrderConfirmationService(deps: {
       result.deliveryDate.value !== null &&
       result.purchaseOrderId.value !== null;
     if (rulesEnough) return;
+    // An e-mailed confirmation only when the sender passes avsändarregeln
+    // (the letter's authenticated domains from the e-mail job).
+    if (row.source === "email") {
+      const known = identities.knownSenderAddresses ? await identities.knownSenderAddresses() : { suppliers: [], users: [] };
+      if (!mail || !senderAllowsAutomaticAi(row.emailFrom, known, mail.authenticatedDomains)) return;
+    }
     await runAi(id, "automatic");
   }
 
@@ -508,11 +521,11 @@ export function createOrderConfirmationService(deps: {
     // Automatic AI on the created confirmations, one at a time in this
     // process — called by the upload route AFTER the answer is sent. Never
     // throws.
-    automaticAi(ids: string[]): Promise<void> {
+    automaticAi(ids: string[], mail?: { authenticatedDomains: string[] }): Promise<void> {
       const run = automaticQueue.then(async () => {
         for (const id of ids) {
           try {
-            await automaticAiFor(id);
+            await automaticAiFor(id, mail);
           } catch (err) {
             log("order confirmation: automatic AI failed", { error: (err as Error)?.name });
           }
@@ -520,6 +533,18 @@ export function createOrderConfirmationService(deps: {
       });
       automaticQueue = run.catch(() => {});
       return run;
+    },
+
+    // The e-mail job's new confirmations: the rules, one at a time (a failure
+    // never stops the others).
+    async interpretReceived(ids: string[]): Promise<void> {
+      for (const id of ids) {
+        try {
+          await runRules(id);
+        } catch (err) {
+          log("order confirmation: interpretation failed", { id, error: (err as Error)?.name });
+        }
+      }
     },
 
     // Bekräfta ordern: the reviewer's choices onto the purchase order in ONE

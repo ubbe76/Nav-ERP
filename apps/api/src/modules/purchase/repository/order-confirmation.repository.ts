@@ -4,6 +4,7 @@ import {
   articles,
   articleSuppliers,
   numberSeries,
+  orderConfirmationMailLog,
   purchaseOrderRows,
   purchaseOrders,
   supplierOrderConfirmations,
@@ -24,6 +25,8 @@ import { listSortOrder } from "../../system/repository/list-sort.js";
 import { getNextOrderNumber, NumberSeriesNotConfiguredError } from "../../system/service/number-series.js";
 import { isUniqueViolation } from "../../system/service/db-errors.js";
 import { AI_RESERVATION_STALE_MINUTES } from "./invoice-scan.repository.js";
+import { mailJobState } from "./mail-job-state.js";
+import type { InvoiceScanMailOutcome } from "@navet/shared";
 
 // Ordererkännanden — the repository (spec 2026-11-30-ordererkannanden).
 // Listings never select `data`; the file is read on its own (readFile).
@@ -92,6 +95,76 @@ export interface NewConfirmationInput {
   data: Buffer;
   purchaseOrderId: string | null;
   uploadedBy: string | null;
+  // E-post (step 4): the idempotency key (Message-ID, attachment index) and
+  // the letter's headers.
+  email?: { messageId: string; attachmentIndex: number; from: string | null; subject: string | null; receivedAt: Date | null };
+}
+
+type InsertOutcome =
+  | { ok: true; confirmation: OrderConfirmationRow }
+  | { ok: false; reason: "already_imported" | "duplicate"; existing: ExistingConfirmation };
+
+class AlreadyImported extends Error {}
+
+async function findByEmailKey(db: Db | Tx, messageId: string, attachmentIndex: number): Promise<ExistingConfirmation | null> {
+  const [row] = await db
+    .select({
+      id: supplierOrderConfirmations.id,
+      confirmationNumber: supplierOrderConfirmations.confirmationNumber,
+      status: supplierOrderConfirmations.status,
+    })
+    .from(supplierOrderConfirmations)
+    .where(and(eq(supplierOrderConfirmations.emailMessageId, messageId), eq(supplierOrderConfirmations.emailAttachmentIndex, attachmentIndex)));
+  return row ?? null;
+}
+
+// The confirmation in the caller's transaction, in a SAVEPOINT: a live
+// duplicate (sha256) or an already imported (message, attachment) rolls back
+// only this insert, and the OE number is not burnt. One letter's
+// attachments and its log row share the e-mail job's transaction.
+async function insertConfirmationInTx(tx: Tx, input: NewConfirmationInput): Promise<InsertOutcome> {
+  const { email, ...file } = input;
+  try {
+    const confirmation = await tx.transaction(async (sp) => {
+      const confirmationNumber = await nextConfirmationNumber(sp);
+      const values = {
+        ...file,
+        confirmationNumber,
+        status: "new" as const,
+        ...(email
+          ? {
+              emailMessageId: email.messageId,
+              emailAttachmentIndex: email.attachmentIndex,
+              emailFrom: email.from,
+              emailSubject: email.subject,
+              emailReceivedAt: email.receivedAt,
+            }
+          : {}),
+      };
+      const insert = sp.insert(supplierOrderConfirmations).values(values);
+      const rows = email
+        ? await insert
+            .onConflictDoNothing({
+              target: [supplierOrderConfirmations.emailMessageId, supplierOrderConfirmations.emailAttachmentIndex],
+              where: sql`email_message_id IS NOT NULL`,
+            })
+            .returning(confirmationColumns)
+        : await insert.returning(confirmationColumns);
+      if (rows.length === 0) throw new AlreadyImported();
+      return rows[0]!;
+    });
+    return { ok: true, confirmation };
+  } catch (err) {
+    if (err instanceof AlreadyImported && email) {
+      const existing = await findByEmailKey(tx, email.messageId, email.attachmentIndex);
+      if (existing) return { ok: false, reason: "already_imported", existing };
+      throw err;
+    }
+    if (!isUniqueViolation(err, SHA256_INDEX)) throw err;
+    const existing = await findLiveBySha(tx, input.sha256);
+    if (!existing) throw err;
+    return { ok: false, reason: "duplicate", existing };
+  }
 }
 
 export function createOrderConfirmationRepository(db: Db) {
@@ -121,24 +194,61 @@ export function createOrderConfirmationRepository(db: Db) {
   }
 
   return {
-    async insert(input: NewConfirmationInput): Promise<{ ok: true; confirmation: OrderConfirmationRow } | { ok: false; existing: ExistingConfirmation }> {
-      try {
-        const confirmation = await db.transaction(async (tx) => {
-          const confirmationNumber = await nextConfirmationNumber(tx);
-          const [row] = await tx
-            .insert(supplierOrderConfirmations)
-            .values({ ...input, confirmationNumber, status: "new" })
-            .returning(confirmationColumns);
-          return row!;
-        });
-        return { ok: true, confirmation };
-      } catch (err) {
-        if (!isUniqueViolation(err, SHA256_INDEX)) throw err;
-        const existing = await findLiveBySha(db, input.sha256);
-        if (!existing) throw err;
-        return { ok: false, existing };
-      }
+    async insert(input: Omit<NewConfirmationInput, "email">): Promise<{ ok: true; confirmation: OrderConfirmationRow } | { ok: false; existing: ExistingConfirmation }> {
+      const outcome = await db.transaction((tx) => insertConfirmationInTx(tx, input));
+      return outcome.ok ? outcome : { ok: false, existing: outcome.existing };
     },
+
+    // --- The confirmations' e-mail box (step 4) ---
+
+    transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+      return db.transaction(fn);
+    },
+
+    insertInTx: insertConfirmationInTx,
+
+    async insertMailLogInTx(
+      tx: Tx,
+      row: {
+        messageId: string | null;
+        emailFrom: string | null;
+        emailSubject: string | null;
+        receivedAt: Date | null;
+        outcome: InvoiceScanMailOutcome;
+        detail: string | null;
+        confirmationIds: string[];
+      }
+    ) {
+      await tx.insert(orderConfirmationMailLog).values(row);
+    },
+
+    // Senast lästa brev, the newest first (as the invoice inbox's rows).
+    async listMailLog(limit: number) {
+      const rows = await db
+        .select()
+        .from(orderConfirmationMailLog)
+        .orderBy(desc(orderConfirmationMailLog.runAt), desc(orderConfirmationMailLog.id))
+        .limit(limit);
+      return rows.map((r) => ({
+        id: r.id,
+        runAt: r.runAt.toISOString(),
+        messageId: r.messageId,
+        emailFrom: r.emailFrom,
+        emailSubject: r.emailSubject,
+        receivedAt: r.receivedAt ? r.receivedAt.toISOString() : null,
+        outcome: r.outcome,
+        detail: r.detail,
+        scanIds: r.confirmationIds,
+      }));
+    },
+
+    // The job's lease and run stamps.
+    mailJob: mailJobState(db, {
+      lease: "invoice_scan_oc_mail_lease_until",
+      lastRun: "invoice_scan_oc_mail_last_run_at",
+      lastError: "invoice_scan_oc_mail_last_error",
+      lastSuccess: "invoice_scan_oc_mail_last_success_at",
+    }),
 
     async list(query: ListOrderConfirmationsQuery) {
       const conditions = [];

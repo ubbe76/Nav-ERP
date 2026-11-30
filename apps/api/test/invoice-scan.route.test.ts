@@ -243,6 +243,19 @@ describe("/settings/invoice-scan", () => {
       mailIntervalMinutes: 5,
       mailLastRunAt: null,
       mailLastError: null,
+      orderConfirmationMail: {
+        mailEnabled: false,
+        mailHost: null,
+        mailPort: 993,
+        mailTls: true,
+        mailUser: null,
+        mailPasswordSet: false,
+        mailFolder: "INBOX",
+        mailProcessedFolder: "Nav/Inlästa",
+        mailIntervalMinutes: 5,
+        mailLastRunAt: null,
+        mailLastError: null,
+      },
     });
 
     const secretKey = "sk-test-påhittad-nyckel".replace("å", "a");
