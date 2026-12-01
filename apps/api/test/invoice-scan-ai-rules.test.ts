@@ -182,7 +182,7 @@ describe("the Claude wire format", () => {
       paymentReference: { value: FAKE_OCR, kind: "ocr", confidence: "high" },
       isCreditNote: t(false),
       purchaseOrderReference: t("", "missing"),
-      rows: [{ description: "Plåt", quantity: 0, unitPrice: 0, lineAmount: 1000, vatRate: -1, supplierArticleNumber: "", confidence: "low" }],
+      rows: [{ description: "Plåt", quantity: 0, unitPrice: 0, lineAmount: 1000, vatRate: -1, supplierArticleNumber: "", ourArticleNumber: "", confidence: "low" }],
       ...over,
     };
   };
@@ -202,6 +202,23 @@ describe("the Claude wire format", () => {
       supplierArticleNumber: null,
       confidence: "low",
     });
+  });
+
+  it("writes our article number (Ert art.nr) into the row text once", () => {
+    const row = { description: "Plåt 2 mm", quantity: 10, unitPrice: 60, lineAmount: 600, vatRate: 25, supplierArticleNumber: "PL-2", confidence: "high" as const };
+    const fields = parseAnswer(
+      JSON.stringify(
+        wire({
+          rows: [
+            { ...row, ourArticleNumber: "ART-100" },
+            { ...row, description: "Plåt 3 mm art-200", ourArticleNumber: "ART-200" },
+            { ...row, ourArticleNumber: " " },
+          ],
+        })
+      )
+    );
+    expect(fields!.rows.map((r) => r.description)).toEqual(["Plåt 2 mm · Ert art.nr ART-100", "Plåt 3 mm art-200", "Plåt 2 mm"]);
+    expect(fields!.rows[0]!.supplierArticleNumber).toBe("PL-2");
   });
 
   it("rejects an answer that is not the wire format", () => {

@@ -10,6 +10,9 @@ export type PreviewRow = {
   id: string;
   description: string;
   articleId: string | null;
+  // The article's number and name (the Fakturainkorg's Artikel field).
+  articleNumber?: string;
+  articleName?: string;
   quantity: number;
   unitPrice: number;
   purchaseOrderRowId?: string;
@@ -33,6 +36,8 @@ export function buildBasisRows(rows: PurchaseOrderRow[], qtyBasis: BasisQuantity
       id: r.id,
       description: `${r.articleNumber} — ${r.articleName}`,
       articleId: r.articleId,
+      articleNumber: r.articleNumber,
+      articleName: r.articleName,
       quantity: qtyBasis === "received" ? Number(r.quantityReceived) : Number(r.quantityOrdered),
       unitPrice: Number(r.unitPrice),
       purchaseOrderRowId: r.id,

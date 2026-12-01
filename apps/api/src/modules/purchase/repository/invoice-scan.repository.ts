@@ -582,6 +582,42 @@ export function createInvoiceScanRepository(db: Db) {
         .where(inArray(articles.articleNumber, numbers));
     },
 
+    // The candidates for the rows' articles (row-articles.ts): the matched
+    // supplier's catalog rows on the supplier article numbers (canon:
+    // upper case letters and digits) and our articles on the words of the
+    // row texts (upper case).
+    async rowArticleCandidates(supplierId: string | null, supplierNumbers: string[], words: string[]) {
+      const [catalog, register] = await Promise.all([
+        supplierId !== null && supplierNumbers.length > 0
+          ? db
+              .select({ articleId: articleSuppliers.articleId, supplierArticleNumber: articleSuppliers.supplierArticleNumber })
+              .from(articleSuppliers)
+              .where(
+                and(
+                  eq(articleSuppliers.supplierId, supplierId),
+                  inArray(sql`regexp_replace(upper(${articleSuppliers.supplierArticleNumber}), '[^A-Z0-9]', '', 'g')`, supplierNumbers)
+                )
+              )
+          : [],
+        words.length > 0
+          ? db
+              .select({ articleId: articles.id, articleNumber: articles.articleNumber })
+              .from(articles)
+              .where(inArray(sql`upper(${articles.articleNumber})`, words))
+          : [],
+      ]);
+      return {
+        catalog: catalog.flatMap((c) => (c.supplierArticleNumber === null ? [] : [{ articleId: c.articleId, supplierArticleNumber: c.supplierArticleNumber }])),
+        register,
+      };
+    },
+
+    // The review's view of the rows' articles (number and name).
+    async articlesBrief(ids: string[]): Promise<{ id: string; articleNumber: string; name: string }[]> {
+      if (ids.length === 0) return [];
+      return db.select({ id: articles.id, articleNumber: articles.articleNumber, name: articles.name }).from(articles).where(inArray(articles.id, ids));
+    },
+
     // --- The conversion (inside the caller's transaction) ---
 
     async lockInTx(tx: Tx, id: string) {

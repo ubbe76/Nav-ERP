@@ -21,7 +21,7 @@ export interface PurchaseOrderCandidate {
 
 // Upper case letters and digits only — "IO-1005", "io 1005" and "IO1005"
 // compare equal.
-function canon(value: string): string {
+export function canon(value: string): string {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
@@ -112,7 +112,11 @@ export interface PurchaseOrderRowCandidate {
 // one whose open quantity equals the invoice row's wins, then one that has
 // room for it, then the first. A hit gives articleId + purchaseOrderRowId,
 // high when the quantity fits within what is received and not yet invoiced.
-// Each order row is matched at most once.
+// Each order row is matched at most once. A row whose article is already
+// known (an e-invoice's buyer item number is our article number) only takes
+// a free order row of that article, and keeps its article without a hit —
+// it never loses it, and never takes another article's row on quantity and
+// price.
 // The fields a document row is matched on — an invoice row, or an order
 // confirmation row (order-confirmation/ai.ts reuses the matching).
 export interface MatchableRow {
@@ -120,6 +124,7 @@ export interface MatchableRow {
   quantity: number | null;
   unitPrice: number | null;
   supplierArticleNumber: string | null;
+  articleId?: string | null;
 }
 
 export function matchInvoiceRows<R extends MatchableRow>(
@@ -133,15 +138,18 @@ export function matchInvoiceRows<R extends MatchableRow>(
     (quantity === null ? undefined : candidates.find((r) => r.openQuantity >= quantity - 1e-9)) ??
     candidates[0];
   return rows.map((row) => {
+    const known = row.articleId ?? null;
     let hit: PurchaseOrderRowCandidate | undefined;
-    if (row.supplierArticleNumber) {
+    if (known !== null) {
+      hit = pick(free().filter((r) => r.articleId === known), row.quantity);
+    } else if (row.supplierArticleNumber) {
       const wanted = canon(row.supplierArticleNumber);
       hit = pick(
         free().filter((r) => r.supplierArticleNumber !== null && canon(r.supplierArticleNumber) === wanted),
         row.quantity
       );
     }
-    if (!hit) {
+    if (!hit && known === null) {
       hit = pick(
         free().filter((r) =>
           new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(r.articleNumber)}(?![A-Za-z0-9])`, "i").test(row.description)
@@ -149,7 +157,7 @@ export function matchInvoiceRows<R extends MatchableRow>(
         row.quantity
       );
     }
-    if (!hit && row.quantity !== null && row.unitPrice !== null) {
+    if (!hit && known === null && row.quantity !== null && row.unitPrice !== null) {
       const same = free().filter(
         (r) =>
           Math.abs(r.openQuantity - row.quantity!) < 1e-9 &&
@@ -158,7 +166,7 @@ export function matchInvoiceRows<R extends MatchableRow>(
       );
       if (same.length === 1) hit = same[0];
     }
-    if (!hit) return { ...row, articleId: null, purchaseOrderRowId: null, confidence: "low" as const };
+    if (!hit) return { ...row, articleId: known, purchaseOrderRowId: null, confidence: "low" as const };
     used.add(hit.id);
     const fits = row.quantity !== null && row.quantity <= hit.openQuantity + 1e-9;
     return { ...row, articleId: hit.articleId, purchaseOrderRowId: hit.id, confidence: fits ? ("high" as const) : ("low" as const) };

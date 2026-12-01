@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, like, sql } from "drizzle-orm";
-import { companyInfo, db, invoiceScans, supplierContacts, suppliers, systemSettings, users } from "@navet/db";
+import { articleSuppliers, companyInfo, db, invoiceScans, purchaseOrderRows, purchaseOrders, supplierContacts, suppliers, systemSettings, users } from "@navet/db";
+import { createArticleSchema } from "@navet/shared";
 import { createAuditRepository } from "../src/modules/system/repository/audit.repository.js";
 import { createSystemRepository } from "../src/modules/system/repository/system.repository.js";
 import { createSystemService } from "../src/modules/system/service/system.service.js";
@@ -22,7 +23,8 @@ import {
 import { InvalidStatusTransitionError } from "../src/modules/purchase/service/purchase.service.js";
 import { createVerificationPoster } from "../src/modules/economy/service/verification-poster.js";
 import { createAuthRepository } from "../src/modules/auth/repository/auth.repository.js";
-import { DEFAULT_POSTING_SETTINGS } from "./helpers/services.js";
+import { DEFAULT_POSTING_SETTINGS, testArticleService } from "./helpers/services.js";
+import { parsed } from "./helpers/parsed.js";
 import { createFakeInvoiceInterpreter, InvoiceInterpreterError, sampleAiFields } from "./helpers/fake-invoice-interpreter.js";
 import { FAKE_BUYER, FAKE_SUPPLIER, imageOnlyPdf, invoicePdf, jpegImage } from "./helpers/invoice-pdf.js";
 
@@ -322,6 +324,81 @@ describe("Tolka med AI", () => {
     expect(fake.calls).toHaveLength(0);
     expect(detail.aiError).toBe("Bilden är för stor för AI-tolkning (max 7,5 MB) — fota med lägre upplösning");
     expect(detail.aiStartedAt).toBeNull();
+  });
+});
+
+describe("the rows' articles (2026-12-01)", () => {
+  const aiRow = (description: string, supplierArticleNumber: string | null, quantity = 4) => ({
+    description,
+    quantity,
+    unitPrice: 100,
+    lineAmount: quantity * 100,
+    vatRate: 25,
+    supplierArticleNumber,
+    confidence: "high" as const,
+  });
+  async function article(prefix: string, name: string) {
+    return testArticleService.createArticle(
+      parsed(createArticleSchema, { articleNumber: `${prefix}-${crypto.randomUUID().slice(0, 6)}`, name, type: "purchased", active: true })
+    );
+  }
+
+  it("finds them without a purchase order — the supplier's catalog, then our number in the text — and the review gets number and name", async () => {
+    const supplier = await makeSupplier();
+    const plate = await article("PLT", "Plåt 2 mm");
+    const tube = await article("ROR", "Rör 25x2");
+    await db.insert(articleSuppliers).values({ articleId: plate.id, supplierId: supplier.id, supplierArticleNumber: "PL-2" });
+    fake.state.fields = sampleAiFields({
+      invoiceDate: { value: TODAY, confidence: "high" },
+      rows: [aiRow("Plåt 2 mm", "pl 2"), aiRow(`Rör · Ert art.nr ${tube.articleNumber.toLowerCase()}`, "R-9"), aiRow("Frakt", null, 1)],
+    });
+    await enableAi("manual");
+    const detail = await service.interpret((await jpeg()).id, "ai");
+    expect(detail.result!.rows.map((r) => [r.articleId, r.purchaseOrderRowId, r.confidence])).toEqual([
+      [plate.id, null, "high"],
+      [tube.id, null, "high"],
+      [null, null, "high"],
+    ]);
+    expect([...detail.rowArticles].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { id: plate.id, articleNumber: plate.articleNumber, name: "Plåt 2 mm" },
+      { id: tube.id, articleNumber: tube.articleNumber, name: "Rör 25x2" },
+    ]);
+  });
+
+  it("takes the order's rows first and the catalog for a row not on the order; with Matcha mot inköpsorder off only the order links go", async () => {
+    const supplier = await makeSupplier();
+    const plate = await article("PLT", "Plåt 2 mm");
+    const tube = await article("ROR", "Rör 25x2");
+    await db.insert(articleSuppliers).values([
+      { articleId: plate.id, supplierId: supplier.id, supplierArticleNumber: "PL-2" },
+      { articleId: tube.id, supplierId: supplier.id, supplierArticleNumber: "R-9" },
+    ]);
+    const [order] = await db.insert(purchaseOrders).values({ orderNumber: "IO-9801", supplierId: supplier.id, status: "received" }).returning();
+    const [orderRow] = await db
+      .insert(purchaseOrderRows)
+      .values({ purchaseOrderId: order!.id, articleId: plate.id, quantityOrdered: "4", quantityReceived: "4", unitPrice: "100" })
+      .returning();
+    fake.state.fields = sampleAiFields({
+      invoiceDate: { value: TODAY, confidence: "high" },
+      purchaseOrderReference: { value: "IO-9801", confidence: "high" },
+      rows: [aiRow("Plåt 2 mm", "PL-2"), aiRow("Rör 25x2", "R-9", 2)],
+    });
+    await enableAi("manual");
+    const scan = await jpeg();
+    const onOrder = await service.interpret(scan.id, "ai");
+    expect(onOrder.result!.purchaseOrderId.value).toBe(order!.id);
+    expect(onOrder.result!.rows.map((r) => [r.articleId, r.purchaseOrderRowId])).toEqual([
+      [plate.id, orderRow!.id],
+      [tube.id, null],
+    ]);
+
+    await settings.update({ poMatching: false }, userId);
+    const off = await service.interpret(scan.id, "ai");
+    expect(off.result!.purchaseOrderId.value).toBeNull();
+    expect(off.result!.rows.map((r) => [r.articleId, r.purchaseOrderRowId])).toEqual([
+      [plate.id, null],
+      [tube.id, null],
+    ]);
   });
 });
 

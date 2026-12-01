@@ -22,6 +22,7 @@ import { canPerform, type InvoiceScanAction } from "./invoice-scan/invoice-scan-
 import { allLines, extractPdfText, hasTextLayer, PDF_MAX_PAGES, PdfUnreadableError, type PdfText, type PdfTextLine } from "./invoice-scan/pdf-text.js";
 import { interpretRules, learnLabels, matchSupplier, type CompanyIdentity, type FinalValues, type HintLabel } from "./invoice-scan/rules-interpreter.js";
 import { matchInvoiceRows, matchPurchaseOrder, purchaseOrderTokens } from "./invoice-scan/po-matching.js";
+import { matchRowArticles, rowArticleKeys } from "./invoice-scan/row-articles.js";
 import { AI_IMAGE_MAX_BASE64_CHARS, AI_PDF_MAX_PAGES, aiInvoiceFieldsSchema, base64Length } from "./invoice-scan/ai-fields.js";
 import { interpretAiAnswer } from "./invoice-scan/ai-postprocess.js";
 import { claudeInterpreterFactory } from "./invoice-scan/claude-interpreter.js";
@@ -196,9 +197,10 @@ export function createInvoiceScanService(deps: {
     };
   }
 
-  // The local post-processing every interpretation goes through (the rules
-  // now, the AI's answer from step 2): the duplicate check and, with Matcha
-  // mot inköpsorder, the purchase order and its rows.
+  // The local post-processing every interpretation goes through (the rules,
+  // the AI's answer, an e-invoice): the duplicate check, with Matcha mot
+  // inköpsorder the purchase order and its rows, then the articles of the
+  // rows no order row gave one (row-articles.ts) — with the setting off too.
   async function postProcess(result: InvoiceScanResult, lines: PdfTextLine[]): Promise<InvoiceScanResult> {
     const supplierId = result.supplier.matchedSupplierId;
     if (supplierId && result.invoiceNumber.value) {
@@ -210,25 +212,31 @@ export function createInvoiceScanService(deps: {
     }
     const { poMatching } = await settings.read();
     if (!poMatching) {
-      // Inställningen av: no purchase order fields, the rows stay free rows.
+      // Inställningen av: no purchase order fields and no order rows. An
+      // article the document itself names (an e-invoice's buyer item
+      // number) stays.
       result.purchaseOrderReference = emptyScanField();
       result.purchaseOrderId = emptyScanField();
-      result.rows = result.rows.map((row) => ({ ...row, articleId: null, purchaseOrderRowId: null }));
-      return result;
-    }
-    if (!supplierId) return result;
-    const [orders, prefix] = await Promise.all([repo.receivedPurchaseOrders(supplierId), repo.purchaseOrderPrefix()]);
-    const match = matchPurchaseOrder({
-      reference: result.purchaseOrderReference.value,
-      tokens: purchaseOrderTokens(lines.map((l) => l.text), prefix),
-      orders,
-      prefix,
-    });
-    if (match) {
-      result.purchaseOrderId = { value: match.purchaseOrderId, confidence: match.confidence, source: "rules" };
-      if (result.rows.length > 0) {
-        result.rows = matchInvoiceRows(result.rows, await repo.purchaseOrderRowsForMatch(match.purchaseOrderId, supplierId));
+      result.rows = result.rows.map((row) => ({ ...row, purchaseOrderRowId: null }));
+    } else if (supplierId) {
+      const [orders, prefix] = await Promise.all([repo.receivedPurchaseOrders(supplierId), repo.purchaseOrderPrefix()]);
+      const match = matchPurchaseOrder({
+        reference: result.purchaseOrderReference.value,
+        tokens: purchaseOrderTokens(lines.map((l) => l.text), prefix),
+        orders,
+        prefix,
+      });
+      if (match) {
+        result.purchaseOrderId = { value: match.purchaseOrderId, confidence: match.confidence, source: "rules" };
+        if (result.rows.length > 0) {
+          result.rows = matchInvoiceRows(result.rows, await repo.purchaseOrderRowsForMatch(match.purchaseOrderId, supplierId));
+        }
       }
+    }
+    const keys = rowArticleKeys(result.rows);
+    if (keys.supplierNumbers.length > 0 || keys.words.length > 0) {
+      const { catalog, register } = await repo.rowArticleCandidates(supplierId, keys.supplierNumbers, keys.words);
+      result.rows = matchRowArticles(result.rows, catalog, register);
     }
     return result;
   }
@@ -513,6 +521,9 @@ export function createInvoiceScanService(deps: {
       // reception row and its stored attachment list — the XML is not
       // parsed here).
       const original = row.source === "einvoice" ? await einvoiceOriginals.infoForScan(id) : null;
+      // The rows' articles as the review shows them (read now, not stored).
+      const articleIds = [...new Set((result?.rows ?? []).flatMap((r) => (r.articleId === null ? [] : [r.articleId])))];
+      const rowArticles = await repo.articlesBrief(articleIds);
       return {
         ...stripCreated(columns),
         supplierName: created ? created.supplierName : row.supplierName,
@@ -528,6 +539,7 @@ export function createInvoiceScanService(deps: {
             }
           : null,
         result,
+        rowArticles,
         // A stored result in an unknown shape — Tolka igen replaces it.
         resultOutdated: raw !== null && result === null,
         uncertain: result !== null && isUncertain(result),
