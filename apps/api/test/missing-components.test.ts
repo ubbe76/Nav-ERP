@@ -33,6 +33,7 @@ function article(id: string, over: Partial<MissingArticle> = {}): MissingArticle
     rounding: null,
     closingBalance: 0,
     active: true,
+    stockControlled: false,
     configuratorMode: null,
     hasRouting: true,
     ...over,
@@ -274,6 +275,29 @@ describe("planMissingComponents", () => {
     expect(r.orders.map((o) => [o.articleId, o.level, o.quantity])).toEqual([
       [H, 1, 2],
       [S, 2, 12],
+    ]);
+  });
+});
+
+// Styrning (stock-control.ts): a lagerstyrd semi-finished part is taken from
+// stock and refilled by the behovsberäkning — a note, never a TO, and nothing
+// below it is made for the parent.
+describe("planMissingComponents — Styrning", () => {
+  it("a lagerstyrd part on level 1 or deeper gets a note with what is missing; its children are not made", () => {
+    const preview = planMissingComponents(
+      input({
+        needs: [
+          { articleId: H, needDate: "2030-03-22", uncovered: 3 },
+          { articleId: H2, needDate: "2030-03-22", uncovered: 2 },
+        ],
+        articleList: [article(H, { stockControlled: true, unitCode: "st" }), article(H2), article(S, { stockControlled: true }), article(R)],
+        edges: [edge(H, R), edge(H2, S), edge(S, R)],
+      })
+    );
+    expect(preview.orders.map((o) => [o.articleId, o.level, o.quantity])).toEqual([[H2, 1, 2]]);
+    expect(preview.notes).toEqual([
+      "H är lagerstyrd (3 st saknas) — fylls på i Behovsberäkningen",
+      "S är lagerstyrd (2 st saknas) — fylls på i Behovsberäkningen",
     ]);
   });
 });

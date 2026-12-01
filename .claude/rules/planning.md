@@ -30,6 +30,18 @@ Produktionsplanering/kapacitet/Leveranstidskontroll: `production-planning.md`. E
 
 - **Kalkylrader ger inget behov** (`bom_components.costing_only`, 0178): alla tre BOM-kantläsningarna i `planning.repository.ts` (behovsberäkningens input, artikelöversiktens/Leveranstidskontrollens input, `loadBomEdges` för Skapa ordrar) filtrerar med `DEMAND_BOM_ROWS` (= `costing_only = false`). Att **kanten** faller bort gör också att en fantom på en kalkylrad aldrig exploderas till behov; en komponent som är kalkyl hos en förälder men vanlig hos en annan behåller den andra kanten. Low-level-koderna i Skapa ordrar räknas utan kalkylkanterna (ordningen spelar ingen roll för en rad utan behov). Test: sista blocket i `planning.service.test.ts`.
 
+## Styrning — Orderstyrd/Lagerstyrd (2026-12-01)
+
+Användarens definition: *"På en köpt artikel betyder det om den ska köpas mot skarpa behov (orderstyrd), eller mot lagerbehov mot säkerhetslager (lagerstyrd). Samma gäller tillverkade artiklar fast för tillverkningsorder i stället för inköpsorder."* Spec `docs/superpowers/specs/2026-12-01-ko-to-inkop-flode-forslag.md` (etapp 0). Ingen migration — `articles.stock_controlled` fanns (förval false = Orderstyrd) men lästes inte.
+
+- **EN regel, ren:** `planning/service/stock-control.ts` — `replenishmentLevels(article)` (orderstyrd ⇒ `{ reorderPoint: null, safetyStock: null }`, lagerstyrd ⇒ artikelns egna) och `suppliedPerOrder(article)` (= inte lagerstyrd). Läsarna anropar dem, aldrig flaggan själva.
+- **Behovsberäkningen** (`requirements-calc.ts`): `RequirementsArticle.stockControlled` är **obligatorisk** (fixturerna säger `stockControlled: true` när de planerar med nivåer). Golvet, beställningspunkten och relevansen läser `replenishmentLevels`; `RequirementRow.reorderPoint`/`safetyStock` är **nivåerna beräkningen använde** (null för orderstyrd även med ifyllda fält — webbens **BP / SL** och CSV:n visar det). Skarpa behov, härlett behov (även `asap` från en lagerstyrd förälders påfyllnad), negativt saldo och prognos är oförändrade för båda.
+- **Skapa saknade halvfabrikat** (`missing-components.ts`): `MissingArticle.stockControlled` (ur `deliveryCheckArticles`, samma laddning som mallens läge) ⇒ notering *X är lagerstyrd (N st saknas) — fylls på i Behovsberäkningen*, ingen TO och inget under den. Saldot rör sig med −d som för köpt.
+- **Leveranstidskontrollen och reservationen:** se `production-planning.md` (Reservationen).
+- **Artikelregistret:** `listArticlesQuerySchema.stockControl` = `order` | `stock` | `order_with_levels` (orderstyrd med Säkerhetslager eller Beställningspunkt > 0 — användarens val 2026-12-01: fälten används inte, ingen data ändras, filtret hittar dem) i `listWhere`. Artikelöversiktens huvud visar **Styrning** och *används inte (orderstyrd)*; `OverviewArticle.stockControlled` är bara visning.
+- **Release notes:** en orderstyrd artikel med Säkerhetslager/Beställningspunkt slutar få påfyllnadsförslag; artiklar skapade i Nav utan att Styrning satts är orderstyrda.
+- Tester: blocket "Styrning" i `requirements-calc.test.ts`, "planMissingComponents — Styrning" i `missing-components.test.ts`, "Leveranstidskontroll — Styrning" i `delivery-time-check.test.ts`, "reservationen — Styrning" i `delivery-time-apply.integration.test.ts`, Styrning-filtret i `article.service.test.ts`.
+
 ## Tidsfasade förslag (#13)
 
 Spec `docs/superpowers/specs/2026-11-01-tidsfasade-forslag-design.md`. Nettningen i `requirements-calc.ts` är tidsfasad på **behovssidan** bara; tillgången (lager + alla öppna IO/TO, daterade eller inte) ligger i poolen från början (samma filosofi som `findFirmDemand`). Inga omplaneringsmeddelanden.

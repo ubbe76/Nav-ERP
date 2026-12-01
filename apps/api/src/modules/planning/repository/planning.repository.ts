@@ -475,6 +475,7 @@ export function createPlanningRepository(db: Db) {
               active: articles.active,
               unitCode: units.code,
               groupId: articles.groupId,
+              stockControlled: articles.stockControlled,
               reorderPoint: articles.reorderPoint,
               safetyStock: articles.safetyStock,
               orderQuantity: articles.orderQuantity,
@@ -582,6 +583,7 @@ export function createPlanningRepository(db: Db) {
           active: r.active,
           unitCode: r.unitCode,
           groupId: r.groupId,
+          stockControlled: r.stockControlled,
           reorderPoint: r.reorderPoint === null ? null : Number(r.reorderPoint),
           safetyStock: r.safetyStock === null ? null : Number(r.safetyStock),
           orderQuantity: r.orderQuantity === null ? null : Number(r.orderQuantity),
@@ -728,6 +730,7 @@ export function createPlanningRepository(db: Db) {
           isPhantom: articles.isPhantom,
           active: articles.active,
           unitCode: units.code,
+          stockControlled: articles.stockControlled,
           reorderPoint: articles.reorderPoint,
           safetyStock: articles.safetyStock,
           orderQuantity: articles.orderQuantity,
@@ -899,6 +902,7 @@ export function createPlanningRepository(db: Db) {
             isPhantom: article.isPhantom,
             active: article.active,
             unitCode: article.unitCode,
+            stockControlled: article.stockControlled,
             reorderPoint: article.reorderPoint === null ? null : Number(article.reorderPoint),
             safetyStock: article.safetyStock === null ? null : Number(article.safetyStock),
             orderQuantity: article.orderQuantity === null ? null : Number(article.orderQuantity),
@@ -2122,6 +2126,9 @@ export function createPlanningRepository(db: Db) {
           type: articles.type,
           isPhantom: articles.isPhantom,
           rounding: articles.rounding,
+          // Styrning (stock-control.ts): the reservation and Skapa saknade
+          // halvfabrikat make no TO of a lagerstyrd article.
+          stockControlled: articles.stockControlled,
           configuratorMode: configuratorTemplates.mode,
         })
         .from(articles)

@@ -305,6 +305,12 @@ export function createArticleRepository(db: Db) {
     const numberRanges = articleNumberRangesCondition(query.articleNumberRanges);
     if (numberRanges) conditions.push(numberRanges);
     if (query.activeOnly) conditions.push(eq(articles.active, true));
+    // Styrning — order_with_levels finds the orderstyrda articles whose
+    // Säkerhetslager/Beställningspunkt the planning does not use.
+    if (query.stockControl) conditions.push(eq(articles.stockControlled, query.stockControl === "stock"));
+    if (query.stockControl === "order_with_levels") {
+      conditions.push(sql`(coalesce(${articles.safetyStock}, 0) > 0 or coalesce(${articles.reorderPoint}, 0) > 0)`);
+    }
     // ?orderable=true: the pickers on order forms — a template in EITHER mode
     // is excluded (variants: its variants are what gets ordered; to_order: it
     // needs a configuration, and purchase can never buy it) unless the form

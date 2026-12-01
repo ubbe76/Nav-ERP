@@ -194,8 +194,9 @@ describe("behovsberäkning — beställningsvara", () => {
     const loc = await makeLocation();
     const user = await makeUser();
     // A reorder point makes the template's own row stay visible (and would
-    // trigger a proposal on any ordinary article once stock reaches 0).
-    await db.execute(sql`update articles set reorder_point = 1 where id = ${s.article.id}`);
+    // trigger a proposal on any ordinary article once stock reaches 0) —
+    // Lagerstyrd, or Styrning would not plan with it (stock-control.ts).
+    await db.execute(sql`update articles set reorder_point = 1, stock_controlled = true where id = ${s.article.id}`);
 
     // A free TO (not linked to the row) built and received into stock.
     const free = await mfg.createManufacturingOrder(

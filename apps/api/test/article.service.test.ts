@@ -463,6 +463,27 @@ describe("article service — list search/filter/pagination", () => {
     expect(grouped.rows[0]?.groupName).toBe("Rostfritt");
   });
 
+  // Styrning (the user's choice 2026-12-01): an orderstyrd article's
+  // Säkerhetslager/Beställningspunkt are not planned with — nothing in the
+  // data changes, the register finds them (order_with_levels).
+  it("filters by Styrning, and order_with_levels finds the orderstyrda with a level above 0", async () => {
+    await seedArticles();
+    const make = (articleNumber: string, extra: Record<string, unknown>) =>
+      service.createArticle(parsed(createArticleSchema, { articleNumber, name: articleNumber, type: "purchased", active: true, ...extra }));
+    await make("ST-LAGER", { stockControlled: true, safetyStock: 5 });
+    await make("ST-SL", { safetyStock: 5 });
+    await make("ST-BP", { reorderPoint: 3 });
+    await make("ST-BP0", { reorderPoint: 0 });
+    const numbers = async (stockControl: string) =>
+      (await service.listArticles(parsed(listArticlesQuerySchema, { stockControl }))).rows.map((a) => a.articleNumber);
+    expect(await numbers("stock")).toEqual(["ST-LAGER"]);
+    expect(await numbers("order")).toEqual(["DB-100", "DB-200", "SKRUV-1", "ST-BP", "ST-BP0", "ST-SL"]);
+    expect(await numbers("order_with_levels")).toEqual(["ST-BP", "ST-SL"]);
+    const counted = await service.listArticles(parsed(listArticlesQuerySchema, { stockControl: "order_with_levels", limit: 1 }));
+    expect(counted.total).toBe(2);
+    expect(listArticlesQuerySchema.safeParse({ stockControl: "lager" }).success).toBe(false);
+  });
+
   it("paginates ordered by article number with the full total", async () => {
     await seedArticles();
 

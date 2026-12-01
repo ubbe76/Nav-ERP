@@ -208,7 +208,8 @@ export function ArticleSummary({
             </dd>
           </div>
         )}
-        {overview?.article.reorderPoint != null && (
+        {/* Styrning: an orderstyrd article's Beställningspunkt is not planned with. */}
+        {overview?.article.stockControlled && overview.article.reorderPoint != null && (
           <div>
             <dt>Beställningspunkt</dt>
             <dd>

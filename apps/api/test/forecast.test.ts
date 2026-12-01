@@ -213,6 +213,9 @@ function art(overrides: Partial<RequirementsArticle> & { articleId: string }): R
     active: true,
     unitCode: "st",
     groupId: null,
+    // Styrning: Orderstyrd like the column's default — a fixture that plans
+    // with Säkerhetslager/Beställningspunkt says stockControlled: true.
+    stockControlled: false,
     reorderPoint: null,
     orderQuantity: null,
     rounding: null,
@@ -626,7 +629,7 @@ describe("forecast-only proposals are never Passerat", () => {
         calcInput({
           articles: [
             art({ articleId: "p", type: "manufactured", forecastControlled: true }),
-            art({ articleId: "r", type: "manufactured", reorderPoint: 1 }),
+            art({ stockControlled: true, articleId: "r", type: "manufactured", reorderPoint: 1 }),
             art({ articleId: "c" }),
           ],
           bomEdges: [

@@ -130,7 +130,7 @@ async function group(kind: AlertKind) {
 
 const suffix = () => crypto.randomUUID().slice(0, 8);
 
-async function makeArticle(type: "purchased" | "manufactured", extra: { reorderPoint?: number; orderQuantity?: number } = {}) {
+async function makeArticle(type: "purchased" | "manufactured", extra: { reorderPoint?: number; orderQuantity?: number; stockControlled?: boolean } = {}) {
   return testArticleService.createArticle(parsed(createArticleSchema, {
     articleNumber: `A-${suffix()}`,
     name: type === "purchased" ? "Köpt del" : "Tillverkad vara",
@@ -598,10 +598,11 @@ describe("the order lists' status filter Sen", () => {
 describe("purchase_needed / manufacture_needed", () => {
   it("lists the behovsberäkning's purchase and manufacture proposals with the suggested quantity and projected balance", async () => {
     const user = await makeUser();
-    const part = await makeArticle("purchased", { reorderPoint: 10, orderQuantity: 25 });
-    const product = await makeArticle("manufactured", { reorderPoint: 4 });
+    // Lagerstyrda: the beställningspunkt is planned with (Styrning).
+    const part = await makeArticle("purchased", { stockControlled: true, reorderPoint: 10, orderQuantity: 25 });
+    const product = await makeArticle("manufactured", { stockControlled: true, reorderPoint: 4 });
     // Covered: stock above the reorder point ⇒ no proposal.
-    const covered = await makeArticle("purchased", { reorderPoint: 10 });
+    const covered = await makeArticle("purchased", { stockControlled: true, reorderPoint: 10 });
     await stockService.recordTransaction({ articleId: covered.id, quantityDelta: 12, transactionType: "inventory_adjustment" }, user.id);
 
     const purchase = await group("purchase_needed");

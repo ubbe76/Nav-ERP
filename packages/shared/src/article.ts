@@ -57,6 +57,11 @@ export const listArticlesQuerySchema = listQuerySchema.extend({
   // `total` and paging follow; both filters together intersect. The list
   // belongs to the session user, so the route passes the user id along.
   copied: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  // Styrning: order = Orderstyrd, stock = Lagerstyrd, order_with_levels =
+  // Orderstyrd with a Säkerhetslager or Beställningspunkt above 0 — fields
+  // the behovsberäkning does not plan with for an orderstyrd article (the
+  // user's definition 2026-12-01; the register finds them, nothing changes).
+  stockControl: z.enum(["order", "stock", "order_with_levels"]).optional(),
   // Sortering (sortParam): the register's columns; absent = artikelnummer.
   // Not the ABC class (derived in memory) and not the standard cost (a price).
   sort: sortParam(["articleNumber", "name", "type", "groupName", "articleCodeName", "unit", "active"]),

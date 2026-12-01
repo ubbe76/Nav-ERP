@@ -2940,6 +2940,7 @@ export function createPlanningService(
       () => leadTimeInputsFor({ orderIds: [], articleIds: ids }, dbc),
     ]);
     const modeOf = new Map(modes.map((a) => [a.articleId, a.configuratorMode]));
+    const stockControlledOf = new Map(modes.map((a) => [a.articleId, a.stockControlled]));
     const routed = new Set(dating.routings.map((r) => r.articleId));
     const articles = new Map<string, MissingArticle>(
       ids.map((id) => {
@@ -2956,6 +2957,7 @@ export function createPlanningService(
             rounding: o.article.rounding,
             closingBalance: firmClosingBalance(o),
             active: o.article.active,
+            stockControlled: stockControlledOf.get(id) ?? false,
             configuratorMode: modeOf.get(id) ?? null,
             hasRouting: routed.has(id),
           },
@@ -3189,7 +3191,14 @@ export function createPlanningService(
     const articles = new Map<string, DtcArticle>(
       treeArticles.map((a) => [
         a.articleId,
-        { articleId: a.articleId, articleNumber: a.articleNumber, name: a.name, type: a.type, rounding: a.rounding },
+        {
+          articleId: a.articleId,
+          articleNumber: a.articleNumber,
+          name: a.name,
+          type: a.type,
+          rounding: a.rounding,
+          stockControlled: a.stockControlled,
+        },
       ])
     );
     // Overviews (on ship dates) for everything with a pool — not the

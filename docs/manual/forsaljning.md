@@ -590,6 +590,7 @@ Räknade kontrollen med tillverkade artiklar som saknas i lager, visas under res
 
 - Det skapas **en tillverkningsorder per brist-parti på varje nivå** i strukturen: kundorderradens artikel (kopplad till raden, som **Skapa tillverkningsorder** — raden visar därefter **I tillverkning**) och de halvfabrikat som saknas under den (vanliga tillverkningsordrar med noteringen "Skapad från leveranstidskontroll för KO-…"). Antalet är bristen (avrundat enligt artikelns **Avrundning**), färdigdatumet är det datum kontrollen räknade för partiet.
 - Ordrarna **planeras på exakt de dagar kontrollen räknade med**, så att det lovade datumet håller kapaciteten — de syns direkt i [Beläggning](/hjalp/tillverkning#belaggning). Halvfabrikaten skapas före sin förälder.
+- **Lagerstyrda artiklar tillverkas inte per order.** En artikel med **Styrning** **Lagerstyrd** (se [Artiklar](/hjalp/artiklar#lager)) räknas med i datumet som om den tillverkades nu, men varken den eller något under den får en tillverkningsorder — resultatet säger *… är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern*, och påfyllningen föreslås i Behovsberäkningen. Det gäller även kundorderradens egen artikel. En konfigurerad rad (beställningsvara) tillverkas alltid för ordern.
 - **Inköp skapas inte.** Material som måste köpas syns i Behovsberäkningen, som skapar inköpsorderna med **Skapa ordrar**.
 - Tillverkningsordrarna **låses** på de dagar kontrollen räknade, så att **Planera** i [Beläggning](/hjalp/tillverkning#belaggning) inte flyttar dem — det lovade datumet håller tills någon väljer **Lås upp** på operationen.
 - Allt eller inget: går något fel skapas ingen order alls och datumet ändras inte.
@@ -643,6 +644,7 @@ Under resultatet kan noteringar visas när något i underlaget saknas. Gäller s
 - *<dokumentnr> är försenad — räknad som tillgänglig direkt*
 - *<dokumentnr> är ett utkast — räknat som tillgång*
 - *<artikel> saknar beredning — räknad som tillgänglig direkt*
+- *<artikel> är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern* (datumet räknas som om artikeln tillverkades nu, men reservationen skapar ingen order för den, se [Skapa tillverkningsordrar för det som saknas](#skapa-tillverkningsordrar-for-det-som-saknas))
 - *Resurs <kod> saknar veckoschema och timmar per dag — kapaciteten räknas inte* (ange **Veckoschema (kapacitet)** eller **Kapacitet per dag (tt:mm)** på resursen)
 - *Legoresurs <kod> saknar ledtid — räknad som 0 dagar*
 - *Resurs <kod> har <n> h beläggning utan datum som inte räknas*

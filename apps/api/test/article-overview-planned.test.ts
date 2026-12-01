@@ -34,6 +34,9 @@ function art(overrides: Partial<RequirementsArticle> & { articleId: string }): R
     active: true,
     unitCode: "st",
     groupId: null,
+    // Styrning: Orderstyrd like the column's default — a fixture that plans
+    // with Säkerhetslager/Beställningspunkt says stockControlled: true.
+    stockControlled: false,
     reorderPoint: null,
     orderQuantity: null,
     rounding: null,
@@ -246,7 +249,7 @@ describe("the planned view of the artikelöversikt", () => {
     const { rows, derivedByArticle } = computeRequirementsDetailed(
       calcInput({
         articles: [
-          art({ articleId: "f", forecastControlled: true, safetyStock: 5, reorderPoint: 20, orderQuantity: 25 }),
+          art({ stockControlled: true, articleId: "f", forecastControlled: true, safetyStock: 5, reorderPoint: 20, orderQuantity: 25 }),
           art({ articleId: "p", type: "manufactured" }),
         ],
         bomEdges,

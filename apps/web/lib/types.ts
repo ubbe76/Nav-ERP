@@ -120,7 +120,10 @@ export interface Article {
   // Säkerhetslager (base unit): the proposal floor is the larger of
   // reorderPoint and safetyStock. Null = none.
   safetyStock: string | null;
-  // Styrning: true = Lagerstyrd, false = Orderstyrd. Information only.
+  // Styrning: true = Lagerstyrd (refilled against Säkerhetslager/
+  // Beställningspunkt), false = Orderstyrd (firm demands only — the two
+  // fields are not planned with). The behovsberäkning, the reservation and
+  // Skapa saknade halvfabrikat follow it (API stock-control.ts).
   stockControlled: boolean;
   orderQuantity: string | null;
   // Avrundning: the step proposals AND order-row quantities are rounded up
@@ -5566,6 +5569,8 @@ export interface ArticleOverview {
     isPhantom: boolean;
     active: boolean;
     unitCode: string | null;
+    // Styrning (false = Orderstyrd: Beställningspunkt/Säkerhetslager are not planned with).
+    stockControlled?: boolean;
     reorderPoint: number | null;
     safetyStock?: number | null;
     orderQuantity: number | null;

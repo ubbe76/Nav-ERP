@@ -11,6 +11,7 @@ import {
   type RequirementsInput,
   type RequirementRow,
 } from "../src/modules/planning/service/requirements-calc.js";
+import { replenishmentLevels, suppliedPerOrder } from "../src/modules/planning/service/stock-control.js";
 
 // Pure calculation tests — no database, no TRUNCATE. The calc owns every
 // business rule (status filtering, netting, reorder point, cascade), so this
@@ -25,6 +26,9 @@ function art(overrides: Partial<RequirementsArticle> & { articleId: string }): R
     active: true,
     unitCode: "st",
     groupId: null,
+    // Styrning: Orderstyrd like the column's default — a fixture that plans
+    // with Säkerhetslager/Beställningspunkt says stockControlled: true.
+    stockControlled: false,
     reorderPoint: null,
     orderQuantity: null,
     rounding: null,
@@ -279,7 +283,7 @@ describe("reorder point", () => {
   it("proposes up to the reorder point when projected falls below it", () => {
     const rows = computeRequirements(
       calcInput({
-        articles: [art({ articleId: "a", reorderPoint: 10 })],
+        articles: [art({ stockControlled: true, articleId: "a", reorderPoint: 10 })],
         stock: [{ articleId: "a", quantity: 3 }],
       })
     );
@@ -291,7 +295,7 @@ describe("reorder point", () => {
   it("does not propose when projected is exactly at the reorder point", () => {
     const rows = computeRequirements(
       calcInput({
-        articles: [art({ articleId: "a", reorderPoint: 10 })],
+        articles: [art({ stockControlled: true, articleId: "a", reorderPoint: 10 })],
         stock: [{ articleId: "a", quantity: 10 }],
       })
     );
@@ -460,7 +464,7 @@ describe("exclusions and candidate set", () => {
   it("includes an article with only a reorder point set, and excludes idle articles", () => {
     const rows = computeRequirements(
       calcInput({
-        articles: [art({ articleId: "bp", reorderPoint: 5 }), art({ articleId: "idle" })],
+        articles: [art({ stockControlled: true, articleId: "bp", reorderPoint: 5 }), art({ articleId: "idle" })],
       })
     );
     expect(rowFor(rows, "bp").proposalQuantity).toBe(5);
@@ -827,7 +831,7 @@ describe("konfigurator 4c — beställningsvara", () => {
   it("a to_order template never gets a proposal, even with negative stock and a reorder point", () => {
     const rows = computeRequirements(
       calcInput({
-        articles: [article("T", { type: "manufactured", configuratorMode: "to_order", reorderPoint: 5 })],
+        articles: [article("T", { stockControlled: true, type: "manufactured", configuratorMode: "to_order", reorderPoint: 5 })],
         stock: [{ articleId: "T", quantity: -1 }],
       })
     );
@@ -931,10 +935,10 @@ describe("säkerhetslager", () => {
     const rows = computeRequirements(
       calcInput({
         articles: [
-          art({ articleId: "a", safetyStock: 20 }),
-          art({ articleId: "b", safetyStock: 20, orderQuantity: 50 }),
-          art({ articleId: "c", safetyStock: 5, reorderPoint: 12 }),
-          art({ articleId: "d", safetyStock: 20 }),
+          art({ stockControlled: true, articleId: "a", safetyStock: 20 }),
+          art({ stockControlled: true, articleId: "b", safetyStock: 20, orderQuantity: 50 }),
+          art({ stockControlled: true, articleId: "c", safetyStock: 5, reorderPoint: 12 }),
+          art({ stockControlled: true, articleId: "d", safetyStock: 20 }),
         ],
         stock: [
           { articleId: "a", quantity: 8 },
@@ -949,6 +953,65 @@ describe("säkerhetslager", () => {
     // The larger of the two floors wins.
     expect(rowFor(rows, "c").proposalQuantity).toBe(4);
     expect(rowFor(rows, "d").proposalQuantity).toBe(0);
+  });
+});
+
+// Styrning (the user's definition 2026-12-01, stock-control.ts): Orderstyrd
+// = bought/made against firm demands only; Lagerstyrd = refilled against the
+// säkerhetslager and the beställningspunkt.
+describe("Styrning", () => {
+  it("replenishmentLevels: an orderstyrd article plans with no levels, a lagerstyrd one with its own", () => {
+    expect(replenishmentLevels({ stockControlled: false, reorderPoint: 12, safetyStock: 5 })).toEqual({ reorderPoint: null, safetyStock: null });
+    expect(replenishmentLevels({ stockControlled: true, reorderPoint: 12, safetyStock: 5 })).toEqual({ reorderPoint: 12, safetyStock: 5 });
+    expect(replenishmentLevels({ stockControlled: true, reorderPoint: null })).toEqual({ reorderPoint: null, safetyStock: null });
+    expect(suppliedPerOrder({ stockControlled: false })).toBe(true);
+    expect(suppliedPerOrder({ stockControlled: true })).toBe(false);
+  });
+
+  it("an orderstyrd article with Säkerhetslager and Beställningspunkt gets no refill: no proposal, the row shows no levels and is not listed for them alone", () => {
+    const rows = computeRequirements(
+      calcInput({
+        articles: [
+          art({ articleId: "o", safetyStock: 20, reorderPoint: 30 }),
+          art({ articleId: "s", stockControlled: true, safetyStock: 20, reorderPoint: 30 }),
+          art({ articleId: "idle", safetyStock: 20, reorderPoint: 30 }),
+        ],
+        stock: [
+          { articleId: "o", quantity: 8 },
+          { articleId: "s", quantity: 8 },
+        ],
+      })
+    );
+    expect(rowFor(rows, "o")).toMatchObject({ proposalQuantity: 0, proposalKind: null, reorderPoint: null, safetyStock: null });
+    // Lagerstyrd as before: the floor and the reorder point.
+    expect(rowFor(rows, "s")).toMatchObject({ reorderPoint: 30, safetyStock: 20 });
+    expect(rowFor(rows, "s").proposalQuantity).toBeGreaterThan(0);
+    // Nothing on hand, nothing open: only the fields made it relevant.
+    expect(rows.some((r) => r.articleId === "idle")).toBe(false);
+  });
+
+  it("an orderstyrd article is still proposed against its firm demands — exactly what the stock does not cover", () => {
+    const rows = computeRequirements(
+      calcInput({
+        articles: [art({ articleId: "o", safetyStock: 20, reorderPoint: 30 })],
+        stock: [{ articleId: "o", quantity: 8 }],
+        salesRows: [{ articleId: "o", orderStatus: "confirmed", quantityOrdered: 15, quantityDelivered: 0 }],
+      })
+    );
+    expect(rowFor(rows, "o").proposalQuantity).toBe(7);
+    expect(rowFor(rows, "o").proposals.map((p) => p.reason)).toEqual(["undated"]);
+  });
+
+  it("a lagerstyrd parent's refill cascades to an orderstyrd component — the parent's TO is a firm need of it", () => {
+    const rows = computeRequirements(
+      calcInput({
+        articles: [art({ articleId: "p", type: "manufactured", stockControlled: true, safetyStock: 4 }), art({ articleId: "c", safetyStock: 50 })],
+        bomEdges: [{ parentArticleId: "p", componentArticleId: "c", quantity: 2 }],
+      })
+    );
+    expect(rowFor(rows, "p").proposalQuantity).toBe(4);
+    // 8 for the parent's refill, and no safety stock of its own.
+    expect(rowFor(rows, "c")).toMatchObject({ proposalQuantity: 8, safetyStock: null });
   });
 });
 
@@ -1138,7 +1201,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
   it("safety stock is the floor of the pool: demand below it is uncovered", () => {
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "a", safetyStock: 10 })],
+        articles: [art({ stockControlled: true, articleId: "a", safetyStock: 10 })],
         stock: [{ articleId: "a", quantity: 12 }],
         salesRows: [sale("a", "2026-11-10", 5)],
       })
@@ -1153,7 +1216,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
     // Passerat on every run (the order day is before today even without a
     // lead time — compare "negative stock is a need today").
     const rows = computeRequirements(
-      timed({ articles: [art({ articleId: "a", safetyStock: 10 })], stock: [{ articleId: "a", quantity: 4 }] })
+      timed({ articles: [art({ stockControlled: true, articleId: "a", safetyStock: 10 })], stock: [{ articleId: "a", quantity: 4 }] })
     );
     expect(rowFor(rows, "a").proposals).toEqual([
       { key: `purchase:a:${TODAY}`, needDate: TODAY, needWeek: TODAY, latestDate: TODAY, late: false, quantity: 6, reason: "safety_stock" },
@@ -1163,7 +1226,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
 
   it("the Säkerhetslager refill and the reorder point are two proposals, neither late", () => {
     const rows = computeRequirements(
-      timed({ articles: [art({ articleId: "a", safetyStock: 10, reorderPoint: 20 })] })
+      timed({ articles: [art({ stockControlled: true, articleId: "a", safetyStock: 10, reorderPoint: 20 })] })
     );
     expect(rowFor(rows, "a").proposals).toEqual([
       expect.objectContaining({ needDate: TODAY, quantity: 10, late: false, reason: "safety_stock" }),
@@ -1175,7 +1238,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
     // TODAY is a Monday; a KO row today: the refill joins the week's firm demand.
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "a", safetyStock: 10 })],
+        articles: [art({ stockControlled: true, articleId: "a", safetyStock: 10 })],
         stock: [{ articleId: "a", quantity: 4 }],
         salesRows: [sale("a", TODAY, 3)],
       })
@@ -1188,7 +1251,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
   it("a later week's demand stays its own proposal beside the Säkerhetslager refill", () => {
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "a", safetyStock: 10 })],
+        articles: [art({ stockControlled: true, articleId: "a", safetyStock: 10 })],
         stock: [{ articleId: "a", quantity: 4 }],
         salesRows: [sale("a", "2026-11-25", 5)],
       })
@@ -1202,7 +1265,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
   it("a manufactured Säkerhetslager proposal's material is needed now at the component — never late", () => {
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "p", type: "manufactured", safetyStock: 2 }), art({ articleId: "c" })],
+        articles: [art({ stockControlled: true, articleId: "p", type: "manufactured", safetyStock: 2 }), art({ articleId: "c" })],
         bomEdges: [{ parentArticleId: "p", componentArticleId: "c", quantity: 3 }],
       })
     );
@@ -1219,7 +1282,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
   it("the reorder point tops up the position after all demands and proposals, dated today and never late", () => {
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "a", reorderPoint: 20 })],
+        articles: [art({ stockControlled: true, articleId: "a", reorderPoint: 20 })],
         stock: [{ articleId: "a", quantity: 2 }],
         salesRows: [sale("a", "2026-11-25", 5)],
       })
@@ -1242,7 +1305,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
   it("no reorder-point proposal when the surplus already lifts the position to the reorder point", () => {
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "a", reorderPoint: 4, orderQuantity: 10 })],
+        articles: [art({ stockControlled: true, articleId: "a", reorderPoint: 4, orderQuantity: 10 })],
         salesRows: [sale("a", "2026-11-25", 5)],
       })
     );
@@ -1253,7 +1316,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
   it("the reorder-point proposal's material is a reorder-point proposal at the component too — today, never late", () => {
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "p", type: "manufactured", reorderPoint: 2 }), art({ articleId: "c" })],
+        articles: [art({ stockControlled: true, articleId: "p", type: "manufactured", reorderPoint: 2 }), art({ articleId: "c" })],
         bomEdges: [{ parentArticleId: "p", componentArticleId: "c", quantity: 3 }],
       })
     );
@@ -1267,7 +1330,7 @@ describe("time-phased proposals — safety stock floor and reorder point", () =>
     const thursday = "2026-11-05";
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "p", type: "manufactured", reorderPoint: 2 }), art({ articleId: "c" })],
+        articles: [art({ stockControlled: true, articleId: "p", type: "manufactured", reorderPoint: 2 }), art({ articleId: "c" })],
         bomEdges: [{ parentArticleId: "p", componentArticleId: "c", quantity: 3 }],
         salesRows: [sale("c", thursday, 4)],
       })
@@ -1299,7 +1362,7 @@ describe("time-phased proposals — the sum invariant", () => {
   it.each(cases)("sum of proposals = aggregated proposal (%j)", (c) => {
     const rows = computeRequirements(
       timed({
-        articles: [art({ articleId: "a", safetyStock: c.safety, reorderPoint: c.rop, orderQuantity: c.oq })],
+        articles: [art({ stockControlled: true, articleId: "a", safetyStock: c.safety, reorderPoint: c.rop, orderQuantity: c.oq })],
         stock: [{ articleId: "a", quantity: c.stock }],
         purchaseRows: c.supply ? [{ articleId: "a", orderStatus: "confirmed", quantityOrdered: c.supply, quantityReceived: 0 }] : [],
         salesRows: c.demands.map((d, i) => sale("a", d, c.qty[i]!)),
