@@ -130,10 +130,19 @@ export interface InvoiceScanEInvoiceInfo {
   attachments: { index: number; filename: string | null; contentType: string | null; sizeBytes: number }[];
 }
 
+// A row's article as the review shows it (read with the detail, not stored).
+export interface InvoiceScanRowArticle {
+  id: string;
+  articleNumber: string;
+  name: string;
+}
+
 export interface InvoiceScanDetail extends Omit<InvoiceScanListRow, "supplierId" | "invoiceNumber" | "grossAmount" | "currency"> {
   // Skapad: the created supplier invoice's values (null otherwise).
   createdInvoice: InvoiceScanCreatedInvoice | null;
   result: InvoiceScanResult | null;
+  // The articles the result's rows name.
+  rowArticles: InvoiceScanRowArticle[];
   // A stored result in an unknown shape — Tolka igen replaces it.
   resultOutdated: boolean;
   aiAvailable: boolean;

@@ -746,7 +746,14 @@ Matchar ingen leverantör fakturan visas *Ingen leverantör matchade fakturan.* 
 
 #### Rader och inköpsorder
 
-Har AI läst raderna visas de under **Rader**, annars är listan tom. Varje rad har **Beskrivning**, **Antal**, **À-pris** och **Belopp**, kan tas bort med **Ta bort** och nya rader läggs till med **+ Rad**. En rad som tolkningen inte är säker på märks **Osäker**.
+Har AI läst raderna visas de under **Rader**, annars är listan tom. Varje rad har **Beskrivning**, **Artikel**, **Antal**, **À-pris** och **Belopp**, kan tas bort med **Ta bort** och nya rader läggs till med **+ Rad**. En rad som tolkningen inte är säker på märks **Osäker**.
+
+**Artikel** föreslås av Nav och kan bytas eller tömmas med artikelväljaren. En rad som kopplas till en rad på inköpsordern (nedan) får orderradens artikel. Övriga rader — när ingen inköpsorder matchades, eller raden inte finns på ordern — får sin artikel så här:
+
+- leverantörens artikelnummer på fakturan finns som **Leverantörens artikelnummer** hos leverantören på en artikels flik **Inköp** (se [Artiklar](/hjalp/artiklar#inkop));
+- annars står vårt eget artikelnummer i radens text. AI:n skriver det som *Ert art.nr …* när leverantören tryckt vårt nummer på fakturan.
+
+En artikel föreslås bara när träffen pekar ut exakt en artikel; annars lämnas fältet tomt. En e-faktura som anger vårt artikelnummer på raden får den artikeln, även när inköpsordern saknar den. Artiklarna föreslås också med **Matcha mot inköpsorder** avstängd. Väljer du en annan artikel på en rad som är kopplad till en orderrad försvinner kopplingen.
 
 Med inställningen **Matcha mot inköpsorder** föreslår Nav vilken inlevererad inköpsorder fakturan hör till (fältet **Inköpsorder**, märkt **Från inköpsorder**). Har fakturan inga rader från AI byggs raderna av inköpsordern, som med **Hämta orderrader** i **+ Ny leverantörsfaktura** — mottaget antal och inköpsorderns à-pris, märkta **Från inköpsorder**. **Hämta orderrader** med **Mottaget antal** eller **Beställt antal** ersätter raderna med ordern. Raderna kopplas till orderraderna så att pris- och antalsavvikelser visas på leverantörsfakturan, se [IO-matchning](#io-matchning). Står bara ett nummer utan inköpsorderns prefix på fakturan (t.ex. *Ordernummer 1005*) märks förslaget **Osäker** — det kan vara leverantörens eget ordernummer. Är numret på fakturan precis det som står i [Leverantörens ordernummer](#leverantorens-ordernummer) på en av leverantörens inköpsordrar, föreslås den ordern utan att märkas osäker. Byter du **Leverantör** töms **Inköpsorder**, raderna från ordern tas bort och övriga rader förlorar sin koppling till orderraderna.
 

@@ -10,6 +10,7 @@ import { StatusPill } from "../ui/StatusPill";
 import { DateInput } from "../ui/DateInput";
 import { Field, Input, Select } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
+import { ArticlePicker, type ArticlePickerValue } from "../ui/ArticlePicker";
 import { GatedLink } from "../ui/GatedLink";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { SectionHeading } from "../ui/SectionHeading";
@@ -34,6 +35,7 @@ import {
   type InvoiceScanDetail,
   type InvoiceScanEngine,
   type InvoiceScanResult,
+  type InvoiceScanRowArticle,
   type ScanConfidence,
   type ScanField,
 } from "../../lib/invoiceScan";
@@ -74,7 +76,9 @@ import styles from "./InvoiceScanReview.module.css";
 type ReviewRow = {
   key: string;
   description: string;
-  articleId: string | null;
+  // The interpretation's article (an order row's, the supplier's catalog's
+  // or our number in the text) or the user's pick.
+  article: ArticlePickerValue | null;
   purchaseOrderRowId: string | null;
   quantity: string;
   unitPrice: string;
@@ -107,14 +111,15 @@ const isVatRate = (value: number | null | undefined): value is VatRate =>
 let rowSeq = 0;
 const nextRowKey = () => `row-${(rowSeq += 1)}`;
 
-function rowsFromResult(result: InvoiceScanResult): ReviewRow[] {
+function rowsFromResult(result: InvoiceScanResult, articles: InvoiceScanRowArticle[]): ReviewRow[] {
+  const byId = new Map(articles.map((a) => [a.id, a]));
   return result.rows.map((row) => {
     const quantity = row.quantity ?? 1;
     const unitPrice = row.unitPrice ?? (row.lineAmount !== null && quantity !== 0 ? round2(row.lineAmount / quantity) : 0);
     return {
       key: nextRowKey(),
       description: row.description,
-      articleId: row.articleId,
+      article: row.articleId === null ? null : (byId.get(row.articleId) ?? null),
       purchaseOrderRowId: row.purchaseOrderRowId,
       quantity: String(quantity),
       unitPrice: String(unitPrice),
@@ -581,7 +586,10 @@ function ReviewForm({
         built.map((row) => ({
           key: nextRowKey(),
           description: row.description,
-          articleId: row.articleId,
+          article:
+            row.articleId !== null && row.articleNumber !== undefined && row.articleName !== undefined
+              ? { id: row.articleId, articleNumber: row.articleNumber, name: row.articleName }
+              : null,
           purchaseOrderRowId: row.purchaseOrderRowId ?? null,
           quantity: String(row.quantity),
           unitPrice: String(row.unitPrice),
@@ -610,7 +618,7 @@ function ReviewForm({
     }
   }
 
-  function applyResult(next: InvoiceScanResult) {
+  function applyResult(next: InvoiceScanResult, articles: InvoiceScanRowArticle[]) {
     scanRateRef.current = next.vatRate.value;
     // A supplier picked by hand that is not the interpretation's: the
     // proposal's purchase order and its row links belong to another supplier.
@@ -631,7 +639,7 @@ function ReviewForm({
     if (!isTouched("rows")) {
       if (next.rows.length > 0) {
         wantBasisRef.current = null;
-        const proposed = rowsFromResult(next);
+        const proposed = rowsFromResult(next, articles);
         setRows(otherSupplier ? proposed.map((row) => ({ ...row, purchaseOrderRowId: null })) : proposed);
       } else {
         setRows([]);
@@ -651,7 +659,7 @@ function ReviewForm({
       touch("supplier");
       loadSupplier(supplierIdParam);
     }
-    if (result) applyResult(result);
+    if (result) applyResult(result, scan.rowArticles);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -749,7 +757,7 @@ function ReviewForm({
         body: JSON.stringify({ engine }),
       });
       setScan(updated);
-      if (updated.result) applyResult(updated.result);
+      if (updated.result) applyResult(updated.result, updated.rowArticles);
     } catch (err) {
       setActionError(apiErrorMessage(err, "Kunde inte tolka fakturan"));
     } finally {
@@ -769,7 +777,7 @@ function ReviewForm({
       {
         key: nextRowKey(),
         description: "",
-        articleId: null,
+        article: null,
         purchaseOrderRowId: null,
         quantity: "1",
         unitPrice: "0",
@@ -824,7 +832,7 @@ function ReviewForm({
           projectId: projectId || undefined,
           rows: rows.map((row) => ({
             description: row.description.trim(),
-            articleId: row.articleId,
+            articleId: row.article?.id ?? null,
             purchaseOrderRowId: row.purchaseOrderRowId,
             quantity: Number(row.quantity),
             unitPrice: Number(row.unitPrice || 0),
@@ -1300,6 +1308,20 @@ function ReviewForm({
               maxLength={255}
               value={row.description}
               onChange={(e) => setRow(row.key, { description: e.target.value })}
+            />
+          </Field>
+          <Field label="Artikel" htmlFor={`scanRowArticle-${row.key}`}>
+            <ArticlePicker
+              id={`scanRowArticle-${row.key}`}
+              value={row.article}
+              onChange={(picked) =>
+                // A link to an order row needs the row's article: another
+                // article drops it.
+                setRow(row.key, {
+                  article: picked ? { id: picked.id, articleNumber: picked.articleNumber, name: picked.name } : null,
+                  purchaseOrderRowId: picked && picked.id === row.article?.id ? row.purchaseOrderRowId : null,
+                })
+              }
             />
           </Field>
           <FormRow columns={3}>
