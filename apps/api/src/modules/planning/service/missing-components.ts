@@ -25,7 +25,9 @@
 // −d (+q when a TO is made). An existing shortage of OTHER demands is thus
 // never created for here, and a rounding surplus covers a later new demand
 // of the same article. Purchased components get a note (the behovsberäkning
-// owns them), service articles nothing.
+// owns them), service articles nothing. A lagerstyrd made article (Styrning,
+// stock-control.ts) is taken from stock and refilled by the behovsberäkning:
+// a note, never a TO — and nothing below it is made for the parent either.
 //
 // A note instead of a TO where one would be refused or pointless: a
 // variants template (prepareCreate's assertOrderableArticle) and a
@@ -39,6 +41,7 @@ import { explodeFromIndex, orderQuantityFor } from "./requirements-calc.js";
 import { suggestDueDate } from "./due-date-suggestion.js";
 import { subtractWorkingDays } from "../../system/service/delivery-days.js";
 import { round4 } from "@navet/shared";
+import { suppliedPerOrder } from "./stock-control.js";
 
 export const MISSING_MAX_DEPTH = 10;
 
@@ -57,6 +60,8 @@ export interface MissingArticle {
   // An inactive article gets a note, never a TO — the behovsberäkning
   // proposes nothing for one either.
   active: boolean;
+  // Styrning: a lagerstyrd article gets a note, never a TO (suppliedPerOrder).
+  stockControlled: boolean;
   configuratorMode: "variants" | "to_order" | null;
   // Worked (non-Kalkyl) routing operations exist.
   hasRouting: boolean;
@@ -110,8 +115,12 @@ export function lateWarning(row: MissingOrderRow): string {
 }
 
 // Why an article gets a note instead of a TO (null = it can be made).
-function refusal(article: MissingArticle, bomIndex: Map<string, BomEdge[]>): string | null {
+// `shortage` = what the parent lacks of it, for the lagerstyrd note.
+function refusal(article: MissingArticle, bomIndex: Map<string, BomEdge[]>, shortage: number): string | null {
   if (!article.active) return `${article.articleNumber} är inaktiv — ingen tillverkningsorder`;
+  if (!suppliedPerOrder(article)) {
+    return `${article.articleNumber} är lagerstyrd (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — fylls på i Behovsberäkningen`;
+  }
   if (article.configuratorMode === "variants") return `${article.articleNumber} är en variantmall — välj en variant`;
   if (article.configuratorMode === "to_order") return `${article.articleNumber} är en beställningsvara — skapas från kundorderraden`;
   if ((bomIndex.get(article.articleId)?.length ?? 0) === 0 && !article.hasRouting) {
@@ -191,7 +200,7 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
       note(`${article.articleNumber} köps (${formatQuantity(need.uncovered)} ${article.unitCode ?? "st"} saknas) — syns i Behovsberäkningen`);
       continue;
     }
-    const refused = refusal(article, input.bomIndex);
+    const refused = refusal(article, input.bomIndex, need.uncovered);
     if (refused) {
       note(refused);
       continue;
@@ -229,7 +238,7 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
           note(`${article.articleNumber} köps (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — syns i Behovsberäkningen`);
           continue;
         }
-        const refused = refusal(article, input.bomIndex);
+        const refused = refusal(article, input.bomIndex, shortage);
         if (refused) {
           note(refused);
           continue;

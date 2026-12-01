@@ -194,16 +194,26 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
               )}
             </div>
             <div>
+              <div className={styles.label}>Styrning</div>
+              <div className={styles.value}>{data.article.stockControlled ? "Lagerstyrd" : "Orderstyrd"}</div>
+            </div>
+            <div>
               <div className={styles.label}>Beställningspunkt</div>
               <div className={`${styles.value} num`}>
                 {data.article.reorderPoint === null ? "—" : num(data.article.reorderPoint)}
               </div>
+              {!data.article.stockControlled && (data.article.reorderPoint ?? 0) > 0 && (
+                <div className={styles.unit}>används inte (orderstyrd)</div>
+              )}
             </div>
             <div>
               <div className={styles.label}>Säkerhetslager</div>
               <div className={`${styles.value} num`}>
                 {data.article.safetyStock == null ? "—" : num(data.article.safetyStock)}
               </div>
+              {!data.article.stockControlled && (data.article.safetyStock ?? 0) > 0 && (
+                <div className={styles.unit}>används inte (orderstyrd)</div>
+              )}
             </div>
             <div>
               <div className={styles.label}>Orderkvantitet</div>

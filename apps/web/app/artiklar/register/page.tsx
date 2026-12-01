@@ -16,7 +16,7 @@ export default async function ArticlesPage(props: { searchParams: Promise<PageSe
   if ((await listPageView("/artiklar/register", searchParams)) === "list") return <SplitListPage list="/artiklar/register" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
   // withAbc: the register's ABC column (not asked for by the ArticlePicker).
-  const { source, pageSize } = await listRequest("/artiklar/register", "/api/v1/articles", searchParams, ["type", "groupId", "articleCodeId", "abcClass", "copied"], { withAbc: "true" });
+  const { source, pageSize } = await listRequest("/artiklar/register", "/api/v1/articles", searchParams, ["type", "groupId", "articleCodeId", "abcClass", "copied", "stockControl"], { withAbc: "true" });
   const [articles, groups, articleCodes] = await Promise.all([
     apiGet<Paged<Article>>(source, cookieHeader),
     apiGet<ArticleGroup[]>("/api/v1/article-groups", cookieHeader),

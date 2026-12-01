@@ -422,6 +422,7 @@ describe("planning service — behovsberäkning result cache", () => {
               active: true,
               unitCode: "st",
               groupId: null,
+              stockControlled: false,
               reorderPoint: null,
               orderQuantity: null,
               rounding: null,
@@ -563,7 +564,7 @@ describe("planning service — configured rows: one derivation per configuration
   };
   const art = (articleId: string, extra: Record<string, unknown>) => ({
     articleId, articleNumber: articleId.toUpperCase(), name: articleId, type: "purchased", isPhantom: false, active: true,
-    unitCode: "st", groupId: null, reorderPoint: null, orderQuantity: null, rounding: null, configuratorMode: null, ...extra,
+    unitCode: "st", groupId: null, stockControlled: false, reorderPoint: null, orderQuantity: null, rounding: null, configuratorMode: null, ...extra,
   });
   const selection = [
     { groupCode: "LOCK", groupName: "Lås", kind: "choice", valueCode: "B", valueName: "Lås B", value: "B", unit: null },

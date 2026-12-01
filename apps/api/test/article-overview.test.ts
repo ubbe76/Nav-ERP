@@ -406,8 +406,8 @@ describe("agreement with behovsberäkningen", () => {
     const bomEdges = [{ parentArticleId: "p", componentArticleId: "c", quantity: 2 }];
     const mrpInput: RequirementsInput = {
       articles: [
-        { articleId: "c", articleNumber: "C", name: "c", type: "purchased", isPhantom: false, active: true, unitCode: "st", groupId: null, reorderPoint: null, orderQuantity: null, rounding: null, configuratorMode: null },
-        { articleId: "p", articleNumber: "P", name: "p", type: "manufactured", isPhantom: false, active: true, unitCode: "st", groupId: null, reorderPoint: null, orderQuantity: null, rounding: null, configuratorMode: null },
+        { articleId: "c", articleNumber: "C", name: "c", type: "purchased", isPhantom: false, active: true, unitCode: "st", groupId: null, stockControlled: false, reorderPoint: null, orderQuantity: null, rounding: null, configuratorMode: null },
+        { articleId: "p", articleNumber: "P", name: "p", type: "manufactured", isPhantom: false, active: true, unitCode: "st", groupId: null, stockControlled: false, reorderPoint: null, orderQuantity: null, rounding: null, configuratorMode: null },
       ],
       salesRows: [{ articleId: "c", orderStatus: "confirmed", quantityOrdered: 4, quantityDelivered: 0 }],
       purchaseRows: [

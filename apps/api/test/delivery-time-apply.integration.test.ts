@@ -1,4 +1,4 @@
-import { createArticleSchema, createCustomerSchema, createWeekScheduleSchema, createWorkCenterSchema } from "@navet/shared";
+import { createArticleSchema, createCustomerSchema, createWeekScheduleSchema, createWorkCenterSchema, listRequirementsQuerySchema } from "@navet/shared";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { db, manufacturingOrders, moOperationPlanDays, salesOrders, systemSettings } from "@navet/db";
@@ -241,6 +241,43 @@ async function confirmedOrder(world: Awaited<ReturnType<typeof seedWorld>>, arti
   );
   return { order, row: rows[0]! };
 }
+
+// Styrning (the user's definition 2026-12-01, stock-control.ts): a
+// lagerstyrd semi-finished part is never made per order. The check dates the
+// row as before, the reservation creates only the orderstyrd TOs, Skapa
+// saknade halvfabrikat notes the part, and the behovsberäkning refills it.
+describe("reservationen — Styrning", () => {
+  it("a lagerstyrd child: same delivery date, only the parent's TO, a note — and the refill is the behovsberäkning's", async () => {
+    const world = await seedWorld();
+    await articleService.updateArticle(world.child.id, { stockControlled: true });
+    const { order, row } = await confirmedOrder(world, world.parent.id, 10);
+    const check = await planningService.checkDeliveryTime({ salesOrderId: order.id });
+    expect(check.deliveryDate).toBe(DELIVERY);
+    expect(check.batches.map((b) => [b.level, b.articleNumber])).toEqual([[1, world.parent.articleNumber]]);
+    expect(check.rows[0]!.notes).toContain(
+      `${world.child.articleNumber} är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern`
+    );
+
+    const applied = await planningService.applyDeliveryTime(
+      { salesOrderId: order.id, deliveryDate: check.deliveryDate!, expectedOrders: check.batches.length },
+      world.user.id
+    );
+    expect(applied.manufacturingOrders).toEqual([
+      expect.objectContaining({ articleNumber: world.parent.articleNumber, quantity: 10, level: 1, salesOrderRowId: row.id }),
+    ]);
+    expect(await allManufacturingOrders()).toHaveLength(1);
+
+    // Skapa saknade halvfabrikat on the parent's TO: a note, never a TO.
+    const preview = await planningService.getMissingComponents(applied.manufacturingOrders[0]!.id);
+    expect(preview.orders).toEqual([]);
+    expect(preview.notes).toEqual([`${world.child.articleNumber} är lagerstyrd (10 st saknas) — fylls på i Behovsberäkningen`]);
+
+    // The behovsberäkning proposes the refill: the parent's material is a
+    // firm need of the child.
+    const { rows } = await planningService.listRequirements(parsed(listRequirementsQuerySchema, { limit: 50, offset: 0 }));
+    expect(rows.find((r) => r.articleId === world.child.id)).toMatchObject({ proposalKind: "manufacture", proposalQuantity: 10 });
+  });
+});
 
 describe("reservationen — Skapa tillverkningsordrar för det som saknas", () => {
   it("creates the tree children before parents on the check's days, links level 1 to the row, sets the KO date and logs it", async () => {

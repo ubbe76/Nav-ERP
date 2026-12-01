@@ -186,7 +186,7 @@ export function ArticlesPageClient({
   // them on the server.
   function currentQuery() {
     const query: Record<string, string> = {};
-    for (const key of ["search", "type", "groupId", "articleCodeId", "abcClass"]) {
+    for (const key of ["search", "type", "groupId", "articleCodeId", "abcClass", "stockControl"]) {
       const value = searchParams.get(key);
       if (value) query[key] = value;
     }
@@ -474,6 +474,18 @@ export function ArticlesPageClient({
             { value: "A", label: "ABC-klass A" },
             { value: "B", label: "ABC-klass B" },
             { value: "C", label: "ABC-klass C" },
+          ]}
+        />
+        <ListFilterSelect
+          param="stockControl"
+          allLabel="Alla styrningar"
+          ariaLabel="Filtrera på styrning"
+          options={[
+            { value: "order", label: "Orderstyrd" },
+            { value: "stock", label: "Lagerstyrd" },
+            // The orderstyrda whose Säkerhetslager/Beställningspunkt the
+            // behovsberäkning does not plan with (Styrning decides).
+            { value: "order_with_levels", label: "Orderstyrd med säkerhetslager/beställningspunkt" },
           ]}
         />
         <label style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>

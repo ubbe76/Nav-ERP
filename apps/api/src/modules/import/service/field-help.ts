@@ -168,7 +168,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Beställningspunkt",
       required: false,
       header: "Beställningspunkt",
-      description: `Nivån i grundenhet som behovsberäkningen fyller upp till: den jämför med det beräknade saldot (lager + inkommande − behov) och föreslår skillnaden när saldot ligger under. ${DECIMAL_CAP}, aldrig negativ. 0 betyder ingen beställningspunkt och tömmer fältet; tom cell lämnar det orört.`,
+      description: `Nivån i grundenhet som behovsberäkningen fyller upp till för en lagerstyrd artikel: den jämför med det beräknade saldot (lager + inkommande − behov) och föreslår skillnaden när saldot ligger under. En orderstyrd artikel använder den inte (se Styrning). ${DECIMAL_CAP}, aldrig negativ. 0 betyder ingen beställningspunkt och tömmer fältet; tom cell lämnar det orört.`,
       example: "10",
     },
     {
@@ -203,7 +203,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Säkerhetslager",
       required: false,
       header: "Säkerhetslager",
-      description: `Lägsta beräknade saldo i grundenheten, ${DECIMAL}, aldrig negativt. Faller saldot under det föreslår behovsberäkningen påfyllning upp till säkerhetslagret. 0 tömmer fältet. ${UNTOUCHED}`,
+      description: `Lägsta beräknade saldo i grundenheten, ${DECIMAL}, aldrig negativt. Faller saldot under det föreslår behovsberäkningen påfyllning upp till säkerhetslagret — bara för en lagerstyrd artikel (se Styrning). 0 tömmer fältet. ${UNTOUCHED}`,
       example: "20",
     },
     {
@@ -211,7 +211,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Styrning",
       required: false,
       header: "Styrning",
-      description: `Lagerstyrd eller Orderstyrd — sparas som information på Lager-flikens planering. ${UNTOUCHED}`,
+      description: `Lagerstyrd eller Orderstyrd. Orderstyrd köps eller tillverkas bara mot skarpa behov (kundorderrader, material på tillverkningsordrar) — Säkerhetslager och Beställningspunkt används inte. Lagerstyrd fylls på mot säkerhetslagret och beställningspunkten och tillverkas aldrig per kundorder. En ny artikel utan värde blir Orderstyrd. ${UNTOUCHED}`,
       example: "Lagerstyrd",
     },
     {

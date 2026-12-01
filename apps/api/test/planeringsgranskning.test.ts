@@ -739,6 +739,7 @@ describe("5 — en inaktiv halvfabrikatsartikel får en notering, ingen TO", () 
     rounding: null,
     closingBalance: 0,
     active: true,
+    stockControlled: false,
     configuratorMode: null,
     hasRouting: true,
     ...over,

@@ -21,6 +21,7 @@
 import { round4, roundUpToMultiple, roundToDecimals } from "@navet/shared";
 import { explodeOneLevel, type BomEdge } from "./requirements-calc.js";
 import { isFirmOverviewRow, type ArticleOverviewRow } from "./article-overview.js";
+import { suppliedPerOrder } from "./stock-control.js";
 import {
   orderPlanStatus,
   routingOperationMinutes,
@@ -52,6 +53,11 @@ export interface DtcArticle {
   name: string;
   type: "manufactured" | "purchased" | "service";
   rounding: number | null;
+  // Styrning (stock-control.ts): a lagerstyrd made article's shortage is
+  // dated like any other (made on the book), but it is the behovsberäkning's
+  // refill — no batch, and nothing below it is a batch either. Left out =
+  // Orderstyrd (the column's default; the pure fixtures).
+  stockControlled?: boolean;
 }
 
 // Times in minutes (stored min/st, like routing_operations). Kalkyl
@@ -219,7 +225,9 @@ export interface DtcRowResult {
 // A shortage the check would make: one TO per batch. Level 1 is the row's
 // own article, 2+ the semi-finished parts below it; children come before
 // their parents (the order a reservation creates the TOs in). Only batches
-// that got a date — a row that hits the horizon has no complete tree.
+// that got a date — a row that hits the horizon has no complete tree — and
+// only what is supplied per order: a lagerstyrd article and its subtree are
+// dated but never a batch (Styrning, the row's note says so).
 export interface DtcBatch {
   key: string; // unique within the result
   rowKey: string; // the row (sales order row) it is made for
@@ -274,6 +282,7 @@ interface RowNotes {
   noSupplier: Set<string>; // article numbers
   noPreparation: Set<string>; // made articles without structure and routing
   legoNoLead: Set<string>; // lego resource codes
+  stockControlled: Set<string>; // lagerstyrda made articles short for the row — no batch
 }
 
 const newRowNotes = (): RowNotes => ({
@@ -285,6 +294,7 @@ const newRowNotes = (): RowNotes => ({
   noSupplier: new Set(),
   noPreparation: new Set(),
   legoNoLead: new Set(),
+  stockControlled: new Set(),
 });
 
 // "a", "a och b", "a, b och c" — sorted so two loads read the same.
@@ -314,6 +324,13 @@ function rowNoteTexts(n: RowNotes): string[] {
   if (n.noPreparation.size > 0) {
     texts.push(
       `${swedishList(n.noPreparation)} saknar beredning — ${many(n.noPreparation) ? "räknade som tillgängliga" : "räknad som tillgänglig"} direkt`
+    );
+  }
+  if (n.stockControlled.size > 0) {
+    texts.push(
+      many(n.stockControlled)
+        ? `${swedishList(n.stockControlled)} är lagerstyrda — fylls på i Behovsberäkningen, inga tillverkningsordrar för ordern`
+        : `${swedishList(n.stockControlled)} är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern`
     );
   }
   if (n.undated.size > 0) {
@@ -653,12 +670,15 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
   // A shortage of `quantity` on an article: bought, made or always there.
   // `path` is the chain of parents being made (cycle guard and the batch's
   // level: 1 = the row's article, 2+ = a semi-finished part under it).
+  // `perOrder` = the parents are made for the order (no lagerstyrd one
+  // above): only then is a made shortage a batch (suppliedPerOrder).
   function resolveShortage(
     article: DtcArticle,
     quantity: number,
     notes: RowNotes,
     path: Set<string>,
     rowKey: string,
+    perOrder: boolean,
     structure?: DtcStructure
   ): Resolution {
     if (article.type === "service") return { readyDate: t0, chain: [] };
@@ -692,6 +712,10 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       throw new Error(`Cyclic BOM detected at article ${article.articleId} — this should be impossible`);
     }
     const nextPath = new Set(path).add(article.articleId);
+    // A configured row is always made for its order; a lagerstyrd article
+    // is the behovsberäkning's refill — dated the same, never a batch.
+    const ownPerOrder = perOrder && (structure !== undefined || suppliedPerOrder({ stockControlled: article.stockControlled === true }));
+    if (perOrder && !ownPerOrder) notes.stockControlled.add(article.articleNumber);
     const components = structure
       ? new Map(structure.materials.map((m) => [m.articleId, m.quantity] as const))
       : explodeOneLevel(input.bomEdges, input.phantomIds, article.articleId, quantity);
@@ -700,7 +724,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     for (const [componentId, componentQuantity] of components) {
       const component = input.articles.get(componentId);
       if (!component) continue;
-      const resolved = resolveNeed(component, componentQuantity, notes, nextPath, rowKey);
+      const resolved = resolveNeed(component, componentQuantity, notes, nextPath, rowKey, ownPerOrder);
       if (resolved.readyDate === null) return { readyDate: null, chain: resolved.chain };
       if (resolved.readyDate > materialReady) {
         materialReady = resolved.readyDate;
@@ -717,7 +741,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     const scheduled = scheduleOperations(article, operations, quantity, materialReady, notes, `${rowKey}|${[...nextPath].join("/")}`);
     if (scheduled.readyDate === null) {
       notes.other.add("Kapaciteten räcker inte inom två år");
-    } else {
+    } else if (ownPerOrder) {
       // The components' batches were pushed while resolving them above —
       // children before this parent.
       const level = nextPath.size;
@@ -738,7 +762,14 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
   // A need of `quantity`: first what the projected balance allows, then a
   // shortage. The shortage is rounded up to the article's step and the
   // surplus goes back into the pool on the shortage's ready date.
-  function resolveNeed(article: DtcArticle, quantity: number, notes: RowNotes, path: Set<string>, rowKey: string): Resolution {
+  function resolveNeed(
+    article: DtcArticle,
+    quantity: number,
+    notes: RowNotes,
+    path: Set<string>,
+    rowKey: string,
+    perOrder: boolean
+  ): Resolution {
     if (article.type === "service") return { readyDate: t0, chain: [] };
     const pool = poolFor(article.articleId);
     const taken = pool.take(quantity, article.articleNumber);
@@ -754,7 +785,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     const rest = round4(quantity - (taken?.quantity ?? 0));
     if (rest <= EPS) return covered;
     const shortage = roundUpToMultiple(rest, article.rounding);
-    const made = resolveShortage(article, shortage, notes, path, rowKey);
+    const made = resolveShortage(article, shortage, notes, path, rowKey, perOrder);
     if (made.readyDate !== null && shortage - rest > EPS) {
       pool.add({ date: made.readyDate, delta: round4(shortage - rest), source: { kind: "surplus", chain: made.chain } });
     }
@@ -812,7 +843,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       }
     }
     if (structure.quantity <= EPS) return covered.readyDate === null ? { readyDate: t0, chain: [] } : covered;
-    const made = resolveShortage(article, structure.quantity, notes, new Set(), row.key, structure);
+    const made = resolveShortage(article, structure.quantity, notes, new Set(), row.key, true, structure);
     if (made.readyDate === null || covered.readyDate === null || made.readyDate >= covered.readyDate) return made;
     return covered;
   }
@@ -828,7 +859,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     }
     const resolved = row.structure
       ? resolveConfigured(article, row, row.structure, notes)
-      : resolveNeed(article, row.quantity, notes, new Set(), row.key);
+      : resolveNeed(article, row.quantity, notes, new Set(), row.key, true);
     return {
       key: row.key,
       articleId: row.articleId,

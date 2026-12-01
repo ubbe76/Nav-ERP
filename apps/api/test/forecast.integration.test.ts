@@ -517,7 +517,7 @@ describe("inställningarna", () => {
 describe("Säkerhetslager-förslaget är aldrig Passerat (användarbeslut 2026-11-09)", () => {
   it("a purchased article below its safety stock with a lead time: one `safety_stock` proposal today, outside latest=late, and Skapa ordrar warns for none", async () => {
     const article = await articleService.createArticle(
-      parsed(createArticleSchema, { articleNumber: "SL-LEAD", name: "SL-LEAD", type: "purchased", active: true, safetyStock: 5 })
+      parsed(createArticleSchema, { articleNumber: "SL-LEAD", name: "SL-LEAD", type: "purchased", active: true, stockControlled: true, safetyStock: 5 })
     );
     await supplierFor([article.id], 10);
     const user = await makeUser();

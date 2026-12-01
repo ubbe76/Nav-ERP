@@ -248,6 +248,14 @@ export function LagerTab({
               </Field>
             )}
           </FormRow>
+          {stockControlled === "order" && (Number(safetyStock) > 0 || Number(reorderPoint) > 0) && (
+            // Styrning decides (the user's definition 2026-12-01): an
+            // orderstyrd article is bought/made against firm demands only.
+            <FormHint attached>
+              Säkerhetslager och Beställningspunkt gäller lagerstyrda artiklar. Artikeln är orderstyrd, så behovsberäkningen
+              föreslår bara mot skarpa behov och använder inte fälten.
+            </FormHint>
+          )}
           {article.type === "manufactured" && (
             <FormHint attached>
               Ledtid (dagar): tomt fält räknar ledtiden ur operationerna i rutten.
@@ -393,8 +401,10 @@ export function LagerTab({
             Inställningar (ABC — period). — betyder att artikeln står utanför klassningen.
           </FormHint>
           <FormHint attached>
-            Används av behovsberäkningen. Beställningspunkt och Säkerhetslager jämförs mot projicerat saldo — det större av dem är golvet, och
-            förslaget fyller upp till det. Styrning (Orderstyrd/Lagerstyrd) är bara information. Förslag avrundas upp till
+            Används av behovsberäkningen. Styrning avgör hur artikeln försörjs: Orderstyrd köps eller tillverkas mot skarpa
+            behov (kundorderrader och material på tillverkningsordrar), Lagerstyrd fylls på mot säkerhetslagret och
+            beställningspunkten och tillverkas eller köps aldrig per order. För en lagerstyrd artikel jämförs Beställningspunkt och
+            Säkerhetslager mot projicerat saldo — det större av dem är golvet, och förslaget fyller upp till det. Förslag avrundas upp till
             närmaste multipel av orderkvantiteten. Avrundning avrundar därefter förslag och orderrader (inköp,
             förfrågan, kundorder, tillverkningsorder) uppåt till närmaste multipel i grundenheten — 1 ger hela tal, 5
             ger 5, 10, 15 …, 7,38 ger hela stänger om 7,38 kg. Högst 3 decimaler.

@@ -297,7 +297,7 @@ describe("GET /planning/requirements — latest filter, sort and CSV", () => {
     const b = await makeArticle({ articleNumber: "TP-2" }); // this week (latest 03-08) and in four weeks (03-29 ⇒ latest 03-28)
     const c = await makeArticle({ articleNumber: "TP-3" }); // next week (latest 03-15)
     const d = await makeArticle({ articleNumber: "TP-4", type: "manufactured" }); // undated (reorder point today)
-    await articleService.updateArticle(d.id, { reorderPoint: 2 });
+    await articleService.updateArticle(d.id, { stockControlled: true, reorderPoint: 2 });
     await supplierFor([a.id, b.id, c.id]);
     await koFor(a.id, 1, user.id, "2030-03-01");
     await koFor(b.id, 2, user.id, "2030-03-11");

@@ -45,6 +45,10 @@ export interface OverviewArticle {
   isPhantom: boolean;
   active: boolean;
   unitCode: string | null;
+  // Styrning — shown in the header (an orderstyrd article's säkerhetslager
+  // and beställningspunkt are not planned with, stock-control.ts). Optional
+  // for the fixtures; the overview itself reads nothing from it.
+  stockControlled?: boolean;
   reorderPoint: number | null;
   // Säkerhetslager — shown in the header; the overview itself nets nothing
   // against it (the behovsberäkning's proposals do). Optional for the fixtures.

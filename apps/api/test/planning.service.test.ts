@@ -108,6 +108,7 @@ async function makeArticle(overrides: {
   articleNumber: string;
   type?: "manufactured" | "purchased" | "service";
   reorderPoint?: number;
+  stockControlled?: boolean;
   orderQuantity?: number;
   rounding?: number;
   active?: boolean;
@@ -242,10 +243,12 @@ describe("planning service — listRequirements", () => {
       name: "Filterartikel",
       type: "purchased",
       active: true,
+      // Lagerstyrd: the beställningspunkt is planned with (Styrning).
+      stockControlled: true,
       reorderPoint: 5,
       groupId: group.id,
     }));
-    await makeArticle({ articleNumber: "FILT-M", type: "manufactured", reorderPoint: 5 });
+    await makeArticle({ articleNumber: "FILT-M", type: "manufactured", stockControlled: true, reorderPoint: 5 });
 
     const byType = await planningService.listRequirements(parsed(listRequirementsQuerySchema, { limit: 50, offset: 0, type: "purchased" }));
     expect(byType.rows.map((r) => r.articleNumber)).toEqual(["FILT-P"]);

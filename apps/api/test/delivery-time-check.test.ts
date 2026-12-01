@@ -1419,3 +1419,94 @@ describe("Leveranstidskontroll — alternativa resurser", () => {
     expect(JSON.stringify([...once.routings])).toBe(snapshot);
   });
 });
+
+// Styrning (the user's definition 2026-12-01, stock-control.ts): a
+// lagerstyrd made article is refilled by the behovsberäkning, never made per
+// order. The check dates its shortage as before (made on the book), but it
+// and everything below it is no batch — the reservation creates no TO of it.
+describe("Leveranstidskontroll — Styrning", () => {
+  const tree = (h: DtcArticle, m: DtcArticle = article("m", "manufactured")) =>
+    input({
+      articles: articles(m, h, article("s", "manufactured")),
+      overviews: new Map([
+        ["h", { onHand: 0, rows: [] }],
+        ["s", { onHand: 0, rows: [] }],
+      ]),
+      bomEdges: [
+        { parentArticleId: "m", componentArticleId: "h", quantity: 1 },
+        { parentArticleId: "h", componentArticleId: "s", quantity: 1 },
+      ],
+      routings: new Map([
+        ["s", [op(10, 2)]],
+        ["h", [op(10, 2)]],
+        ["m", [op(10, 2)]],
+      ]),
+      rows: [row("m", 1, { key: "row-1" })],
+    });
+
+  it("a lagerstyrd semi-finished part is dated the same, but neither it nor what lies below it is a batch", () => {
+    const orderDriven = checkDeliveryTime(tree(article("h", "manufactured")));
+    const stockDriven = checkDeliveryTime(tree({ ...article("h", "manufactured"), stockControlled: true }));
+    expect(orderDriven.batches.map((b) => [b.articleNumber, b.level])).toEqual([
+      ["NR-s", 3],
+      ["NR-h", 2],
+      ["NR-m", 1],
+    ]);
+    expect(stockDriven.rows[0]!.readyDate).toBe(orderDriven.rows[0]!.readyDate);
+    expect(stockDriven.shipDate).toBe(orderDriven.shipDate);
+    expect(stockDriven.batches.map((b) => [b.articleNumber, b.level])).toEqual([["NR-m", 1]]);
+    expect(stockDriven.rows[0]!.notes).toEqual(["NR-h är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern"]);
+    expect(orderDriven.rows[0]!.notes).toEqual([]);
+  });
+
+  it("the row's own article lagerstyrd: dated, no batch at all", () => {
+    const result = checkDeliveryTime(tree(article("h", "manufactured"), { ...article("m", "manufactured"), stockControlled: true }));
+    expect(result.rows[0]!.readyDate).not.toBeNull();
+    expect(result.batches).toEqual([]);
+    expect(result.rows[0]!.notes).toEqual(["NR-m är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern"]);
+  });
+
+  it("two lagerstyrda parts are one note; a covered one is no note", () => {
+    const result = checkDeliveryTime(
+      input({
+        articles: articles(
+          article("m", "manufactured"),
+          { ...article("h1", "manufactured"), stockControlled: true },
+          { ...article("h2", "manufactured"), stockControlled: true },
+          { ...article("h3", "manufactured"), stockControlled: true }
+        ),
+        overviews: new Map([
+          ["h1", { onHand: 0, rows: [] }],
+          ["h2", { onHand: 0, rows: [] }],
+          ["h3", { onHand: 5, rows: [] }],
+        ]),
+        bomEdges: [
+          { parentArticleId: "m", componentArticleId: "h1", quantity: 1 },
+          { parentArticleId: "m", componentArticleId: "h2", quantity: 1 },
+          { parentArticleId: "m", componentArticleId: "h3", quantity: 1 },
+        ],
+        routings: new Map([
+          ["h1", [op(10, 1)]],
+          ["h2", [op(10, 1)]],
+          ["h3", [op(10, 1)]],
+          ["m", [op(10, 1)]],
+        ]),
+        rows: [row("m", 1)],
+      })
+    );
+    expect(result.batches.map((b) => b.articleNumber)).toEqual(["NR-m"]);
+    expect(result.rows[0]!.notes).toEqual(["NR-h1 och NR-h2 är lagerstyrda — fylls på i Behovsberäkningen, inga tillverkningsordrar för ordern"]);
+  });
+
+  it("a configured row is always made for its order, even from a lagerstyrd template", () => {
+    const result = checkDeliveryTime(
+      input({
+        articles: articles({ ...article("t", "manufactured"), stockControlled: true }, article("p")),
+        overviews: new Map([["p", { onHand: 10, rows: [] }]]),
+        rows: [row("t", 2, { structure: { quantity: 2, operations: [op(10, 8)], materials: [{ articleId: "p", quantity: 6 }] } })],
+      })
+    );
+    expect(result.batches.map((b) => [b.articleNumber, b.quantity])).toEqual([["NR-t", 2]]);
+    expect(result.rows[0]!.notes).toEqual([]);
+  });
+});

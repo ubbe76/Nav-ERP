@@ -30,6 +30,7 @@ import {
 } from "../../system/service/delivery-days.js";
 import { mondayOf } from "./capacity-calc.js";
 import { forecastWeeklyDemands, type ArticleForecastInput, type ForecastCalendar } from "./forecast.js";
+import { replenishmentLevels } from "./stock-control.js";
 
 // "lost" (Förlorad) is closed like cancelled — never demand.
 export type SalesOrderStatus =
@@ -67,6 +68,9 @@ export interface RequirementsArticle {
   active: boolean;
   unitCode: string | null;
   groupId: string | null;
+  // Styrning (stock-control.ts): false = Orderstyrd — the säkerhetslager and
+  // the beställningspunkt below are not planned with; true = Lagerstyrd.
+  stockControlled: boolean;
   reorderPoint: number | null;
   // Säkerhetslager — optional so fixtures without it plan as before.
   safetyStock?: number | null;
@@ -350,6 +354,9 @@ export interface RequirementRow {
   supplyPoDraft: number;
   supplyMo: number;
   projected: number;
+  // The levels the proposals were planned with (replenishmentLevels): the
+  // article's own for a lagerstyrd article, null for an orderstyrd one —
+  // whatever its fields say (Styrning, the user's definition 2026-12-01).
   reorderPoint: number | null;
   safetyStock: number | null;
   orderQuantity: number | null;
@@ -713,6 +720,9 @@ export function computeRequirementsDetailed(input: RequirementsInput): Requireme
     const isConfiguredTemplate = article.configuratorMode === "to_order";
 
     const id = article.articleId;
+    // Styrning: an orderstyrd article is planned against its firm demands
+    // only — no floor, no reorder point (stock-control.ts, ONE rule).
+    const levels = replenishmentLevels(article);
 
     // Prognos (#10): the forecast demand per week (forecast.ts owns the
     // rule), consumed by every demand dated in the month that is known by
@@ -749,7 +759,7 @@ export function computeRequirementsDetailed(input: RequirementsInput): Requireme
       // Säkerhetslager is the floor of the pool: stock plus all open supply
       // minus the safety stock is what the demands may draw on. Negative
       // stock and a pool already below the floor are a shortage today.
-      const safety = article.safetyStock ?? 0;
+      const safety = levels.safetyStock ?? 0;
       let pool = round4(Math.max(stockQty, 0) + sPo + sPoDraft + sMo - safety);
       const own: Demand[] = [...(demands.get(id) ?? [])];
       if (stockQty < 0) own.push({ date: today, quantity: -stockQty });
@@ -863,7 +873,7 @@ export function computeRequirementsDetailed(input: RequirementsInput): Requireme
       // proposal dated today (classic ROP against the projected balance,
       // spelled out in the manual). Never late: it is not for a demand.
       const position = round4(projected + proposals.reduce((sum, p) => sum + p.quantity, 0));
-      const reorderPoint = article.reorderPoint ?? 0;
+      const reorderPoint = levels.reorderPoint ?? 0;
       if (position < reorderPoint) {
         proposals.push({
           key: `${kind}:${id}:rop`,
@@ -923,8 +933,8 @@ export function computeRequirementsDetailed(input: RequirementsInput): Requireme
       sPoDraft > 0 ||
       sMo > 0 ||
       stockQty !== 0 ||
-      article.reorderPoint != null ||
-      article.safetyStock != null ||
+      levels.reorderPoint != null ||
+      levels.safetyStock != null ||
       proposalQuantity > 0;
     if (!isRelevant) continue;
 
@@ -946,8 +956,8 @@ export function computeRequirementsDetailed(input: RequirementsInput): Requireme
       supplyPoDraft: sPoDraft,
       supplyMo: sMo,
       projected,
-      reorderPoint: article.reorderPoint,
-      safetyStock: article.safetyStock ?? null,
+      reorderPoint: levels.reorderPoint,
+      safetyStock: levels.safetyStock,
       orderQuantity: article.orderQuantity,
       rounding: article.rounding,
       proposalQuantity,

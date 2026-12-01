@@ -87,7 +87,7 @@ async function makeSupplier(name: string) {
 
 async function makeArticle(articleNumber: string, type: "purchased" | "manufactured", reorderPoint?: number) {
   return testArticleService.createArticle(
-    parsed(createArticleSchema, { articleNumber, name: `Artikel ${articleNumber}`, type, active: true, ...(reorderPoint ? { reorderPoint } : {}) })
+    parsed(createArticleSchema, { articleNumber, name: `Artikel ${articleNumber}`, type, active: true, ...(reorderPoint ? { stockControlled: true, reorderPoint } : {}) })
   );
 }
 
