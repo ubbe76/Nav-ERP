@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   applyDeliveryTimeSchema,
+  createSupplySchema,
+  supplyPreviewQuerySchema,
   articleForecastUpdateSchema,
   articleOverviewQuerySchema,
   capacityQuerySchema,
@@ -42,6 +44,8 @@ import {
   DayPlanDateOutOfRangeError,
   DeliveryTimeChangedError,
   NothingToReserveError,
+  NothingToSupplyError,
+  SupplyChangedError,
   OperationNotFoundError,
   OperationNotPlannableError,
   OperationPlanChangedError,
@@ -85,8 +89,55 @@ import {
   MO_READ,
   OVERVIEW_READ,
   PLANNING_ORDERS,
+  SUPPLY_READ,
 } from "../../auth/middleware/access-rules.js";
 import { ForbiddenError } from "../../auth/middleware/permission.middleware.js";
+import { ExchangeRateUnavailableError } from "../../system/service/exchange-rates.js";
+import { SupplierNotFoundError as PurchaseSupplierNotFoundError } from "../../purchase/service/purchase.service.js";
+import { ArticleNotFoundError as PurchaseArticleNotFoundError } from "../../article/service/article.service.js";
+
+// The reservation's error mapping — shared by POST /delivery-time-check/apply
+// and Skapa det som saknas (the same TO creation, the same guards).
+function reservationError(err: unknown): { status: number; body: ReturnType<typeof errorBody> | (ReturnType<typeof errorBody> & { details: unknown }) } | null {
+  if (
+    err instanceof ArticleNotFoundError ||
+    err instanceof CustomerNotFoundError ||
+    err instanceof SalesOrderNotFoundError ||
+    err instanceof LinkedRowNotFoundError
+  ) {
+    return { status: 404, body: errorBody(err) };
+  }
+  if (
+    err instanceof SalesOrderNotOpenError ||
+    err instanceof NothingToReserveError ||
+    err instanceof ConfigurationRequiredError ||
+    // The manufacturing service's own guards on the linked row (the row
+    // was reconfigured meanwhile, the order's status, the template's
+    // mode) — mapped exactly as POST /manufacturing-orders maps them —
+    // and the sales header's status guard.
+    err instanceof RowConfigurationChangedError ||
+    err instanceof ConfiguratorModeChangedError ||
+    err instanceof LinkedOrderStatusError ||
+    err instanceof ArticleIsTemplateError ||
+    err instanceof SalesConfigurationRequiredError ||
+    err instanceof ConfiguratorNotToOrderModeError ||
+    err instanceof SalesStatusError
+  ) {
+    return { status: 409, body: errorBody(err) };
+  }
+  if (
+    err instanceof ConfigurationNotAllowedError ||
+    err instanceof SalesConfigurationNotAllowedError ||
+    err instanceof LinkedRowArticleMismatchError ||
+    err instanceof LinkedRowNotManufacturedError
+  ) {
+    return { status: 400, body: errorBody(err) };
+  }
+  if (err instanceof ConfiguratorInvalidConfigurationError) {
+    return { status: 400, body: { ...errorBody(err), details: err.details } };
+  }
+  return null;
+}
 
 export async function planningRoutes(app: FastifyInstance, opts: { service: PlanningService }) {
   const { service } = opts;
@@ -324,43 +375,56 @@ export async function planningRoutes(app: FastifyInstance, opts: { service: Plan
       return await service.applyDeliveryTime(input, req.user!.id);
     } catch (err) {
       if (err instanceof DeliveryTimeChangedError) return reply.code(409).send({ ...errorBody(err), result: err.result });
-      if (
-        err instanceof ArticleNotFoundError ||
-        err instanceof CustomerNotFoundError ||
-        err instanceof SalesOrderNotFoundError ||
-        err instanceof LinkedRowNotFoundError
-      ) {
-        return reply.code(404).send(errorBody(err));
+      const mapped = reservationError(err);
+      if (mapped) return reply.code(mapped.status).send(mapped.body);
+      throw err;
+    }
+  });
+
+  // Skapa det som saknas (KO → TO → inköp, etapp 1). GET: the preview
+  // (DELIVERY_CHECK or Inköp — the seller, the planner and the purchaser
+  // read the same order; no prices in the answer). POST: ONE transaction
+  // (planningService.createSupply). Access: a TO needs Försäljning or
+  // Tillverkning (the reservation's rule), an IO Inköp or Tillverkning (Skapa
+  // ordrar's) — the whole call is refused (403, nothing made) when the
+  // dialog's `expected` holds something the user may not make, so a seller
+  // never buys and a purchaser never makes a TO. 409 supply-changed carries
+  // the fresh preview in `result`.
+  app.get<{ Params: { id: string } }>("/sales-orders/:id/supply", { config: { access: SUPPLY_READ } }, async (req, reply) => {
+    const query = supplyPreviewQuerySchema.parse(req.query);
+    try {
+      return await service.getSalesOrderSupply(req.params.id, query);
+    } catch (err) {
+      const mapped = reservationError(err);
+      if (mapped) return reply.code(mapped.status).send(mapped.body);
+      throw err;
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/sales-orders/:id/supply", { config: { access: SUPPLY_READ } }, async (req, reply) => {
+    const input = createSupplySchema.parse(req.body);
+    const makesOrders = input.expected.orders.length > 0;
+    const buys = input.expected.purchases.length > 0 || input.expected.lego.length > 0 || input.refills.some((r) => r.kind === "purchase");
+    const refillsMake = input.refills.some((r) => r.kind === "manufacture");
+    if (
+      (makesOrders && !satisfiesRule(req.user!, DELIVERY_CHECK)) ||
+      (buys && !satisfiesRule(req.user!, PLANNING_ORDERS)) ||
+      (refillsMake && !satisfiesRule(req.user!, MO_PROPOSAL_WRITE))
+    ) {
+      return reply.code(403).send(errorBody(new ForbiddenError()));
+    }
+    try {
+      return reply.code(201).send(await service.createSupply(req.params.id, input, req.user!.id));
+    } catch (err) {
+      if (err instanceof SupplyChangedError) return reply.code(409).send({ ...errorBody(err), result: err.result });
+      if (err instanceof NothingToSupplyError) return reply.code(409).send(errorBody(err));
+      // Valuta: no rate today for a new draft's currency.
+      if (err instanceof ExchangeRateUnavailableError) {
+        return reply.code(409).send({ ...errorBody(err), currency: err.currency, date: err.date });
       }
-      if (
-        err instanceof SalesOrderNotOpenError ||
-        err instanceof NothingToReserveError ||
-        err instanceof ConfigurationRequiredError ||
-        // The manufacturing service's own guards on the linked row (the row
-        // was reconfigured meanwhile, the order's status, the template's
-        // mode) — mapped exactly as POST /manufacturing-orders maps them —
-        // and the sales header's status guard.
-        err instanceof RowConfigurationChangedError ||
-        err instanceof ConfiguratorModeChangedError ||
-        err instanceof LinkedOrderStatusError ||
-        err instanceof ArticleIsTemplateError ||
-        err instanceof SalesConfigurationRequiredError ||
-        err instanceof ConfiguratorNotToOrderModeError ||
-        err instanceof SalesStatusError
-      ) {
-        return reply.code(409).send(errorBody(err));
-      }
-      if (
-        err instanceof ConfigurationNotAllowedError ||
-        err instanceof SalesConfigurationNotAllowedError ||
-        err instanceof LinkedRowArticleMismatchError ||
-        err instanceof LinkedRowNotManufacturedError
-      ) {
-        return reply.code(400).send(errorBody(err));
-      }
-      if (err instanceof ConfiguratorInvalidConfigurationError) {
-        return reply.code(400).send({ ...errorBody(err), details: err.details });
-      }
+      if (err instanceof PurchaseSupplierNotFoundError || err instanceof PurchaseArticleNotFoundError) return reply.code(404).send(errorBody(err));
+      const mapped = reservationError(err);
+      if (mapped) return reply.code(mapped.status).send(mapped.body);
       throw err;
     }
   });

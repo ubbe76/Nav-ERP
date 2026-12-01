@@ -78,50 +78,52 @@ export const capacityQuerySchema = z.object({
 });
 export type CapacityQuery = z.infer<typeof capacityQuerySchema>;
 
+// One proposal as Skapa ordrar takes it (the behovsberäkning's row, the
+// Behöver beställas alert, the TO card's lego buy, Skapa det som saknas'
+// refill of a lagerstyrd article).
+export const planningOrderProposalSchema = z
+  .object({
+    articleId: z.string().uuid(),
+    // User-editable before creation — Monitor lets the planner override.
+    quantity: blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(14, 4))),
+    // "subcontract" = a lego operation needs buying: the proposal is
+    // keyed by moOperationId (an operation, not an article-level need).
+    // "configured" = a configured (beställningsvara) sales order row
+    // needs its own TO: keyed by salesOrderRowId (konfigurator 4c).
+    kind: z.enum(["purchase", "manufacture", "subcontract", "configured"]),
+    moOperationId: z.string().uuid().optional(),
+    salesOrderRowId: z.string().uuid().optional(),
+    // Tidsfasade förslag (#13): the proposal's own need date — the TO's
+    // färdigdatum and the IO row's önskade leveransdatum are counted
+    // from it. Omitted (integrations) ⇒ the first firm demand decides,
+    // as before.
+    needDate: businessDateSchema.optional(),
+    // The proposal's reason: a reorder-point proposal (and material for
+    // one) is "now" for no deadline, and a forecast-only proposal
+    // (Prognos #10) is for no deadline either, so Skapa ordrar never
+    // warns that either is late. Omitted = an ordinary demand.
+    reason: z.enum(["demand", "reorder_point", "safety_stock", "forecast", "undated"]).optional(),
+    // The proposal's key as the list showed it (RequirementProposal.key,
+    // e.g. "purchase:<articleId>:2026-11-16"). Given ⇒ the server
+    // recomputes the behovsberäkning first and refuses the proposal
+    // when the fresh result no longer has it — already covered by
+    // orders someone else (another tab, a repeated click) just made.
+    // Omitted (integrations, the TO card's Skapa inköpsorder) ⇒ no
+    // check, as before.
+    key: z.string().min(1).max(200).optional(),
+  })
+  .refine((p) => p.kind !== "subcontract" || p.moOperationId !== undefined, {
+    message: "moOperationId is required for subcontract proposals",
+    path: ["moOperationId"],
+  })
+  .refine((p) => p.kind !== "configured" || p.salesOrderRowId !== undefined, {
+    message: "salesOrderRowId is required for configured proposals",
+    path: ["salesOrderRowId"],
+  });
+export type PlanningOrderProposal = z.infer<typeof planningOrderProposalSchema>;
+
 export const createPlanningOrdersSchema = z.object({
-  proposals: z
-    .array(
-      z
-        .object({
-          articleId: z.string().uuid(),
-          // User-editable before creation — Monitor lets the planner override.
-          quantity: blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(14, 4))),
-          // "subcontract" = a lego operation needs buying: the proposal is
-          // keyed by moOperationId (an operation, not an article-level need).
-          // "configured" = a configured (beställningsvara) sales order row
-          // needs its own TO: keyed by salesOrderRowId (konfigurator 4c).
-          kind: z.enum(["purchase", "manufacture", "subcontract", "configured"]),
-          moOperationId: z.string().uuid().optional(),
-          salesOrderRowId: z.string().uuid().optional(),
-          // Tidsfasade förslag (#13): the proposal's own need date — the TO's
-          // färdigdatum and the IO row's önskade leveransdatum are counted
-          // from it. Omitted (integrations) ⇒ the first firm demand decides,
-          // as before.
-          needDate: businessDateSchema.optional(),
-          // The proposal's reason: a reorder-point proposal (and material for
-          // one) is "now" for no deadline, and a forecast-only proposal
-          // (Prognos #10) is for no deadline either, so Skapa ordrar never
-          // warns that either is late. Omitted = an ordinary demand.
-          reason: z.enum(["demand", "reorder_point", "safety_stock", "forecast", "undated"]).optional(),
-          // The proposal's key as the list showed it (RequirementProposal.key,
-          // e.g. "purchase:<articleId>:2026-11-16"). Given ⇒ the server
-          // recomputes the behovsberäkning first and refuses the proposal
-          // when the fresh result no longer has it — already covered by
-          // orders someone else (another tab, a repeated click) just made.
-          // Omitted (integrations, the TO card's Skapa inköpsorder) ⇒ no
-          // check, as before.
-          key: z.string().min(1).max(200).optional(),
-        })
-        .refine((p) => p.kind !== "subcontract" || p.moOperationId !== undefined, {
-          message: "moOperationId is required for subcontract proposals",
-          path: ["moOperationId"],
-        })
-        .refine((p) => p.kind !== "configured" || p.salesOrderRowId !== undefined, {
-          message: "salesOrderRowId is required for configured proposals",
-          path: ["salesOrderRowId"],
-        })
-    )
-    .min(1),
+  proposals: z.array(planningOrderProposalSchema).min(1),
 });
 export type CreatePlanningOrdersInput = z.infer<typeof createPlanningOrdersSchema>;
 
@@ -300,6 +302,70 @@ export const missingComponentsSchema = z.object({
     .min(1),
 });
 export type MissingComponentsInput = z.infer<typeof missingComponentsSchema>;
+
+// Skapa det som saknas (KO → TO → inköp, etapp 1) — GET
+// /sales-orders/:id/supply: the order's preview. `withRefills` adds the
+// behovsberäkning's refill proposals for the lagerstyrda articles the order
+// is short of (the dialog; the card's hint leaves it out — it reads the
+// cached behovsberäkning). `useAlternatives` as the reservation's.
+export const supplyPreviewQuerySchema = z.object({
+  withRefills: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  useAlternatives: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+});
+export type SupplyPreviewQuery = z.infer<typeof supplyPreviewQuerySchema>;
+
+const supplyQuantity = blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(14, 4)));
+
+// What the dialog showed — compared under the lock as multisets (any order);
+// a different outcome is 409 supply-changed with the fresh preview.
+export const supplyExpectedSchema = z.object({
+  deliveryDate: businessDateSchema.nullable(),
+  orders: z.array(z.object({ articleId: z.string().uuid(), quantity: supplyQuantity, level: z.number().int().min(1).max(INT4_MAX) })).max(600),
+  purchases: z.array(z.object({ articleId: z.string().uuid(), supplierId: z.string().uuid(), quantity: supplyQuantity })).max(600),
+  lego: z
+    .array(
+      z.object({
+        articleId: z.string().uuid(),
+        sequenceNo: z.number().int().min(0).max(INT4_MAX),
+        supplierId: z.string().uuid(),
+        quantity: supplyQuantity,
+      })
+    )
+    .max(600),
+  // Where each supplier's rows go: the draft named (null = a new draft).
+  targets: z
+    .array(
+      z.object({
+        supplierId: z.string().uuid(),
+        kind: z.enum(["purchase", "subcontract"]),
+        purchaseOrderId: z.string().uuid().nullable(),
+      })
+    )
+    .max(600),
+});
+export type SupplyExpected = z.infer<typeof supplyExpectedSchema>;
+
+// POST /sales-orders/:id/supply — ONE transaction: the TOs (children before
+// parents, on the check's days, locked when `lockPlans`), the IO rows per
+// supplier (the oldest open draft or a new one), the KO's Förväntat
+// leveransdatum when `setDeliveryDate`. `refills` = the behovsberäkning's
+// own proposals for lagerstyrda articles, made after the commit through
+// Skapa ordrar (with their key, so an already covered one is refused).
+export const createSupplySchema = z.object({
+  useAlternatives: z.boolean().optional(),
+  lockPlans: z.boolean().default(true),
+  setDeliveryDate: z.boolean().default(false),
+  expected: supplyExpectedSchema,
+  refills: z
+    .array(
+      planningOrderProposalSchema.refine((p) => (p.kind === "purchase" || p.kind === "manufacture") && p.key !== undefined, {
+        message: "a refill is a purchase or manufacture proposal with its key",
+      })
+    )
+    .max(200)
+    .default([]),
+});
+export type CreateSupplyInput = z.infer<typeof createSupplySchema>;
 
 // Prognos (#10): PUT /articles/:id/forecast — the own quantity per month
 // ("YYYY-MM"; null removes it so the average applies again). Only months in

@@ -5,6 +5,7 @@ import { loadPriceBreaks, replacePriceBreaks } from "./price-breaks.js";
 import { dispatchedQuantitySql } from "./dispatched-quantity.js";
 import { loadSupplierOrderDefaults, resolveOrderDefaults } from "./supplier-order-defaults.js";
 import { changeOrderSupplier, loadSupplierChangeFacts } from "./supplier-change.js";
+import { draftTargetsForSuppliers, lockDraftTargetInTx } from "./supply-drafts.js";
 import { insertSupplierCopyRelated, supplierCopySource, type SupplierCopyRelated } from "./partner-copy.js";
 import { loadDeliveryContext } from "../../system/repository/delivery-context.js";
 import {
@@ -270,6 +271,97 @@ async function bumpRevision(tx: Tx, orderId: string) {
     .set({ revision: sql`${purchaseOrders.revision} + 1`, updatedAt: new Date() })
     .where(eq(purchaseOrders.id, orderId));
 }
+
+// A new purchase order inside the caller's transaction — every way of
+// creating one from scratch ends here (createPurchaseOrder, Skapa det som
+// saknas): the terms snapshotted from the supplier, Leverantörens förval,
+// the IO number and the plugin event.
+async function insertPurchaseOrderInTx(tx: Tx, input: CreatePurchaseOrderInput, createdBy: string, currency: string) {
+  // Terms snapshotted from the supplier at creation, like currency.
+  const [supplier] = await tx.select().from(suppliers).where(eq(suppliers.id, input.supplierId));
+  // Leverantörens förval (Frakt på vårt konto, Er referens = the
+  // huvudkontakt) — an explicit value in the call wins.
+  const defaults = resolveOrderDefaults(await loadSupplierOrderDefaults(tx, input.supplierId), input);
+  const orderNumber = await getNextOrderNumber(tx, "purchase_order");
+  const [row] = await tx
+    .insert(purchaseOrders)
+    .values({
+      orderNumber,
+      supplierId: input.supplierId,
+      expectedDeliveryDate: input.expectedDeliveryDate,
+      note: input.note,
+      yourReference: defaults.yourReference,
+      freightPaidByUs: defaults.freightPaidByUs,
+      ourReference: input.ourReference,
+      supplierOrderNumber: input.supplierOrderNumber ?? null,
+      // Projekt (kostnadsställen och projekt) — validated by the service.
+      projectId: input.projectId ?? null,
+      currency,
+      exchangeRate: String(input.exchangeRate ?? 1),
+      deliveryTermId: supplier?.deliveryTermId ?? null,
+      paymentTermId: supplier?.paymentTermId ?? null,
+      carrierId: supplier?.carrierId ?? null,
+      createdBy,
+    })
+    .returning();
+  // Tillägg: purchase_order.created, with the order.
+  await pluginEvents.emit(tx, { type: "purchase_order.created", entityId: row!.id, entityNumber: row!.orderNumber });
+  return row!;
+}
+
+// One IO row inside the caller's transaction (addRow under its order lock,
+// Skapa det som saknas) — the status check and the revision are the
+// caller's.
+async function insertPurchaseOrderRowInTx(tx: Tx, purchaseOrderId: string, input: CreatePurchaseOrderRowInput & UnitSnapshot) {
+  const [row] = await tx
+    .insert(purchaseOrderRows)
+    .values({
+      purchaseOrderId,
+      articleId: input.articleId,
+      quantityOrdered: String(input.quantity),
+      unitPrice: String(input.unitPrice),
+      unitId: input.unitId,
+      unitFactor: input.unitFactor !== null ? String(input.unitFactor) : null,
+      // Lego (subcontract) row: the MO operation this row buys, plus a
+      // one-off ställpris added once to the row amount.
+      moOperationId: input.moOperationId ?? null,
+      setupPrice: input.setupPrice != null ? String(input.setupPrice) : null,
+      // null = the row follows the order's Önskat leveransdatum.
+      expectedDeliveryDate: input.expectedDeliveryDate ?? null,
+      // null = the row follows the order's Bekräftat leveransdatum.
+      confirmedDeliveryDate: input.confirmedDeliveryDate ?? null,
+    })
+    .returning();
+  return row!;
+}
+
+// Skapa det som saknas — a group of rows for one supplier and kind, priced
+// in `currency` at `exchangeRate`: the target draft's (preview) or, for a
+// new draft, the supplier's currency and today's rate (looked up BEFORE the
+// transaction, purchase service supplyRate).
+export interface SupplyOrderGroup {
+  supplierId: string;
+  kind: "purchase" | "subcontract";
+  target: { purchaseOrderId: string } | null;
+  currency: string;
+  exchangeRate: number;
+  expectedDeliveryDate: string | null; // a new draft's Önskat leveransdatum
+  rows: (CreatePurchaseOrderRowInput & UnitSnapshot)[];
+}
+
+export type SupplyOrdersWriteResult =
+  | {
+      ok: true;
+      orders: {
+        id: string;
+        orderNumber: string;
+        supplierId: string;
+        kind: "purchase" | "subcontract";
+        created: boolean;
+        rows: (typeof purchaseOrderRows.$inferSelect)[];
+      }[];
+    }
+  | { ok: false; reason: "target_changed"; supplierId: string; kind: "purchase" | "subcontract" };
 
 // A row edit/delete on a partially received order can make every remaining
 // row fully covered — mirror receiveGoods' status recomputation (all
@@ -1003,39 +1095,65 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
       inTx?: (tx: Tx, orderId: string) => Promise<unknown>
     ) {
       return db.transaction(async (tx) => {
-        // Terms snapshotted from the supplier at creation, like currency.
-        const [supplier] = await tx.select().from(suppliers).where(eq(suppliers.id, input.supplierId));
-        // Leverantörens förval (Frakt på vårt konto, Er referens = the
-        // huvudkontakt) — an explicit value in the call wins. Every way of
-        // creating an order from scratch ends here.
-        const defaults = resolveOrderDefaults(await loadSupplierOrderDefaults(tx, input.supplierId), input);
-        const orderNumber = await getNextOrderNumber(tx, "purchase_order");
-        const [row] = await tx
-          .insert(purchaseOrders)
-          .values({
-            orderNumber,
-            supplierId: input.supplierId,
-            expectedDeliveryDate: input.expectedDeliveryDate,
-            note: input.note,
-            yourReference: defaults.yourReference,
-            freightPaidByUs: defaults.freightPaidByUs,
-            ourReference: input.ourReference,
-            supplierOrderNumber: input.supplierOrderNumber ?? null,
-            // Projekt (kostnadsställen och projekt) — validated by the service.
-            projectId: input.projectId ?? null,
-            currency,
-            exchangeRate: String(input.exchangeRate ?? 1),
-            deliveryTermId: supplier?.deliveryTermId ?? null,
-            paymentTermId: supplier?.paymentTermId ?? null,
-            carrierId: supplier?.carrierId ?? null,
-            createdBy,
-          })
-          .returning();
-        // Tillägg: purchase_order.created, with the order.
-        await pluginEvents.emit(tx, { type: "purchase_order.created", entityId: row!.id, entityNumber: row!.orderNumber });
-        if (inTx) await inTx(tx, row!.id);
-        return row!;
+        const row = await insertPurchaseOrderInTx(tx, input, createdBy, currency);
+        if (inTx) await inTx(tx, row.id);
+        return row;
       });
+    },
+
+    // Skapa det som saknas (KO → TO → inköp, etapp 1): the supplier's open
+    // drafts the order's rows may go on — read by the preview and again
+    // under the lock by writeSupplyOrdersInTx.
+    async draftTargets(supplierIds: string[], dbc: Db | Tx = db) {
+      return draftTargetsForSuppliers(dbc, supplierIds);
+    },
+
+    // Skapa det som saknas: the purchase side of the caller's ONE
+    // transaction (after the TOs, before the KO header — the planning
+    // service's lock order). A group with a target adds its rows to that
+    // draft: the order is locked FOR UPDATE and must still be a draft of the
+    // supplier, of the same kind (no lego rows for a purchase, only lego rows
+    // for a subcontract), in the currency and rate the rows were priced in —
+    // otherwise `target_changed` and the caller rolls everything back. A
+    // group without one gets a new draft (Leverantörens förval through
+    // insertPurchaseOrderInTx, like every other create). The revision is
+    // bumped once on an existing draft (as a row added on the card), never
+    // on a new one.
+    async writeSupplyOrdersInTx(tx: Tx, groups: SupplyOrderGroup[], createdBy: string): Promise<SupplyOrdersWriteResult> {
+      const orders: SupplyOrdersWriteResult & { ok: true } = { ok: true, orders: [] };
+      for (const group of groups) {
+        let order: { id: string; orderNumber: string };
+        let created = false;
+        if (group.target) {
+          const locked = await lockDraftTargetInTx(tx, group.target.purchaseOrderId);
+          const fits =
+            locked !== null &&
+            locked.status === "draft" &&
+            locked.supplierId === group.supplierId &&
+            locked.currency === group.currency &&
+            Number(locked.exchangeRate) === group.exchangeRate &&
+            (group.kind === "purchase" ? !locked.hasLego : locked.hasLego && !locked.hasPlain);
+          if (!fits) return { ok: false, reason: "target_changed", supplierId: group.supplierId, kind: group.kind };
+          order = { id: locked.id, orderNumber: locked.orderNumber };
+        } else {
+          order = await insertPurchaseOrderInTx(
+            tx,
+            {
+              supplierId: group.supplierId,
+              exchangeRate: group.exchangeRate,
+              ...(group.expectedDeliveryDate ? { expectedDeliveryDate: group.expectedDeliveryDate } : {}),
+            },
+            createdBy,
+            group.currency
+          );
+          created = true;
+        }
+        const rows = [];
+        for (const row of group.rows) rows.push(await insertPurchaseOrderRowInTx(tx, order.id, row));
+        if (!created) await bumpRevision(tx, order.id);
+        orders.orders.push({ id: order.id, orderNumber: order.orderNumber, supplierId: group.supplierId, kind: group.kind, created, rows });
+      }
+      return orders;
     },
 
     // Ordererkännanden: the card's Dokument tab.
@@ -1553,27 +1671,9 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
       return db.transaction(async (tx) => {
         const status = await lockOrderStatus(tx, purchaseOrderId);
         if (status === null || !ROW_EDITABLE_STATUSES.includes(status)) throw new PurchaseOrderNotEditableError(status);
-        const [row] = await tx
-          .insert(purchaseOrderRows)
-          .values({
-            purchaseOrderId,
-            articleId: input.articleId,
-            quantityOrdered: String(input.quantity),
-            unitPrice: String(input.unitPrice),
-            unitId: input.unitId,
-            unitFactor: input.unitFactor !== null ? String(input.unitFactor) : null,
-            // Lego (subcontract) row: the MO operation this row buys, plus a
-            // one-off ställpris added once to the row amount.
-            moOperationId: input.moOperationId ?? null,
-            setupPrice: input.setupPrice != null ? String(input.setupPrice) : null,
-            // null = the row follows the order's Önskat leveransdatum.
-            expectedDeliveryDate: input.expectedDeliveryDate ?? null,
-            // null = the row follows the order's Bekräftat leveransdatum.
-            confirmedDeliveryDate: input.confirmedDeliveryDate ?? null,
-          })
-          .returning();
+        const row = await insertPurchaseOrderRowInTx(tx, purchaseOrderId, input);
         if (input.bumpRevision !== false) await bumpRevision(tx, purchaseOrderId);
-        return row!;
+        return row;
       });
     },
 

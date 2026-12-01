@@ -1077,8 +1077,25 @@ describe("Leveranstidskontroll — planned load, days and batches", () => {
     expect(result.batches.map((b) => [b.rowKey, b.articleNumber, b.readyDate])).toEqual([["a", "NR-m", "2026-10-22"]]);
     expect(result.batches[0]!.operations).toEqual([
       { sequenceNo: 10, workCenterId: "wc-1", days: [{ date: "2026-10-19", minutes: 120 }] },
-      { sequenceNo: 20, workCenterId: "wc-l", days: [] },
+      // The lego operation carries the day it is back (Skapa det som saknas
+      // dates the lego IO row with it).
+      { sequenceNo: 20, workCenterId: "wc-l", days: [], returnDate: "2026-10-22" },
       { sequenceNo: 30, workCenterId: "wc-1", days: [] },
+    ]);
+    // Row c's own bought article is a purchase line, needed on the ship date.
+    expect(result.purchases).toEqual([
+      {
+        key: "c:p:0",
+        rowKey: "c",
+        level: 1,
+        articleId: "p",
+        articleNumber: "NR-p",
+        quantity: 1,
+        arrivalDate: result.rows[2]!.readyDate,
+        needDate: result.shipDate,
+        supplierId: null,
+        parentBatchKey: null,
+      },
     ]);
   });
 
@@ -1508,5 +1525,89 @@ describe("Leveranstidskontroll — Styrning", () => {
     );
     expect(result.batches.map((b) => [b.articleNumber, b.quantity])).toEqual([["NR-t", 2]]);
     expect(result.rows[0]!.notes).toEqual([]);
+  });
+});
+
+// Skapa det som saknas (KO → TO → inköp, etapp 1): the bought lines the order
+// is supplied with — orderstyrda purchased shortages, needed on the start of
+// the batch they are material for; lagerstyrda only as stockShortages.
+describe("Leveranstidskontroll — bought lines for Skapa det som saknas", () => {
+  const stål = { ...supplier(3), supplierId: "sup-1" };
+  const tree = () =>
+    input({
+      articles: articles(
+        article("m", "manufactured"),
+        article("h", "manufactured"),
+        { ...article("p"), orderQuantity: 10 },
+        { ...article("q"), stockControlled: true },
+        article("r")
+      ),
+      overviews: new Map([
+        ["h", { onHand: 0, rows: [] }],
+        ["p", { onHand: 2, rows: [] }],
+        ["q", { onHand: 0, rows: [] }],
+        ["r", { onHand: 0, rows: [] }],
+      ]),
+      bomEdges: [
+        { parentArticleId: "m", componentArticleId: "h", quantity: 1 },
+        { parentArticleId: "m", componentArticleId: "p", quantity: 5 },
+        { parentArticleId: "m", componentArticleId: "q", quantity: 1 },
+        { parentArticleId: "h", componentArticleId: "r", quantity: 2 },
+      ],
+      routings: new Map([
+        ["h", [op(10, 4)]],
+        ["m", [op(10, 4)]],
+      ]),
+      suppliers: new Map([
+        ["p", stål],
+        ["q", stål],
+        ["r", stål],
+      ]),
+      rows: [row("m", 1, { key: "row-1" })],
+    });
+
+  it("lists each orderstyrd shortage with its quantity (order-quantity multiple), supplier, earliest arrival and the start of its batch", () => {
+    const result = checkDeliveryTime(tree());
+    const [h, m] = result.batches;
+    expect([h!.articleNumber, m!.articleNumber]).toEqual(["NR-h", "NR-m"]);
+    // r is h's material (resolved first), p is m's: 3 short of 5 → the
+    // multiple of 10.
+    expect(result.purchases.map((p) => [p.articleNumber, p.level, p.quantity, p.supplierId, p.parentBatchKey])).toEqual([
+      ["NR-r", 3, 2, "sup-1", h!.key],
+      ["NR-p", 2, 10, "sup-1", m!.key],
+    ]);
+    expect(result.purchases[0]!.needDate).toBe(h!.operations[0]!.days[0]!.date);
+    expect(result.purchases[1]!.needDate).toBe(m!.operations[0]!.days[0]!.date);
+    // Ordered today with 3 days' lead time.
+    expect(result.purchases.every((p) => p.arrivalDate === "2026-10-22")).toBe(true);
+    // q is lagerstyrd: dated like the others, but the behovsberäkning's refill.
+    expect(result.stockShortages).toEqual([{ rowKey: "row-1", articleId: "q", articleNumber: "NR-q", type: "purchased", quantity: 1 }]);
+  });
+
+  it("nothing under a lagerstyrd semi-finished part is bought for the order", () => {
+    const input2 = tree();
+    input2.articles.set("h", { ...article("h", "manufactured"), stockControlled: true });
+    const result = checkDeliveryTime(input2);
+    expect(result.batches.map((b) => b.articleNumber)).toEqual(["NR-m"]);
+    expect(result.purchases.map((p) => p.articleNumber)).toEqual(["NR-p"]);
+    expect(result.stockShortages.map((s) => [s.articleNumber, s.type, s.quantity])).toEqual([
+      ["NR-h", "manufactured", 1],
+      ["NR-q", "purchased", 1],
+    ]);
+  });
+
+  it("a row's own bought article is needed on the ship date; a covered one is no line", () => {
+    const result = checkDeliveryTime(
+      input({
+        articles: articles(article("p"), article("k")),
+        overviews: new Map([
+          ["p", { onHand: 0, rows: [] }],
+          ["k", { onHand: 5, rows: [] }],
+        ]),
+        suppliers: new Map([["p", stål]]),
+        rows: [row("p", 4, { key: "a" }), row("k", 5, { key: "b" })],
+      })
+    );
+    expect(result.purchases.map((p) => [p.rowKey, p.level, p.quantity, p.needDate, p.parentBatchKey])).toEqual([["a", 1, 4, result.shipDate, null]]);
   });
 });

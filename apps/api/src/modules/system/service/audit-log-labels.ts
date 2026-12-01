@@ -99,6 +99,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   released: "Frisläppt",
   // Skapa saknade halvfabrikat (pegging #9) on the parent TO.
   component_orders_created: "Halvfabrikat skapade",
+  // Skapa det som saknas (KO → TO → inköp, etapp 1) on the kundorder.
+  supply_created: "Det som saknas skapat",
   // Produktionsplanering: Flytta, Lås upp and the order within the day (#18).
   operation_moved: "Operation flyttad",
   operation_unlocked: "Operation upplåst",

@@ -148,6 +148,8 @@ describe("POST /delivery-time-check/apply (route, inject)", () => {
     const newResult: DeliveryTimeAnswer = {
       shipDate: "2030-03-18",
       deliveryDate: "2030-03-18",
+      purchases: [],
+      stockShortages: [],
       rows: [
         {
           key: id(),
@@ -211,6 +213,8 @@ describe("POST /delivery-time-check/apply (route, inject)", () => {
       rows: [],
       notes: [],
       batches: [],
+      purchases: [],
+      stockShortages: [],
       usesAlternatives: false,
       ordinaryShipDate: null,
       ordinaryDeliveryDate: null,

@@ -1,5 +1,6 @@
 import type {
   ApplyDeliveryTimeInput,
+  CreateSupplyInput,
   ArticleForecastUpdateInput,
   CapacityQuery,
   ComponentMovesInput,
@@ -25,6 +26,15 @@ import type {
 import type { Tx } from "@navet/db";
 import { parseSort, round4, roundToDecimals, roundUpToMultiple, SALES_ORDER_EDITABLE_STATUSES } from "@navet/shared";
 import type { CoverageParentsLoad, PlanningRepository } from "../repository/planning.repository.js";
+import type { SupplyOrderGroup, SupplyOrdersWriteResult } from "../../purchase/repository/purchase.repository.js";
+import {
+  buildSupplyPreview,
+  nothingToSupply,
+  sameSupplyExpected,
+  type SupplyDraft,
+  type SupplyPreview,
+  type SupplyRefill,
+} from "./supply.js";
 import { pegOverview, type PegAllocation, type PegSupplyKind, type Pegging } from "./pegging.js";
 import {
   flattenMoves,
@@ -61,6 +71,7 @@ import {
   type RequirementRow,
   type RequirementsResult,
   type RequirementsInput,
+  type PrimarySupplierWithBreaks,
 } from "./requirements-calc.js";
 import {
   buildLeadTimeContext,
@@ -307,6 +318,25 @@ export class NothingToCreateError extends Error {
   constructor() {
     super("Det finns inga saknade halvfabrikat att skapa tillverkningsordrar för");
     this.name = "NothingToCreateError";
+  }
+}
+
+// Skapa det som saknas: the outcome changed since the dialog's preview (a
+// date, a TO, a bought line, the draft the rows go on). 409 with the fresh
+// preview in `result`; nothing written.
+export class SupplyChangedError extends Error {
+  constructor(public result: SupplyPreview) {
+    super("Läget har ändrats sedan förhandsvisningen — se den nya och försök igen");
+    this.name = "SupplyChangedError";
+  }
+}
+
+// Skapa det som saknas: nothing to make or buy for the order (covered, or
+// what is short is lagerstyrt — the behovsberäkning's). 409.
+export class NothingToSupplyError extends Error {
+  constructor() {
+    super("Ordern saknar inget som skapas här — det som fattas täcks redan eller är lagerstyrt");
+    this.name = "NothingToSupplyError";
   }
 }
 
@@ -791,6 +821,31 @@ export interface ManufacturingOrderCreator {
 // KO's Förväntat leveransdatum, set by the sales service inside the
 // planning transaction with the header PATCH's status guard (declared
 // consumer-side like the creators above; app.ts passes salesService).
+// What the check's load leaves for Skapa det som saknas (supply.ts) — the
+// same rows the check counted with, never a second load.
+export interface DeliveryCheckContext {
+  today: string;
+  orderInfo: { status: string; expectedDeliveryDate: string | null } | null;
+  articles: Map<string, { articleNumber: string; name: string }>;
+  suppliers: Map<string, PrimarySupplierWithBreaks>;
+  delivery: { defaults: DeliveryDefaults; offDays: ReadonlySet<string> };
+  routingLego: Map<string, string | null>;
+  configuredRowKeys: Set<string>;
+}
+
+// Skapa det som saknas: the purchase module's parts of the ONE transaction
+// (purchaseService; optional so the fixtures that never supply need not
+// wire them).
+export interface SupplyPurchaseWriter {
+  supplyRate(supplierId: string): Promise<{ currency: string; exchangeRate: number }>;
+  prepareSupplyRows(
+    rows: { articleId: string; quantity: number; unitPrice: number; expectedDeliveryDate?: string }[]
+  ): Promise<(SupplyOrderGroup["rows"][number])[]>;
+  supplyDraftTargets(supplierIds: string[], dbc?: Tx): Promise<Map<string, { purchase: SupplyDraft | null; subcontract: SupplyDraft | null }>>;
+  writeSupplyOrdersInTx(tx: Tx, groups: SupplyOrderGroup[], createdBy: string): Promise<SupplyOrdersWriteResult>;
+  auditSupplyOrders(orders: (SupplyOrdersWriteResult & { ok: true })["orders"], userId: string | null): Promise<void>;
+}
+
 export interface SalesOrderDateWriter {
   lockRowsInTx(tx: Tx, rowIds: string[]): Promise<void>;
   setExpectedDeliveryDateInTx(tx: Tx, salesOrderId: string, date: string): Promise<{ orderNumber: string; previous: string | null }>;
@@ -861,6 +916,27 @@ export interface ApplyDeliveryTimeResult {
   // The TOs' releaseWarnings (material shortage, a plan the engine had to
   // make), prefixed with the TO number. Never a refusal.
   warnings: string[];
+}
+
+// POST /sales-orders/:id/supply — what was made and bought in the ONE
+// transaction, plus the refills Skapa ordrar made afterwards (its own
+// partial-success result; null = none asked for).
+export interface CreateSupplyResult {
+  salesOrderId: string;
+  orderNumber: string;
+  deliveryDate: string | null; // set on the order (null = left as it was)
+  manufacturingOrders: ApplyDeliveryTimeResult["manufacturingOrders"];
+  purchaseOrders: {
+    id: string;
+    orderNumber: string;
+    supplierId: string;
+    supplierName: string;
+    kind: "purchase" | "subcontract";
+    created: boolean; // false = the rows went on an existing draft
+    rowCount: number;
+  }[];
+  warnings: string[];
+  refill: CreatedOrdersResult | null;
 }
 
 export interface CreatedOrdersResult {
@@ -986,6 +1062,9 @@ export function createPlanningService(
     // Reservationen's KO date write (app.ts passes salesService). Optional
     // so the fixtures that never reserve need not wire it.
     salesOrderDates?: SalesOrderDateWriter;
+    // Skapa det som saknas: the purchase module's parts of the transaction
+    // (app.ts passes purchaseService). Optional like salesOrderDates.
+    supplyPurchase?: SupplyPurchaseWriter;
   }
 ) {
   const cacheMs = deps.requirementsCacheMs ?? REQUIREMENTS_CACHE_MS;
@@ -3021,11 +3100,13 @@ export function createPlanningService(
   async function runDeliveryTimeCheck(
     request: DeliveryTimeCheckRequest,
     opts: { dbc?: Tx; action: "check" | "reserve" } = { action: "check" }
-  ): Promise<{ runs: DeliveryTimeRuns; order: { id: string; orderNumber: string } | null }> {
+  ): Promise<{ runs: DeliveryTimeRuns; order: { id: string; orderNumber: string } | null; context: DeliveryCheckContext }> {
     const dbc = opts.dbc;
     const today = todayFn();
     let customerId = request.customerId ?? null;
     let checkedOrder: { id: string; orderNumber: string } | null = null;
+    // Skapa det som saknas reads the checked order's status and promised date.
+    let checkedOrderInfo: { status: string; expectedDeliveryDate: string | null } | null = null;
     // coverage: an order row's linked TOs (a configured row's own TOs are
     // netted by uncoveredConfiguredQuantity below — the one implementation
     // behovsberäkningen uses — so a row that already has its TO is never
@@ -3058,6 +3139,7 @@ export function createPlanningService(
         throw new SalesOrderNotOpenError(order.status, "reserve");
       }
       checkedOrder = { id: order.id, orderNumber: order.orderNumber };
+      checkedOrderInfo = { status: order.status, expectedDeliveryDate: order.expectedDeliveryDate };
       customerId ??= order.customerId;
       if (!request.rows) {
         requestRows = order.rows
@@ -3197,6 +3279,7 @@ export function createPlanningService(
           name: a.name,
           type: a.type,
           rounding: a.rounding,
+          orderQuantity: a.orderQuantity,
           stockControlled: a.stockControlled,
         },
       ])
@@ -3280,6 +3363,7 @@ export function createPlanningService(
         suppliers.map((s) => [
           s.articleId,
           {
+            supplierId: s.supplierId,
             supplierName: s.supplierName,
             leadTimeDays: s.leadTimeDays,
             settings: effectiveDeliverySettings(s.supplierDelivery ?? NO_PARTNER_SETTINGS, "supplier", delivery.defaults),
@@ -3289,10 +3373,168 @@ export function createPlanningService(
       customer: customerFields ? effectiveDeliverySettings(customerFields, "customer", delivery.defaults) : null,
       rows: dtcRows,
     });
-    return { runs, order: checkedOrder };
+    return {
+      runs,
+      order: checkedOrder,
+      // What Skapa det som saknas builds its preview from — the same load,
+      // never a second one (supply.ts).
+      context: {
+        today,
+        orderInfo: checkedOrderInfo,
+        articles: new Map(treeArticles.map((a) => [a.articleId, { articleNumber: a.articleNumber, name: a.name }])),
+        suppliers: new Map(suppliers.map((s) => [s.articleId, s])),
+        delivery,
+        routingLego: new Map(routingRows.map((r) => [`${r.articleId}:${r.sequenceNo}`, r.subcontractSupplierId])),
+        configuredRowKeys: new Set(dtcRows.filter((r) => r.structure).map((r) => r.key)),
+      },
+    };
   }
 
-  return {
+  // The reservation's TOs — and Skapa det som saknas' (the same batches, the
+  // same write): one per batch, children before parents (the check's order),
+  // level 1 linked to its KO row (the KO flips to in production, as Skapa
+  // TO), the days the check booked written as the plan and, with
+  // `lockPlans`, locked so Planera keeps the promised date. The caller holds
+  // the production_plan lock and has locked the KO rows.
+  async function createBatchOrdersInTx(
+    tx: Tx,
+    batches: DeliveryTimeAnswer["batches"],
+    opts: { usesAlternatives: boolean; lockPlans: boolean; note: string; userId: string | null }
+  ) {
+    const manufacturingOrders: (ApplyDeliveryTimeResult["manufacturingOrders"][number] & { batchKey: string })[] = [];
+    // Each new TO's `created` entry, logged after the commit (never part of the answer).
+    const createdAudits = new Map<string, AuditEntry>();
+    const warnings: string[] = [];
+    for (const batch of batches) {
+      const linked = batch.level === 1;
+      const created = await deps.manufacturing.createManufacturingOrderInTx(
+        tx,
+        linked
+          ? { salesOrderRowId: batch.rowKey, quantity: batch.quantity, dueDate: batch.readyDate }
+          : { articleId: batch.articleId, quantity: batch.quantity, dueDate: batch.readyDate, note: opts.note },
+        opts.userId,
+        // By (sequence number, resource): an operation the check put on
+        // an alternative is switched to it, Vald för hand, before its
+        // days are written (planNewOrderInTx). On the date with
+        // alternatives a TO that no longer matches is refused — the
+        // engine's plan on the ordinarie would not hold the date.
+        {
+          plannedDays: batch.operations.map((o) => ({ sequenceNo: o.sequenceNo, workCenterId: o.workCenterId, days: o.days })),
+          refuseMismatch: opts.usesAlternatives,
+        }
+      );
+      // The promised days are locked: Planera keeps them until Lås upp
+      // (operations without a plan — lego, 0 minutes, beyond the horizon —
+      // have nothing to lock). With Vald för hand the resource is locked too.
+      if (opts.lockPlans) await repo.lockOrderPlans(tx, created.id);
+      // What was actually switched, read back (without alternatives a TO
+      // whose operations no longer matched the check was planned on the
+      // ordinarie instead).
+      const resourceSwitches = opts.usesAlternatives ? await repo.orderResourceSwitches(tx, created.id) : [];
+      createdAudits.set(created.orderNumber, created.createdAudit);
+      manufacturingOrders.push({
+        id: created.id,
+        orderNumber: created.orderNumber,
+        articleNumber: batch.articleNumber,
+        // The TO's own quantity (prepareCreate rounds to the article's
+        // step — the check rounds the same way, this is the authority).
+        quantity: Number(created.quantity),
+        level: batch.level,
+        salesOrderRowId: linked ? batch.rowKey : null,
+        resourceSwitches,
+        batchKey: batch.key,
+      });
+      warnings.push(...created.releaseWarnings.map((w) => `${created.orderNumber}: ${w}`));
+    }
+    return { manufacturingOrders, createdAudits, warnings };
+  }
+
+  // After the commit: each new TO's `created` and `released` entries.
+  async function auditBatchOrders(
+    made: { manufacturingOrders: ApplyDeliveryTimeResult["manufacturingOrders"]; createdAudits: Map<string, AuditEntry> },
+    userId: string | null
+  ) {
+    for (const mo of made.manufacturingOrders) {
+      const createdAudit = made.createdAudits.get(mo.orderNumber);
+      if (createdAudit) await audit.log(createdAudit);
+      await audit.log({
+        entityType: "manufacturing_order",
+        entityId: mo.orderNumber,
+        action: "released",
+        // The operations the reservation put on an alternative (Vald för hand).
+        detail: mo.resourceSwitches.length > 0 ? { resourceSwitches: mo.resourceSwitches.map(switchAuditView) } : undefined,
+        userId,
+      });
+    }
+  }
+
+  // Skapa det som saknas: the check (reserve mode) and its context, the
+  // suppliers' drafts, the lego suppliers' names and — for the dialog — the
+  // behovsberäkning's refill proposals (its cache: a lagerstyrd article's
+  // proposal is a whole-company number, read as the list shows it).
+  async function loadSupply(salesOrderId: string, opts: { dbc?: Tx; withRefills?: boolean; useAlternatives?: boolean }) {
+    const { order, runs, context } = await runDeliveryTimeCheck({ salesOrderId }, { dbc: opts.dbc, action: "reserve" });
+    const answer = deliveryTimeAnswer(runs, opts.useAlternatives ?? true);
+    const legoSupplierIds = answer.batches.flatMap((b) =>
+      b.operations.flatMap((o) => {
+        if (o.returnDate === undefined) return [];
+        const id = context.routingLego.get(`${b.articleId}:${o.sequenceNo}`);
+        return id ? [id] : [];
+      })
+    );
+    const supplierIds = [...new Set([...answer.purchases.flatMap((p) => (p.supplierId ? [p.supplierId] : [])), ...legoSupplierIds])];
+    const [drafts, supplierNames] = await loadAll(opts.dbc !== undefined, [
+      () =>
+        deps.supplyPurchase
+          ? deps.supplyPurchase.supplyDraftTargets(supplierIds, opts.dbc)
+          : Promise.resolve(new Map<string, { purchase: SupplyDraft | null; subcontract: SupplyDraft | null }>()),
+      () => repo.supplierNames([...new Set(legoSupplierIds)], opts.dbc),
+    ]);
+    let refills: Map<string, SupplyRefill[]> | null = null;
+    if (opts.withRefills) {
+      refills = new Map();
+      const wanted = new Set(answer.stockShortages.map((s) => s.articleId));
+      if (wanted.size > 0) {
+        for (const row of await computedRequirements(false).rows) {
+          if (!wanted.has(row.articleId) || (row.proposalKind !== "purchase" && row.proposalKind !== "manufacture")) continue;
+          const kind = row.proposalKind;
+          refills.set(
+            row.articleId,
+            row.proposals.map((p) => ({
+              key: p.key,
+              kind,
+              quantity: p.quantity,
+              needDate: p.needDate,
+              latestDate: p.latestDate,
+              late: p.late,
+              reason: p.reason,
+            }))
+          );
+        }
+      }
+    }
+    const preview = buildSupplyPreview({
+      order: {
+        id: order!.id,
+        orderNumber: order!.orderNumber,
+        status: context.orderInfo!.status,
+        expectedDeliveryDate: context.orderInfo!.expectedDeliveryDate,
+      },
+      answer,
+      today: context.today,
+      articles: context.articles,
+      suppliers: context.suppliers,
+      delivery: context.delivery,
+      routingLego: context.routingLego,
+      supplierNames,
+      configuredRowKeys: context.configuredRowKeys,
+      drafts,
+      refills,
+    });
+    return { preview, answer, context, order: order! };
+  }
+
+  const service = {
     // Derived at read time, cached briefly (see REQUIREMENTS_CACHE_MS);
     // filters/paging apply to the cached result and never mutate it.
     async listRequirements(
@@ -3581,57 +3823,12 @@ export function createPlanningService(
           tx,
           result.batches.filter((b) => b.level === 1).map((b) => b.rowKey)
         );
-        const manufacturingOrders: ApplyDeliveryTimeResult["manufacturingOrders"] = [];
-        // Each new TO's `created` entry, logged after the commit (never part of the answer).
-        const createdAudits = new Map<string, AuditEntry>();
-        const warnings: string[] = [];
-        // batches is already children-before-parents.
-        for (const batch of result.batches) {
-          const linked = batch.level === 1;
-          const created = await deps.manufacturing.createManufacturingOrderInTx(
-            tx,
-            linked
-              ? { salesOrderRowId: batch.rowKey, quantity: batch.quantity, dueDate: batch.readyDate }
-              : {
-                  articleId: batch.articleId,
-                  quantity: batch.quantity,
-                  dueDate: batch.readyDate,
-                  note: `Skapad från leveranstidskontroll för ${orderNumber}`,
-                },
-            userId,
-            // By (sequence number, resource): an operation the check put on
-            // an alternative is switched to it, Vald för hand, before its
-            // days are written (planNewOrderInTx). On the date with
-            // alternatives a TO that no longer matches is refused — the
-            // engine's plan on the ordinarie would not hold the date.
-            {
-              plannedDays: batch.operations.map((o) => ({ sequenceNo: o.sequenceNo, workCenterId: o.workCenterId, days: o.days })),
-              refuseMismatch: result.usesAlternatives,
-            }
-          );
-          // The promised days are locked: Planera keeps them until Lås upp
-          // (operations without a plan — lego, 0 minutes, beyond the
-          // horizon — have nothing to lock). With Vald för hand the resource
-          // is locked too.
-          await repo.lockOrderPlans(tx, created.id);
-          // What was actually switched, read back (without alternatives a TO
-          // whose operations no longer matched the check was planned on the
-          // ordinarie instead).
-          const resourceSwitches = result.usesAlternatives ? await repo.orderResourceSwitches(tx, created.id) : [];
-          createdAudits.set(created.orderNumber, created.createdAudit);
-          manufacturingOrders.push({
-            id: created.id,
-            orderNumber: created.orderNumber,
-            articleNumber: batch.articleNumber,
-            // The TO's own quantity (prepareCreate rounds to the article's
-            // step — the check rounds the same way, this is the authority).
-            quantity: Number(created.quantity),
-            level: batch.level,
-            salesOrderRowId: linked ? batch.rowKey : null,
-            resourceSwitches,
-          });
-          warnings.push(...created.releaseWarnings.map((w) => `${created.orderNumber}: ${w}`));
-        }
+        const { manufacturingOrders, createdAudits, warnings } = await createBatchOrdersInTx(tx, result.batches, {
+          usesAlternatives: result.usesAlternatives,
+          lockPlans: true,
+          note: `Skapad från leveranstidskontroll för ${orderNumber}`,
+          userId,
+        });
         const dateWrite = await dates.setExpectedDeliveryDateInTx(tx, input.salesOrderId, input.deliveryDate);
         return {
           orderNumber,
@@ -3641,7 +3838,7 @@ export function createPlanningService(
             deliveryDate: input.deliveryDate,
             shipDate: result.shipDate,
             usesAlternatives: result.usesAlternatives,
-            manufacturingOrders,
+            manufacturingOrders: manufacturingOrders.map(({ batchKey: _batchKey, ...mo }) => mo),
             warnings,
           },
         };
@@ -3657,18 +3854,7 @@ export function createPlanningService(
       // The reservation's TOs cover proposals — the same cache drop as Skapa
       // ordrar, after the commit (review 2026-11-10).
       cache = null;
-      for (const mo of applied.result.manufacturingOrders) {
-        const createdAudit = applied.createdAudits.get(mo.orderNumber);
-        if (createdAudit) await audit.log(createdAudit);
-        await audit.log({
-          entityType: "manufacturing_order",
-          entityId: mo.orderNumber,
-          action: "released",
-          // The operations the reservation put on an alternative (Vald för hand).
-          detail: mo.resourceSwitches.length > 0 ? { resourceSwitches: mo.resourceSwitches.map(switchAuditView) } : undefined,
-          userId,
-        });
-      }
+      await auditBatchOrders({ manufacturingOrders: applied.result.manufacturingOrders, createdAudits: applied.createdAudits }, userId);
       await audit.log({
         entityType: "sales_order",
         entityId: applied.orderNumber,
@@ -3690,6 +3876,189 @@ export function createPlanningService(
         userId,
       });
       return applied.result;
+    },
+
+    // Skapa det som saknas (KO → TO → inköp, etapp 1) — GET
+    // /sales-orders/:id/supply: what the order is still missing, grouped as
+    // the action would make and buy it (supply.ts). Writes nothing.
+    async getSalesOrderSupply(salesOrderId: string, query: { withRefills?: boolean; useAlternatives?: boolean } = {}): Promise<SupplyPreview> {
+      return (await loadSupply(salesOrderId, query)).preview;
+    },
+
+    // POST /sales-orders/:id/supply — ONE transaction, all or nothing:
+    // production_plan lock → the preview again under it (= the dialog's
+    // `expected`, else 409 supply-changed) → the KO rows → the TOs (the
+    // reservation's batches, locked when lockPlans) → the IO rows per
+    // supplier (the oldest open draft or a new one; the lego rows on the new
+    // TOs' operations) → the KO's Förväntat leveransdatum (setDeliveryDate).
+    // The rates are looked up and the bought rows checked BEFORE it (no HTTP
+    // in a transaction). Serialized with Skapa ordrar (one at a time per
+    // process). The refills of lagerstyrda articles are the behovsberäkning's
+    // own proposals, made AFTER the commit through Skapa ordrar.
+    async createSupply(salesOrderId: string, input: CreateSupplyInput, userId: string): Promise<CreateSupplyResult> {
+      const dates = deps.salesOrderDates;
+      const writer = deps.supplyPurchase;
+      if (!dates || !writer) throw new Error("Skapa det som saknas is not wired");
+      const done = await serializedOrderCreation(async () => {
+        // Unlocked: is the dialog's picture still the outcome — and the
+        // rates for new drafts, the bought rows' guard (resolveRowInput).
+        const before = await loadSupply(salesOrderId, { useAlternatives: input.useAlternatives });
+        if (!sameSupplyExpected(before.preview.expected, input.expected)) throw new SupplyChangedError(before.preview);
+        // Only the refills of lagerstyrda articles: nothing to write here.
+        if (nothingToSupply(before.preview)) {
+          if (input.refills.length > 0) return null;
+          throw new NothingToSupplyError();
+        }
+        const rates = new Map<string, { currency: string; exchangeRate: number }>();
+        for (const group of before.preview.groups) {
+          rates.set(
+            group.key,
+            group.target ? { currency: group.target.currency, exchangeRate: group.target.exchangeRate } : await writer.supplyRate(group.supplierId)
+          );
+        }
+        await writer.prepareSupplyRows(
+          before.preview.groups
+            .filter((g) => g.kind === "purchase")
+            .flatMap((g) => g.lines.map((l) => ({ articleId: l.articleId, quantity: l.quantity, unitPrice: 0 })))
+        );
+
+        const written = await repo
+          .transaction(async (tx) => {
+            await lockProductionPlan(tx);
+            const locked = await loadSupply(salesOrderId, { dbc: tx, useAlternatives: input.useAlternatives });
+            if (!sameSupplyExpected(locked.preview.expected, input.expected)) throw new SupplyChangedError(locked.preview);
+            const { answer, preview } = locked;
+            const orderNumber = preview.orderNumber;
+            // Lock order: advisory → the KO rows (sorted) → … → the order header.
+            await dates.lockRowsInTx(
+              tx,
+              answer.batches.filter((b) => b.level === 1).map((b) => b.rowKey)
+            );
+            const made = await createBatchOrdersInTx(tx, answer.batches, {
+              usesAlternatives: answer.usesAlternatives,
+              lockPlans: input.lockPlans,
+              note: `Skapad för ${orderNumber} (Skapa det som saknas)`,
+              userId,
+            });
+            const moByBatch = new Map(made.manufacturingOrders.map((mo) => [mo.batchKey, mo]));
+            const legoOps = await repo.legoOperationsOfOrdersInTx(
+              tx,
+              made.manufacturingOrders.map((mo) => mo.id)
+            );
+            const groups: SupplyOrderGroup[] = [];
+            for (const group of preview.groups) {
+              const rate = rates.get(group.key);
+              if (!rate) throw new SupplyChangedError(preview);
+              // A row whose date differs from the order's keeps its own
+              // (null = follows the order), as in Skapa ordrar.
+              const headerDate = group.target ? group.target.expectedDeliveryDate : group.orderDate;
+              const ownDate = (date: string | null) => (date && date !== headerDate ? { expectedDeliveryDate: date } : {});
+              const rows: SupplyOrderGroup["rows"] = group.lines.map((line) => {
+                if (group.kind === "purchase") {
+                  const supplier = locked.context.suppliers.get(line.articleId);
+                  // A catalog price in another currency than the order's is
+                  // not its price — 0, as Skapa ordrar and the IO card.
+                  const price = supplier && supplier.currency === rate.currency ? (resolveSupplierPrice(supplier, line.quantity).price ?? 0) : 0;
+                  return { articleId: line.articleId, quantity: line.quantity, unitPrice: price, unitId: null, unitFactor: null, ...ownDate(line.deliveryDate) };
+                }
+                // Lego: the operation of the TO just made, as snapshotted —
+                // its supplier must be the preview's; the kronor prices in
+                // the order's currency (legoPriceConverter).
+                const mo = line.batchKey ? moByBatch.get(line.batchKey) : undefined;
+                const op = legoOps.find((o) => o.manufacturingOrderId === mo?.id && o.sequenceNo === line.sequenceNo);
+                if (!mo || !op || op.supplierId !== group.supplierId) throw new SupplyChangedError(preview);
+                const toOrderCurrency = legoPriceConverter(rate);
+                return {
+                  articleId: line.articleId,
+                  quantity: mo.quantity,
+                  unitPrice: toOrderCurrency(op.unitPrice ?? 0, 4),
+                  ...(op.oneOff !== null ? { setupPrice: toOrderCurrency(op.oneOff, 2) } : {}),
+                  moOperationId: op.moOperationId,
+                  unitId: null,
+                  unitFactor: null,
+                  ...ownDate(line.deliveryDate),
+                };
+              });
+              groups.push({
+                supplierId: group.supplierId,
+                kind: group.kind,
+                target: group.target ? { purchaseOrderId: group.target.purchaseOrderId } : null,
+                currency: rate.currency,
+                exchangeRate: rate.exchangeRate,
+                expectedDeliveryDate: group.target ? null : group.orderDate,
+                rows,
+              });
+            }
+            const io = await writer.writeSupplyOrdersInTx(tx, groups, userId);
+            if (!io.ok) throw new SupplyChangedError(preview);
+            const dateWrite =
+              input.setDeliveryDate && answer.deliveryDate !== null
+                ? await dates.setExpectedDeliveryDateInTx(tx, salesOrderId, answer.deliveryDate)
+                : null;
+            return { preview, made, io: io.orders, dateWrite };
+          })
+          .catch(async (err: unknown): Promise<never> => {
+            if (!(err instanceof ReservedPlanMismatchError)) throw err;
+            // A routing edit between the check under the lock and a TO's
+            // snapshot (the reservation's case): a fresh preview is the 409.
+            throw new SupplyChangedError((await loadSupply(salesOrderId, { useAlternatives: input.useAlternatives })).preview);
+          });
+        return written;
+      });
+      // Lagerstyrda: the behovsberäkning's own proposals, through Skapa
+      // ordrar (keys checked against a fresh run; partial success there).
+      const makeRefills = () =>
+        input.refills.length > 0 ? service.createOrdersFromProposals({ proposals: input.refills }, userId) : Promise.resolve(null);
+      if (done === null) {
+        const order = await repo.deliveryCheckOrder(salesOrderId);
+        return {
+          salesOrderId,
+          orderNumber: order?.orderNumber ?? "",
+          deliveryDate: null,
+          manufacturingOrders: [],
+          purchaseOrders: [],
+          warnings: [],
+          refill: await makeRefills(),
+        };
+      }
+      // The new orders cover proposals — after the commit, like Skapa ordrar.
+      cache = null;
+      const manufacturingOrders = done.made.manufacturingOrders.map(({ batchKey: _batchKey, ...mo }) => mo);
+      await auditBatchOrders({ manufacturingOrders, createdAudits: done.made.createdAudits }, userId);
+      await writer.auditSupplyOrders(done.io, userId);
+      const nameOf = new Map(done.preview.groups.map((g) => [g.supplierId, g.supplierName]));
+      const purchaseOrders = done.io.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        supplierId: o.supplierId,
+        supplierName: nameOf.get(o.supplierId) ?? "",
+        kind: o.kind,
+        created: o.created,
+        rowCount: o.rows.length,
+      }));
+      await audit.log({
+        entityType: "sales_order",
+        entityId: done.preview.orderNumber,
+        action: "supply_created",
+        detail: {
+          manufacturingOrders: manufacturingOrders.map((mo) => mo.orderNumber).join(", "),
+          purchaseOrders: purchaseOrders.map((o) => o.orderNumber).join(", "),
+          ...(done.dateWrite ? { deliveryDate: done.preview.deliveryDate, previousDeliveryDate: done.dateWrite.previous } : {}),
+          ...(input.lockPlans ? {} : { lockPlans: false }),
+          warnings: done.made.warnings,
+        },
+        userId,
+      });
+      const refill = await makeRefills();
+      return {
+        salesOrderId,
+        orderNumber: done.preview.orderNumber,
+        deliveryDate: done.dateWrite ? done.preview.deliveryDate : null,
+        manufacturingOrders,
+        purchaseOrders,
+        warnings: done.made.warnings,
+        refill,
+      };
     },
 
     // Beläggning (E2) — fully derived at read time, like listRequirements.
@@ -4983,6 +5352,7 @@ export function createPlanningService(
       });
     },
   };
+  return service;
 }
 
 export type PlanningService = ReturnType<typeof createPlanningService>;

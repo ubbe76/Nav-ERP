@@ -892,7 +892,7 @@ const cases: Array<[Error, string]> = [
   [new RunPlanOrderChangedError("110", "2030-03-11"), ERROR_CODES.RUN_PLAN_ORDER_CHANGED],
   [new CostCalculationNotFinalError("calc-1", "preliminary"), ERROR_CODES.COST_CALCULATION_NOT_FINAL],
   [
-    new DeliveryTimeChangedError("2030-03-20", { shipDate: null, deliveryDate: null, rows: [], notes: [], batches: [], usesAlternatives: false, ordinaryShipDate: null, ordinaryDeliveryDate: null }),
+    new DeliveryTimeChangedError("2030-03-20", { shipDate: null, deliveryDate: null, rows: [], notes: [], batches: [], purchases: [], stockShortages: [], usesAlternatives: false, ordinaryShipDate: null, ordinaryDeliveryDate: null }),
     ERROR_CODES.DELIVERY_TIME_CHANGED,
   ],
   [new NothingToReserveError(), ERROR_CODES.NOTHING_TO_RESERVE],
