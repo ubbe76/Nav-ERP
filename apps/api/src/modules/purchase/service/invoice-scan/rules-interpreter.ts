@@ -14,9 +14,11 @@ import {
   findForeignVatNumbers,
   findIbans,
   findOrgNumbers,
+  findOrgNumberShapes,
   findPlusgiros,
   findSwedishVatNumbers,
   isValidOcr,
+  isValidOrgNumber,
   normalizeGiro,
   normalizeIban,
   normalizeOrgNumber,
@@ -96,6 +98,10 @@ export interface LabelSet {
   // A line matching this never answers for the field ("Summa exkl. moms"
   // is not the VAT amount, "Att betala senast" not the amount due).
   exclude?: RegExp;
+  // An amount field: a next cell that holds only an amount wins over an
+  // amount inside the label's own cell — "Moms (25 %) på 1 500,00 | 375,00"
+  // names the VAT base in the label, the VAT stands in the column.
+  amount?: boolean;
 }
 
 const DUE_LABEL = "förfallodatum|förfallodag|förfaller|att betala senast|betalas senast|due\\s?date|payment\\s?due";
@@ -118,15 +124,18 @@ const LABELS: Record<InvoiceScanHintField, LabelSet> = {
       label("totalt inkl\\.?\\s?moms|total inkl\\.?\\s?moms|summa inkl\\.?\\s?moms|total\\s?amount|totalt|total|summa"),
     ],
     exclude: /exkl|excl|senast|netto|before\s+vat|\bnet\b|summa\s+moms|totalt?\s+moms(?!\p{L})|moms\s+totalt?|total\s+vat|vat\s+total/iu,
+    amount: true,
   },
   netAmount: {
     labels: [
       label("summa exkl\\.?\\s?moms|belopp exkl\\.?\\s?moms|totalt exkl\\.?\\s?moms|total exkl\\.?\\s?moms|exkl\\.?\\s?moms|nettobelopp|netto|subtotal|net\\s?amount|total\\s?excl\\.?\\s?vat"),
     ],
+    amount: true,
   },
   vatAmount: {
     labels: [label("momsbelopp|moms|mervärdesskatt|vat\\s?amount|vat|tax")],
     exclude: /exkl|excl|inkl|incl|momsreg|momsnr|vat\s*(?:no|nr|number|reg|id)|reg\.?\s*nr|org/iu,
+    amount: true,
   },
   purchaseOrderReference: {
     labels: [
@@ -135,6 +144,12 @@ const LABELS: Record<InvoiceScanHintField, LabelSet> = {
     ],
   },
 };
+
+// The invoice's title with its number in the same cell — "Faktura FA-5005",
+// "INVOICE 10045" (Nav's own invoices print it so). The cell holds nothing
+// else: "Faktura 1 (2)" or a title beside other text is never a number. Only
+// tried when no label (learned or standard) gave the number.
+const TITLE_INVOICE_NUMBER = /^(?:faktura|kreditfaktura|invoice|credit\s?note)[\s:#.]*([A-Za-z0-9][A-Za-z0-9\-/._]{0,49})$/iu;
 
 const ROUNDING_LINE = /öresavrundning|avrundning|rounding/iu;
 const CREDIT_LINE = /kreditfaktura|kreditnota|credit\s?note|creditnote/iu;
@@ -220,21 +235,38 @@ function cellAt(line: PdfTextLine, offset: number): { index: number; start: numb
 const COLUMN_TOLERANCE = 40;
 const BELOW_MAX_DISTANCE = 40;
 
+// A cell that is one amount and at most a currency beside it ("375,00",
+// "1 875,00 kr", "SEK 1 875,00").
+const AMOUNT_CELL_REST = new RegExp(`^\\s*(?:${KNOWN_CURRENCIES.join("|")}|kr\\.?|:-)?\\s*$`, "iu");
+function isAmountCell(text: string): boolean {
+  const amounts = findAmounts(text);
+  if (amounts.length !== 1) return false;
+  const only = amounts[0]!;
+  return AMOUNT_CELL_REST.test(`${text.slice(0, only.index)} ${text.slice(only.end)}`);
+}
+
 // The value to the right of the label on the same line (in the label's own
 // cell, else the next cell), otherwise on the line below within the label's
-// x column ±40 pt.
-function valueNearLabel<T>(lines: PdfTextLine[], lineIndex: number, match: RegExpExecArray, parse: (text: string) => T | null): T | null {
+// x column ±40 pt. For an amount field a next cell holding only an amount
+// goes before an amount in the label's own cell (LabelSet.amount).
+function valueNearLabel<T>(
+  lines: PdfTextLine[],
+  lineIndex: number,
+  match: RegExpExecArray,
+  parse: (text: string) => T | null,
+  amount = false
+): T | null {
   const line = lines[lineIndex]!;
   const { index: cellIndex, start } = cellAt(line, match.index);
   const cell = line.cells[cellIndex]!;
+  const next = line.cells[cellIndex + 1];
   // The separators after the label go — but not a minus sign that stands
   // directly against a number (a credit note's amount).
   const remainder = cell.text.slice(Math.max(0, match.index + match[0].length - start)).replace(/^(?:[\s:.#=]|-(?!\d))+/, "");
-  if (remainder !== "") {
+  if (remainder !== "" && !(amount && next && isAmountCell(next.text))) {
     const value = parse(remainder);
     if (value !== null) return value;
   }
-  const next = line.cells[cellIndex + 1];
   if (next) {
     const value = parse(next.text);
     if (value !== null) return value;
@@ -305,7 +337,7 @@ function findLabelled<T>(
         const { index: cellIndex } = cellAt(line, match.index);
         if (set.exclude.test(line.cells[cellIndex]!.text)) continue;
       }
-      const value = valueNearLabel(lines, i, match, parse);
+      const value = valueNearLabel(lines, i, match, parse, set.amount);
       if (value !== null) return { value, source, line };
     }
   }
@@ -325,8 +357,20 @@ export function findLabelledValue<T>(lines: PdfTextLine[], set: LabelSet, parse:
         const { index: cellIndex } = cellAt(line, match.index);
         if (set.exclude.test(line.cells[cellIndex]!.text)) continue;
       }
-      const value = valueNearLabel(lines, i, match, parse);
+      const value = valueNearLabel(lines, i, match, parse, set.amount);
       if (value !== null) return value;
+    }
+  }
+  return null;
+}
+
+// The invoice number in the title ("Faktura FA-5005"), after every label.
+function invoiceNumberInTitle(lines: PdfTextLine[]): LabelledValue<string> | null {
+  for (const line of lines) {
+    for (const cell of line.cells) {
+      const m = TITLE_INVOICE_NUMBER.exec(cell.text);
+      const value = m ? parseToken(m[1]!) : null;
+      if (value !== null) return { value, source: "rules", line };
     }
   }
   return null;
@@ -352,6 +396,21 @@ export interface SupplierMatch {
     ibans: string[];
     bics: string[];
   };
+  // Matched on an organisationsnummer with a wrong check digit that stands
+  // exactly so on the supplier's card (low, with a check).
+  checkDigitInvalid?: true;
+}
+
+// The check a matched supplier carries when its match is not sure — EN text
+// for the invoice's rules, the AI's answer, the e-invoice and the order
+// confirmation.
+export function supplierMatchCheck(match: SupplierMatch): string | null {
+  if (match.matchedSupplierId === null) return null;
+  if (match.checkDigitInvalid) {
+    return "Leverantören hittades på ett organisationsnummer med fel kontrollsiffra — kontrollera numret på fakturan och på leverantörskortet";
+  }
+  if (match.matchedBy === "name") return "Leverantören hittades bara på namnet — kontrollera att det är rätt leverantör";
+  return null;
 }
 
 function ownIdentifiers(company: CompanyIdentity) {
@@ -393,8 +452,10 @@ function identifiersOnLines(lines: PdfTextLine[], company: CompanyIdentity): Fou
 }
 
 // First unique hit in the order orgnr → momsnr → bankgiro → plusgiro →
-// IBAN; without one an exact normalized name match (one supplier only) as
-// low. Several suppliers on the same identifier ⇒ candidates, low.
+// IBAN; then an organisationsnummer with a wrong check digit that a
+// supplier's card carries exactly (low); without one an exact normalized
+// name match (one supplier only) as low. Several suppliers on the same
+// identifier ⇒ candidates, low.
 export function matchSupplier(lines: PdfTextLine[], company: CompanyIdentity, suppliers: SupplierIdentity[]): SupplierMatch {
   // Name: a cell (or a whole line) that IS a supplier's name.
   const texts: string[] = [];
@@ -402,17 +463,24 @@ export function matchSupplier(lines: PdfTextLine[], company: CompanyIdentity, su
     texts.push(line.text);
     for (const cell of line.cells) texts.push(cell.text);
   }
-  return matchSupplierOnIdentifiers(identifiersOnLines(lines, company), texts, company, suppliers);
+  const unchecked = new Set<string>();
+  for (const line of lines) for (const v of findOrgNumberShapes(line.text)) if (!isValidOrgNumber(v)) unchecked.add(v);
+  return matchSupplierOnIdentifiers(identifiersOnLines(lines, company), texts, company, suppliers, [...unchecked]);
 }
 
 // The same matching on identifiers read some other way (the AI's answer):
 // `found` is normalized (identifiers.ts) — the company's own values are
 // dropped here too — and `names` are texts that may BE a supplier's name.
+// `uncheckedOrgNumbers` (the text layer's organisationsnummer with a wrong
+// check digit) match only a supplier whose card carries exactly that number:
+// test data and a mistyped card stay consistent with the invoice, and a
+// random digit group never matches a supplier with a real number.
 export function matchSupplierOnIdentifiers(
   found: FoundIdentifiers,
   names: string[],
   company: CompanyIdentity,
-  suppliers: SupplierIdentity[]
+  suppliers: SupplierIdentity[],
+  uncheckedOrgNumbers: string[] = []
 ): SupplierMatch {
   const own = ownIdentifiers(company);
   const notOwn = (values: string[], ownValue: string | null) => [...new Set(values)].filter((v) => v !== ownValue);
@@ -441,6 +509,20 @@ export function matchSupplierOnIdentifiers(
     });
     if (hits.length === 1) {
       return { matchedSupplierId: hits[0]!.id, matchedBy: tier.by, confidence: "high", candidates: [], found };
+    }
+    if (hits.length > 1) {
+      return { matchedSupplierId: null, matchedBy: null, confidence: "low", candidates: hits.map((s) => s.id), found };
+    }
+  }
+
+  const unchecked = new Set(notOwn(uncheckedOrgNumbers, own.orgNumber));
+  if (unchecked.size > 0) {
+    const hits = suppliers.filter((s) => {
+      const v = normalizeOrgNumber(s.orgNumber);
+      return v !== null && unchecked.has(v);
+    });
+    if (hits.length === 1) {
+      return { matchedSupplierId: hits[0]!.id, matchedBy: "org_number", confidence: "low", candidates: [], found, checkDigitInvalid: true };
     }
     if (hits.length > 1) {
       return { matchedSupplierId: null, matchedBy: null, confidence: "low", candidates: hits.map((s) => s.id), found };
@@ -550,15 +632,16 @@ export function interpretRules(input: RulesInput): InvoiceScanResult {
         ? "Flera leverantörer i registret passar fakturan — välj rätt leverantör"
         : "Ingen leverantör i registret har fakturans organisationsnummer, momsnummer, bankgiro, plusgiro eller IBAN"
     );
-  } else if (match.matchedBy === "name") {
-    checks.push("Leverantören hittades bara på namnet — kontrollera att det är rätt leverantör");
+  } else {
+    const check = supplierMatchCheck(match);
+    if (check) checks.push(check);
   }
 
   const find = <F extends InvoiceScanHintField>(f: F) =>
     findLabelled(lines, f, hints, PARSERS[f] as (text: string) => ReturnType<(typeof PARSERS)[F]>);
 
   // Fakturanummer.
-  const invoiceNumber = find("invoiceNumber") as LabelledValue<string> | null;
+  const invoiceNumber = (find("invoiceNumber") as LabelledValue<string> | null) ?? invoiceNumberInTitle(lines);
   if (invoiceNumber) result.invoiceNumber = { value: invoiceNumber.value, confidence: "high", source: invoiceNumber.source };
 
   // Datum, with rimlighet.

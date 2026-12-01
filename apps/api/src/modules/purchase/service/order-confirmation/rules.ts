@@ -6,6 +6,7 @@ import {
   matchSupplier,
   parseToken,
   supplierFields,
+  supplierMatchCheck,
   type CompanyIdentity,
   type LabelSet,
   type SupplierIdentity,
@@ -129,8 +130,9 @@ export function interpretOrderConfirmationRules(input: OrderConfirmationRulesInp
         ? "Flera leverantörer i registret passar ordererkännandet — välj rätt leverantör"
         : "Ingen leverantör i registret har ordererkännandets organisationsnummer, momsnummer, bankgiro, plusgiro eller IBAN"
     );
-  } else if (match.matchedBy === "name") {
-    checks.push("Leverantören hittades bara på namnet — kontrollera att det är rätt leverantör");
+  } else {
+    const check = supplierMatchCheck(match);
+    if (check) checks.push(check);
   }
 
   const ourOrder = findLabelledValue(lines, OUR_ORDER, parseToken);

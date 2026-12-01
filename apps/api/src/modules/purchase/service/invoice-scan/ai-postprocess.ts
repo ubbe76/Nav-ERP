@@ -23,6 +23,7 @@ import type { PdfTextLine } from "./pdf-text.js";
 import {
   matchSupplier,
   matchSupplierOnIdentifiers,
+  supplierMatchCheck,
   type CompanyIdentity,
   type FoundIdentifiers,
   type SupplierIdentity,
@@ -145,8 +146,9 @@ export function aiSupplierFields(input: {
         ? `Flera leverantörer i registret passar ${doc.definite} — välj rätt leverantör`
         : `Ingen leverantör i registret har ${doc.genitive} organisationsnummer, momsnummer, bankgiro, plusgiro eller IBAN`
     );
-  } else if (match.matchedBy === "name") {
-    checks.push("Leverantören hittades bara på namnet — kontrollera att det är rätt leverantör");
+  } else {
+    const check = supplierMatchCheck(match);
+    if (check) checks.push(check);
   }
   const country = s.country.value?.trim().toUpperCase() ?? null;
   return {
