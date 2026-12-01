@@ -86,6 +86,12 @@ describe("identifiers", () => {
     expect(findOrgNumbers("Organisationsnummer 5599001236")).toEqual(["5599001236"]);
     expect(findOrgNumbers("Telefon 5599001236")).toEqual([]);
     expect(normalizeOrgNumber("16559900-1236")).toBe("5599001236");
+    // A space around the hyphen, and a leading century (16, or a sole
+    // trader's personnummer with 19/20).
+    expect(findOrgNumbers("Org.nr 559900 - 1236")).toEqual(["5599001236"]);
+    expect(findOrgNumbers("Org.nr 16559900-1236")).toEqual(["5599001236"]);
+    expect(findOrgNumbers("Org.nr 165599001236")).toEqual(["5599001236"]);
+    expect(findOrgNumbers("Org.nr 16559900-1237")).toEqual([]);
   });
 
   it("finds Swedish and EU VAT numbers, never ordinary words", () => {
@@ -313,6 +319,97 @@ describe("interpretRules on a generated invoice", () => {
     expect(result.grossAmount).toMatchObject({ value: 1250, confidence: "high" });
     expect(result.netAmount.value).toBe(1000);
     expect(result.isCreditNote.value).toBe(false);
+  });
+
+  it("reads every dash as a hyphen: organisationsnummer, bankgiro and dates with an en dash or a minus sign", () => {
+    const lines = buildLines(
+      [
+        { text: "Org.nr 559900–1236", x: 40, y: 100, width: 150 },
+        { text: "Bankgiro 5550−1233", x: 40, y: 120, width: 150 },
+        { text: "Fakturadatum 2026‑10‑01", x: 40, y: 140, width: 150 },
+      ],
+      1
+    );
+    expect(lines.map((l) => l.text)).toEqual(["Org.nr 559900-1236", "Bankgiro 5550-1233", "Fakturadatum 2026-10-01"]);
+    const result = interpretRules({ lines, company, suppliers: [supplier], hints: [], today: TODAY });
+    expect(result.supplier.matchedSupplierId).toBe(supplier.id);
+    expect(result.invoiceDate.value).toBe("2026-10-01");
+    expect(findBankgiros(lines[1]!.text)).toEqual(["55501233"]);
+  });
+
+  it("matches an organisationsnummer with a wrong check digit only to a supplier whose card carries exactly that number (low, with a check)", () => {
+    const lines = buildLines([{ text: "Org.nr 559900-1237", x: 40, y: 100, width: 150 }], 1);
+    const typed: SupplierIdentity = { ...other, id: "00000000-0000-4000-8000-000000000003", name: "Testleverantören AB", orgNumber: "559900-1237", bankgiro: null };
+    const result = interpretRules({ lines, company, suppliers: [supplier, typed], hints: [], today: TODAY });
+    expect(result.supplier).toMatchObject({ matchedSupplierId: typed.id, matchedBy: "org_number", confidence: "low" });
+    expect(result.checks).toContain(
+      "Leverantören hittades på ett organisationsnummer med fel kontrollsiffra — kontrollera numret på fakturan och på leverantörskortet"
+    );
+    // Never offered as the invoice's organisationsnummer (Skapa leverantör).
+    expect(result.supplier.orgNumber.value).toBeNull();
+    // No supplier carries it ⇒ no match; a valid number on the invoice goes first.
+    expect(interpretRules({ lines, company, suppliers: [supplier], hints: [], today: TODAY }).supplier.matchedSupplierId).toBeNull();
+    const both = buildLines(
+      [
+        { text: "Org.nr 559900-1237", x: 40, y: 100, width: 150 },
+        { text: `Org.nr ${FAKE_SUPPLIER.orgNumber}`, x: 40, y: 120, width: 150 },
+      ],
+      1
+    );
+    expect(interpretRules({ lines: both, company, suppliers: [supplier, typed], hints: [], today: TODAY }).supplier).toMatchObject({
+      matchedSupplierId: supplier.id,
+      confidence: "high",
+    });
+    // The company's own number never matches, check digit or not.
+    const ownTyped = { ...company, orgNumber: "559900-1237" };
+    expect(interpretRules({ lines, company: ownTyped, suppliers: [typed], hints: [], today: TODAY }).supplier.matchedSupplierId).toBeNull();
+  });
+
+  it("reads the invoice number from the title when no label names it (Faktura FA-10045)", async () => {
+    const titled = interpretRules({
+      lines: await linesOf(invoicePdf({ title: "Faktura FA-10045", labels: { invoiceNumber: "Verifikat:" } })),
+      company,
+      suppliers: [supplier],
+      hints: [],
+      today: TODAY,
+    });
+    expect(titled.invoiceNumber).toEqual({ value: "FA-10045", confidence: "high", source: "rules" });
+    // A label goes before the title.
+    const labelled = interpretRules({ lines: await linesOf(invoicePdf({ title: "Faktura 999" })), company, suppliers: [supplier], hints: [], today: TODAY });
+    expect(labelled.invoiceNumber.value).toBe("10045");
+    // A title with more than one word after it is no number.
+    const paged = interpretRules({
+      lines: await linesOf(invoicePdf({ title: "Faktura 1 (2)", labels: { invoiceNumber: "Verifikat:" } })),
+      company,
+      suppliers: [supplier],
+      hints: [],
+      today: TODAY,
+    });
+    expect(paged.invoiceNumber.value).toBeNull();
+  });
+
+  it("takes the VAT from its column when the label names the base (Moms (25 %) på 1 000,00 | 250,00)", async () => {
+    const lines = await linesOf(invoicePdf({ labels: { vat: "Moms (25 %) på 1 000,00" } }));
+    const result = interpretRules({ lines, company, suppliers: [supplier], hints: [], today: TODAY });
+    expect(result.vatAmount).toMatchObject({ value: 250, confidence: "high" });
+    expect(result.grossAmount).toMatchObject({ value: 1250, confidence: "high" });
+    expect(result.vatRate.value).toBe(25);
+    expect(result.checks).not.toContainEqual(expect.stringContaining("stämmer inte"));
+  });
+
+  it("keeps an amount in the label's own cell when the next cell is not just an amount", () => {
+    const lines = buildLines(
+      [
+        { text: "Summa exkl. moms 1 000,00", x: 40, y: 100, width: 150 },
+        { text: "Moms 250,00", x: 40, y: 120, width: 80 },
+        { text: "Att betala 1 250,00", x: 300, y: 120, width: 120 },
+      ],
+      1
+    );
+    const result = interpretRules({ lines, company, suppliers: [supplier], hints: [], today: TODAY });
+    expect(result.netAmount.value).toBe(1000);
+    expect(result.vatAmount).toMatchObject({ value: 250, confidence: "high" });
+    expect(result.grossAmount).toMatchObject({ value: 1250, confidence: "high" });
   });
 
   it("proposes an OCR without a valid check digit as a message (low)", async () => {

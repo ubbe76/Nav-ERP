@@ -22,6 +22,12 @@ export const TEXT_LAYER_MIN_CHARS = 50;
 const LINE_TOLERANCE = 3;
 // A horizontal gap wider than this starts a new cell on the line.
 const CELL_GAP = 12;
+// Every dash a PDF may print where a hyphen is meant — hyphen, non-breaking
+// hyphen, figure/en/em dash, horizontal bar, minus sign and their small and
+// full-width forms — becomes "-" in the lines, so "559900–1236" (a word
+// processor's en dash) reads as an organisationsnummer, and so do bankgiro,
+// plusgiro and dates. The amounts read "-" as a minus as before.
+const DASHES = /[‐-―−﹘﹣－]/g;
 
 export interface PdfTextCell {
   text: string;
@@ -69,7 +75,10 @@ interface RawItem {
 // on x) and each line into cells (split where the gap exceeds CELL_GAP).
 // Exported for the tests.
 export function buildLines(items: RawItem[], page: number): PdfTextLine[] {
-  const sorted = items.filter((i) => i.text.trim() !== "").sort((a, b) => a.y - b.y || a.x - b.x);
+  const sorted = items
+    .filter((i) => i.text.trim() !== "")
+    .map((i) => ({ ...i, text: i.text.replace(DASHES, "-") }))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
   const groups: RawItem[][] = [];
   for (const item of sorted) {
     const group = groups[groups.length - 1];

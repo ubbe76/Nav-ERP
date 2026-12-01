@@ -51,15 +51,25 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-// Organisationsnummer: NNNNNN-NNNN anywhere, ten bare digits only on a line
-// that names it — Luhn over the ten digits either way.
+// Organisationsnummer: NNNNNN-NNNN anywhere (a space on either side of the
+// hyphen allowed), ten bare digits only on a line that names it — either
+// with a leading century 16/19/20 (a sole trader's personnummer is written
+// so), which is dropped — Luhn over the ten digits either way. Other dashes
+// are hyphens already (pdf-text.ts).
 export function findOrgNumbers(line: string): string[] {
+  return findOrgNumberShapes(line).filter(isValidOrgNumber);
+}
+
+// The same places without the check digit: only for an exact match against
+// a supplier whose card carries the very number (rules-interpreter.ts,
+// matchSupplier) — never offered as the invoice's organisationsnummer.
+export function findOrgNumberShapes(line: string): string[] {
   const found: string[] = [];
-  for (const m of line.matchAll(/(?<![\d-])(\d{6})-(\d{4})(?![\d-])/g)) found.push(m[1]! + m[2]!);
+  for (const m of line.matchAll(/(?<![\d-])(?:16|19|20)?(\d{6})\s?-\s?(\d{4})(?![\d-])/g)) found.push(m[1]! + m[2]!);
   if (ORG_LABEL.test(line)) {
-    for (const m of line.matchAll(/(?<!\d)(\d{10})(?!\d)/g)) found.push(m[1]!);
+    for (const m of line.matchAll(/(?<!\d)(?:16|19|20)?(\d{10})(?!\d)/g)) found.push(m[1]!);
   }
-  return unique(found.filter(isValidOrgNumber));
+  return unique(found);
 }
 
 // Svenskt momsregistreringsnummer: SE + the organisationsnummer + 01.

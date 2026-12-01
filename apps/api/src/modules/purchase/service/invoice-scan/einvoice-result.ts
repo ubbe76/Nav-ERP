@@ -2,7 +2,7 @@ import { emptyInvoiceScanResult, emptyScanField, isLuhnValid, isValidIban, type 
 import type { ReceivedEInvoice } from "../../../einvoice/service/ubl/received-einvoice.js";
 import { isValidOcr, isValidOrgNumber, normalizeGiro, normalizeIban, normalizeOrgNumber, normalizeVatNumber } from "./identifiers.js";
 import { formatAmountSv, round2 } from "./invoice-values.js";
-import { matchSupplierOnIdentifiers, type CompanyIdentity, type FoundIdentifiers, type SupplierIdentity } from "./rules-interpreter.js";
+import { matchSupplierOnIdentifiers, supplierMatchCheck, type CompanyIdentity, type FoundIdentifiers, type SupplierIdentity } from "./rules-interpreter.js";
 
 // Fakturaskanning — a received e-invoice (ReceivedEInvoice, read out of the
 // UBL) as the inbox's InvoiceScanResult (spec 2026-11-05-e-faktura-
@@ -90,8 +90,9 @@ export function interpretEInvoice(input: EInvoiceResultInput): InvoiceScanResult
         ? "Flera leverantörer i registret passar e-fakturan — välj rätt leverantör"
         : "Ingen leverantör i registret har e-fakturans organisationsnummer, momsnummer, bankgiro, plusgiro eller IBAN — skapa leverantören eller välj rätt"
     );
-  } else if (match.matchedBy === "name") {
-    checks.push("Leverantören hittades bara på namnet — kontrollera att det är rätt leverantör");
+  } else {
+    const check = supplierMatchCheck(match);
+    if (check) checks.push(check);
   }
   const displayOrg = orgNumber ? `${orgNumber.slice(0, 6)}-${orgNumber.slice(6)}` : (orgCandidate ?? null);
   result.supplier = {
