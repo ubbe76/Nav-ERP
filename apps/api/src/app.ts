@@ -942,6 +942,8 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     // Reservationen: the KO's Förväntat leveransdatum is set by the sales
     // service inside the planning transaction (SalesOrderDateWriter).
     salesOrderDates: salesService,
+    // Skapa det som saknas: the IO side of the transaction.
+    supplyPurchase: purchaseService,
   });
   planReaderRef.current = planningService;
   abcClassRef.current = planningService;

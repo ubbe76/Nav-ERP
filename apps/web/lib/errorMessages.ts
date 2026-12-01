@@ -824,6 +824,9 @@ const MESSAGES: Record<string, MessageEntry> = {
   // Skapa saknade halvfabrikat (pegging #9): the 409 body carries the new preview
   "missing-components-changed": "Läget har ändrats sedan förhandsvisningen — se de nya tillverkningsordrarna och försök igen.",
   "nothing-to-create": "Det finns inga saknade halvfabrikat att skapa tillverkningsordrar för.",
+  // Skapa det som saknas (KO → TO → inköp): the 409 body carries the new preview.
+  "supply-changed": "Läget har ändrats sedan förhandsvisningen — se den nya och försök igen.",
+  "nothing-to-supply": "Ordern saknar inget som skapas här — det som fattas täcks redan eller är lagerstyrt.",
   "mo-report-time-locked": "Stämplingens tid ligger i en låst löneperiod — rapporteringen kan inte ångras.",
   "manufacturing-order-has-reports": "Ordern har rapporteringar — ångra dem först under Rapporteringar.",
   "manufacturing-order-stamped-in": "Någon är instämplad på ordern — stämpla ut först.",

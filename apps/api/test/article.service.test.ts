@@ -474,7 +474,7 @@ describe("article service — list search/filter/pagination", () => {
     await make("ST-SL", { safetyStock: 5 });
     await make("ST-BP", { reorderPoint: 3 });
     await make("ST-BP0", { reorderPoint: 0 });
-    const numbers = async (stockControl: string) =>
+    const numbers = async (stockControl: "order" | "stock" | "order_with_levels") =>
       (await service.listArticles(parsed(listArticlesQuerySchema, { stockControl }))).rows.map((a) => a.articleNumber);
     expect(await numbers("stock")).toEqual(["ST-LAGER"]);
     expect(await numbers("order")).toEqual(["DB-100", "DB-200", "SKRUV-1", "ST-BP", "ST-BP0", "ST-SL"]);

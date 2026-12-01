@@ -65,6 +65,8 @@ import {
   PurchaseOrderNotEditableError,
   type LegoSnapshot,
   type PurchaseRepository,
+  type SupplyOrderGroup,
+  type SupplyOrdersWriteResult,
 } from "../repository/purchase.repository.js";
 import type { SupplierCopyRelated } from "../repository/partner-copy.js";
 import type { RegisterReferenceReader } from "../../register/service/register.service.js";
@@ -1779,6 +1781,52 @@ export function createPurchaseService(
 
     async listPurchaseOrders(query: ListPurchaseOrdersQuery, today: string = stockholmToday()) {
       return repo.listPurchaseOrders(query, today);
+    },
+
+    // --- Skapa det som saknas (KO → TO → inköp, etapp 1) -------------------
+    // The planning service writes the order's TOs, IOs and KO date in ONE
+    // transaction; these are the purchase module's parts of it. Everything
+    // that may call out (the rate) or reads the article (rounding, unit, the
+    // template guard) happens BEFORE the transaction.
+
+    // A new draft's currency and rate: the supplier's currency, today's rate
+    // (orderRate — SEK is 1, none ⇒ 409 exchange-rate-unavailable).
+    async supplyRate(supplierId: string): Promise<{ currency: string; exchangeRate: number }> {
+      const supplier = await repo.findSupplierById(supplierId);
+      if (!supplier) throw new SupplierNotFoundError(supplierId);
+      return { currency: supplier.currency, exchangeRate: await orderRate(supplier.currency, undefined) };
+    },
+
+    // The rows as addRow would store them (base unit, Avrundning, the
+    // template guard) — resolveRowInput, the ONE row rule.
+    async prepareSupplyRows(rows: CreatePurchaseOrderRowInput[]) {
+      return Promise.all(rows.map((row) => resolveRowInput(row)));
+    },
+
+    // The supplier's oldest open drafts (purchase and lego apart).
+    async supplyDraftTargets(supplierIds: string[], dbc?: Tx) {
+      return repo.draftTargets(supplierIds, dbc);
+    },
+
+    async writeSupplyOrdersInTx(tx: Tx, groups: SupplyOrderGroup[], createdBy: string): Promise<SupplyOrdersWriteResult> {
+      return repo.writeSupplyOrdersInTx(tx, groups, createdBy);
+    },
+
+    // After commit: row_added per row, as addRow logs it.
+    async auditSupplyOrders(orders: (SupplyOrdersWriteResult & { ok: true })["orders"], userId: string | null) {
+      const numbers = new Map<string, string | null>();
+      for (const order of orders) {
+        for (const row of order.rows) {
+          if (!numbers.has(row.articleId)) numbers.set(row.articleId, (await articleFiles.getArticle(row.articleId))?.articleNumber ?? null);
+          await audit.log({
+            entityType: "purchase_order_row",
+            entityId: order.orderNumber,
+            action: "row_added",
+            detail: { articleNumber: numbers.get(row.articleId) ?? null, quantity: row.quantityOrdered, unitPrice: row.unitPrice },
+            userId,
+          });
+        }
+      }
     },
 
     async listRows(purchaseOrderId: string) {

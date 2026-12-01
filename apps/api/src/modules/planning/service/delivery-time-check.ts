@@ -19,7 +19,7 @@
 // the answer: the alternatives count only when they give an earlier
 // delivery date.
 import { round4, roundUpToMultiple, roundToDecimals } from "@navet/shared";
-import { explodeOneLevel, type BomEdge } from "./requirements-calc.js";
+import { explodeOneLevel, orderQuantityFor, type BomEdge } from "./requirements-calc.js";
 import { isFirmOverviewRow, type ArticleOverviewRow } from "./article-overview.js";
 import { suppliedPerOrder } from "./stock-control.js";
 import {
@@ -53,6 +53,12 @@ export interface DtcArticle {
   name: string;
   type: "manufactured" | "purchased" | "service";
   rounding: number | null;
+  // Orderkvantitet: a BOUGHT shortage is the order-quantity multiple, then
+  // Avrundning (orderQuantityFor — the behovsberäkning's rule, so what
+  // Skapa det som saknas buys is what Skapa ordrar would). A made batch
+  // keeps Avrundning only (the reservation's TOs, as before). Left out =
+  // none (the fixtures).
+  orderQuantity?: number | null;
   // Styrning (stock-control.ts): a lagerstyrd made article's shortage is
   // dated like any other (made on the book), but it is the behovsberäkning's
   // refill — no batch, and nothing below it is a batch either. Left out =
@@ -95,6 +101,9 @@ export interface DtcAlternativeOf {
 export type DtcWorkCenter = PlanWorkCenter;
 
 export interface DtcSupplier {
+  // Skapa det som saknas groups the bought lines per supplier. Left out in
+  // the fixtures (the line then has no supplier).
+  supplierId?: string;
   supplierName: string;
   leadTimeDays: number | null;
   settings: DeliverySettings; // the supplier's effective delivery days
@@ -246,9 +255,43 @@ export interface DtcBatchOperation {
   sequenceNo: number;
   workCenterId: string;
   days: PlannedDay[];
+  // A lego operation: the day it is back from the supplier in this chain
+  // (Skapa det som saknas dates the lego IO row with it). Left out on the
+  // own operations.
+  returnDate?: string;
   // The run with alternatives: the ordinarie this operation's resource stands
   // in for, null on the ordinarie (left out by a run without them).
   alternativeOf?: DtcAlternativeOf | null;
+}
+
+// A bought shortage the order is supplied with (Skapa det som saknas): an
+// orderstyrd purchased article short for a row (level 1, a handelsvara) or
+// for a batch the check makes. Only what is supplied per order — not under a
+// lagerstyrd part, and never a lagerstyrd article itself (stockShortages).
+export interface DtcPurchase {
+  key: string; // unique within the result
+  rowKey: string;
+  level: number; // 1 = the row's own article, 2+ = material of a batch
+  articleId: string;
+  articleNumber: string;
+  quantity: number; // orderQuantityFor the shortage
+  arrivalDate: string; // the earliest arrival if ordered today (the step's date)
+  // When it is needed: the start day of the batch it is material for (its
+  // first operation's first booked day), for a row's own article the ship
+  // date; null = no date (the batch or the order got none).
+  needDate: string | null;
+  supplierId: string | null; // the primary supplier, null = none
+  parentBatchKey: string | null; // the batch it is material for
+}
+
+// A lagerstyrd article the order is short of (Styrning): never supplied per
+// order — the behovsberäkning refills it. Dated like any other shortage.
+export interface DtcStockShortage {
+  rowKey: string;
+  articleId: string;
+  articleNumber: string;
+  type: "purchased" | "manufactured";
+  quantity: number;
 }
 
 export interface DeliveryTimeCheckResult {
@@ -257,6 +300,8 @@ export interface DeliveryTimeCheckResult {
   rows: DtcRowResult[];
   notes: string[];
   batches: DtcBatch[];
+  purchases: DtcPurchase[];
+  stockShortages: DtcStockShortage[];
 }
 
 // What a node (an article quantity) resolves to: when it is ready and the
@@ -504,6 +549,21 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
   const t0 = nextWorkingDayOnOrAfter(today, offDays);
   const globalNotes = new Set<string>();
   const batches: DtcBatch[] = [];
+  // needDate undefined = not settled yet: its parent batch is still being
+  // resolved (settlePurchases), or it is a row's own article (the ship date
+  // at the end).
+  const purchases: (Omit<DtcPurchase, "needDate"> & { needDate: string | null | undefined })[] = [];
+  const stockShortages: DtcStockShortage[] = [];
+  // The lines pushed since `mark` still unsettled are the direct material of
+  // the batch being resolved: its start day, or null when it got no date.
+  function settlePurchases(mark: number, needDate: string | null, parentBatchKey: string | null) {
+    for (let i = mark; i < purchases.length; i++) {
+      const line = purchases[i]!;
+      if (line.needDate !== undefined) continue;
+      line.needDate = needDate;
+      line.parentBatchKey = parentBatchKey;
+    }
+  }
 
   // --- Capacity: the shared book (existing load rolled, this run's own
   // bookings on top) --------------------------------------------------------
@@ -604,7 +664,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
         makesSomething = true;
         const tag = options.alternatives ? { alternativeOf: null } : {};
         steps.push({ kind: "subcontract", ...base, leadTimeDays: wc.leadTimeDays, date: chain.ready });
-        allocations.push({ sequenceNo: op.sequenceNo, workCenterId: op.workCenterId, days: [], ...tag });
+        allocations.push({ sequenceNo: op.sequenceNo, workCenterId: op.workCenterId, days: [], returnDate: chain.ready, ...tag });
         continue;
       }
       const minutes = routingOperationMinutes(op, quantity);
@@ -693,6 +753,26 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
           settings: supplier?.settings ?? { weekdays: [], mode: "arrival", transitDays: 0 },
           offDays,
         }).date ?? t0;
+      // Skapa det som saknas: an orderstyrd article is bought for the order,
+      // a lagerstyrd one is the behovsberäkning's refill (Styrning).
+      if (perOrder) {
+        if (suppliedPerOrder({ stockControlled: article.stockControlled === true })) {
+          purchases.push({
+            key: `${rowKey}:p:${purchases.length}`,
+            rowKey,
+            level: path.size + 1,
+            articleId: article.articleId,
+            articleNumber: article.articleNumber,
+            quantity,
+            arrivalDate: date,
+            needDate: undefined,
+            supplierId: supplier?.supplierId ?? null,
+            parentBatchKey: null,
+          });
+        } else {
+          stockShortages.push({ rowKey, articleId: article.articleId, articleNumber: article.articleNumber, type: "purchased", quantity });
+        }
+      }
       return {
         readyDate: date,
         chain: [
@@ -715,7 +795,11 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     // A configured row is always made for its order; a lagerstyrd article
     // is the behovsberäkning's refill — dated the same, never a batch.
     const ownPerOrder = perOrder && (structure !== undefined || suppliedPerOrder({ stockControlled: article.stockControlled === true }));
-    if (perOrder && !ownPerOrder) notes.stockControlled.add(article.articleNumber);
+    if (perOrder && !ownPerOrder) {
+      notes.stockControlled.add(article.articleNumber);
+      stockShortages.push({ rowKey, articleId: article.articleId, articleNumber: article.articleNumber, type: "manufactured", quantity });
+    }
+    const purchaseMark = purchases.length;
     const components = structure
       ? new Map(structure.materials.map((m) => [m.articleId, m.quantity] as const))
       : explodeOneLevel(input.bomEdges, input.phantomIds, article.articleId, quantity);
@@ -725,7 +809,10 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       const component = input.articles.get(componentId);
       if (!component) continue;
       const resolved = resolveNeed(component, componentQuantity, notes, nextPath, rowKey, ownPerOrder);
-      if (resolved.readyDate === null) return { readyDate: null, chain: resolved.chain };
+      if (resolved.readyDate === null) {
+        settlePurchases(purchaseMark, null, null);
+        return { readyDate: null, chain: resolved.chain };
+      }
       if (resolved.readyDate > materialReady) {
         materialReady = resolved.readyDate;
         critical = resolved.chain;
@@ -739,14 +826,23 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       return { readyDate: t0, chain: [] };
     }
     const scheduled = scheduleOperations(article, operations, quantity, materialReady, notes, `${rowKey}|${[...nextPath].join("/")}`);
+    // The material is needed the day the first operation starts (its first
+    // booked day; a lego operation first, or no time: the chain's floor).
+    const firstStep = scheduled.steps[0];
+    const startDate = firstStep?.kind === "operation" ? firstStep.fromDate : maxDate(materialReady, t0);
     if (scheduled.readyDate === null) {
       notes.other.add("Kapaciteten räcker inte inom två år");
-    } else if (ownPerOrder) {
+      settlePurchases(purchaseMark, null, null);
+    } else if (!ownPerOrder) {
+      settlePurchases(purchaseMark, startDate, null);
+    } else {
       // The components' batches were pushed while resolving them above —
       // children before this parent.
       const level = nextPath.size;
+      const batchKey = `${rowKey}:${level}:${article.articleId}:${batches.length}`;
+      settlePurchases(purchaseMark, startDate, batchKey);
       batches.push({
-        key: `${rowKey}:${level}:${article.articleId}:${batches.length}`,
+        key: batchKey,
         rowKey,
         level,
         articleId: article.articleId,
@@ -784,7 +880,12 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     }
     const rest = round4(quantity - (taken?.quantity ?? 0));
     if (rest <= EPS) return covered;
-    const shortage = roundUpToMultiple(rest, article.rounding);
+    // Bought: the order-quantity multiple, then Avrundning (the
+    // behovsberäkning's rule); made: Avrundning, as the reservation's TO.
+    const shortage =
+      article.type === "purchased"
+        ? orderQuantityFor(rest, { orderQuantity: article.orderQuantity ?? null, rounding: article.rounding })
+        : roundUpToMultiple(rest, article.rounding);
     const made = resolveShortage(article, shortage, notes, path, rowKey, perOrder);
     if (made.readyDate !== null && shortage - rest > EPS) {
       pool.add({ date: made.readyDate, delta: round4(shortage - rest), source: { kind: "surplus", chain: made.chain } });
@@ -890,7 +991,20 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
   }
   const deliveryDate =
     shipDate === null ? null : input.customer ? deliveryFromShipDate(shipDate, input.customer, offDays) : shipDate;
-  return { result: { shipDate, deliveryDate, rows, notes: [...globalNotes], batches }, alternativeChoices };
+  // A row's own bought article is needed on the ship date.
+  settlePurchases(0, shipDate, null);
+  return {
+    result: {
+      shipDate,
+      deliveryDate,
+      rows,
+      notes: [...globalNotes],
+      batches,
+      purchases: purchases.map((p) => ({ ...p, needDate: p.needDate ?? null })),
+      stockShortages,
+    },
+    alternativeChoices,
+  };
 }
 
 // --- Alternativa resurser: the two runs and the answer (#15, etapp 3) ----

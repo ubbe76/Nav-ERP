@@ -168,6 +168,10 @@ export function DeliveryTimeCheckDialog({
           <span>Skapa tillverkningsordrar för det som saknas ({batchCount} st)</span>
         </label>
       )}
+      {/* KO → TO → inköp: the card's own action also buys (one transaction). */}
+      {canReserve && !applied && (
+        <FormHint attached>Inköp och lego för ordern skapas med Skapa det som saknas… på kundordern.</FormHint>
+      )}
 
       {withCustomer && !applied && noOrdersWarning && <FormNotice>{noOrdersWarning}</FormNotice>}
 

@@ -60,6 +60,10 @@ export const DELIVERY_CHECK: AccessRule = ["forsaljning", "tillverkning"];
 // (MO_PROPOSAL_WRITE, checked in the route against the body), so an Inköp
 // user can never create a TO. Tillverkning keeps creating the draft IOs.
 export const PLANNING_ORDERS: AccessRule = ["inkop", "tillverkning"];
+// Skapa det som saknas on the kundorder (KO → TO → inköp, etapp 1): the
+// seller, the planner and the purchaser read the order's preview; the POST
+// is refused per part (a TO needs DELIVERY_CHECK, an IO PLANNING_ORDERS).
+export const SUPPLY_READ: AccessRule = ["forsaljning", "tillverkning", "inkop"];
 export const MO_PROPOSAL_WRITE: AccessRule = ["tillverkning"];
 // Etiketter (#4): printing article or lagerplats labels writes nothing, so
 // anyone who may read the registers may print them — not only the menu that

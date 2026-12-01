@@ -1144,6 +1144,38 @@ export function createPlanningRepository(db: Db) {
     // Server-side reload of the lego operations behind subcontract proposals
     // (never trust client-carried supplier/prices) — same idea as
     // primarySuppliersForArticles for purchase proposals.
+    // Skapa det som saknas: the lego operations of the TOs just created in
+    // the transaction — the snapshot's supplier and kronor prices (the
+    // one-off = Ställpris + Transportkostnad, legoOneOffSql).
+    async legoOperationsOfOrdersInTx(tx: Tx, manufacturingOrderIds: string[]) {
+      if (manufacturingOrderIds.length === 0) return [];
+      const rows = await tx
+        .select({
+          moOperationId: moOperations.id,
+          manufacturingOrderId: moOperations.manufacturingOrderId,
+          sequenceNo: moOperations.sequenceNo,
+          supplierId: moOperations.subcontractSupplierId,
+          unitPrice: moOperations.unitPrice,
+          oneOff: legoOneOffSql(moOperations),
+        })
+        .from(moOperations)
+        .innerJoin(workCenters, eq(workCenters.id, moOperations.workCenterId))
+        .where(and(inArray(moOperations.manufacturingOrderId, manufacturingOrderIds), eq(workCenters.type, "subcontract")));
+      return rows.map((r) => ({
+        ...r,
+        unitPrice: r.unitPrice === null ? null : Number(r.unitPrice),
+        oneOff: r.oneOff === null ? null : Number(r.oneOff),
+      }));
+    },
+
+    // Supplier names for the preview's groups (lego suppliers come from the
+    // routing, not from the catalog).
+    async supplierNames(supplierIds: string[], dbc: Db | Tx = db) {
+      if (supplierIds.length === 0) return new Map<string, string>();
+      const rows = await dbc.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(inArray(suppliers.id, supplierIds));
+      return new Map(rows.map((r) => [r.id, r.name]));
+    },
+
     async legoOperationsForIds(moOperationIds: string[]) {
       if (moOperationIds.length === 0) return [];
       return legoOperations(moOperationIds);
@@ -2049,7 +2081,14 @@ export function createPlanningRepository(db: Db) {
     // and configuration). null = no such order.
     async deliveryCheckOrder(salesOrderId: string, dbc: Db | Tx = db) {
       const [order] = await dbc
-        .select({ id: salesOrders.id, orderNumber: salesOrders.orderNumber, customerId: salesOrders.customerId, status: salesOrders.status })
+        .select({
+          id: salesOrders.id,
+          orderNumber: salesOrders.orderNumber,
+          customerId: salesOrders.customerId,
+          status: salesOrders.status,
+          // Skapa det som saknas: the date the order promises now.
+          expectedDeliveryDate: salesOrders.expectedDeliveryDate,
+        })
         .from(salesOrders)
         .where(eq(salesOrders.id, salesOrderId));
       if (!order) return null;
@@ -2126,6 +2165,8 @@ export function createPlanningRepository(db: Db) {
           type: articles.type,
           isPhantom: articles.isPhantom,
           rounding: articles.rounding,
+          // Skapa det som saknas buys with the order-quantity multiple.
+          orderQuantity: articles.orderQuantity,
           // Styrning (stock-control.ts): the reservation and Skapa saknade
           // halvfabrikat make no TO of a lagerstyrd article.
           stockControlled: articles.stockControlled,
@@ -2134,7 +2175,11 @@ export function createPlanningRepository(db: Db) {
         .from(articles)
         .leftJoin(configuratorTemplates, eq(configuratorTemplates.articleId, articles.id))
         .where(inArray(articles.id, articleIds));
-      return rows.map((r) => ({ ...r, rounding: r.rounding === null ? null : Number(r.rounding) }));
+      return rows.map((r) => ({
+        ...r,
+        rounding: r.rounding === null ? null : Number(r.rounding),
+        orderQuantity: r.orderQuantity === null ? null : Number(r.orderQuantity),
+      }));
     },
 
     // Worked operations only — Kalkyl (costing-only) operations never reach
@@ -2150,6 +2195,9 @@ export function createPlanningRepository(db: Db) {
           description: routingOperations.description,
           setupTime: routingOperations.setupTime,
           runTimePerUnit: routingOperations.runTimePerUnit,
+          // Lego: what a new TO snapshots (Skapa det som saknas groups the
+          // lego IO rows per supplier from it in the preview).
+          subcontractSupplierId: routingOperations.subcontractSupplierId,
         })
         .from(routingOperations)
         .where(and(inArray(routingOperations.articleId, articleIds), eq(routingOperations.costingOnly, false)));

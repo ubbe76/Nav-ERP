@@ -7,6 +7,8 @@ import { outflowLocationChoices } from "../../lib/stockLocations";
 import { QuoteExpiredBadge, isQuoteExpired } from "./QuoteExpiredBadge";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DeliveryTimeCheckDialog } from "./DeliveryTimeCheckDialog";
+import { SupplyDialog, SupplyHint } from "./SupplyDialog";
+import { SUPPLY_ORDER_STATUSES } from "../../lib/supply";
 import { DeliveryTimeBox } from "./DeliveryTimeBox";
 import { DeliveryOutlookCell, DeliveryOutlookHead, deliveryOutlookDetail, useDeliveryOutlook } from "./DeliveryOutlook";
 import { OUTLOOK_ORDER_STATUSES } from "../../lib/deliveryOutlook";
@@ -187,6 +189,10 @@ export function SalesOrderDetail({
   const showOutlook = canCheckDelivery && OUTLOOK_ORDER_STATUSES.includes(order.status);
   const deliveryOutlook = useDeliveryOutlook(order.id, showOutlook, rows);
   const [dtcOpen, setDtcOpen] = useState(false);
+  // Skapa det som saknas (KO → TO → inköp): the seller, the planner and the
+  // purchaser read it; the dialog says what the user may not create.
+  const canSupply = useCan()(["forsaljning", "tillverkning", "inkop"]) && (SUPPLY_ORDER_STATUSES as readonly string[]).includes(order.status);
+  const [supplyOpen, setSupplyOpen] = useState(false);
   const [dtcBusy, setDtcBusy] = useState(false);
   const [dtcError, setDtcError] = useState<string | null>(null);
   const dtcInFlight = useRef(false);
@@ -721,6 +727,12 @@ export function SalesOrderDetail({
         {/* Only when something is to be manufactured (the user's choice
             2026-11-29) — an order of purchased articles is delivered
             straight from Bekräftad. */}
+        {canSupply && (
+          <Button type="button" variant="secondary" disabled={rowEditOpen} title={rowEditTitle} onClick={() => setSupplyOpen(true)}>
+            Skapa det som saknas…
+          </Button>
+        )}
+
         {order.status === "confirmed" && hasProductionRow && (
           <Button
             type="button"
@@ -808,6 +820,7 @@ export function SalesOrderDetail({
       />
 
       {showOutlook && <DeliveryOutlookHead state={deliveryOutlook} />}
+      {canSupply && <SupplyHint salesOrderId={order.id} refreshKey={rows} onOpen={() => setSupplyOpen(true)} />}
 
       {/* Leveranstid on the quote card (S23): an estimate that books nothing;
           Använd datumet sets Förväntat leveransdatum like the dialog does. */}
@@ -1326,6 +1339,8 @@ export function SalesOrderDetail({
           ...tabs,
         ]}
       />
+
+      <SupplyDialog open={supplyOpen} onClose={() => setSupplyOpen(false)} salesOrderId={order.id} onCreated={() => router.refresh()} />
 
       <DeliveryTimeCheckDialog
         open={dtcOpen}
