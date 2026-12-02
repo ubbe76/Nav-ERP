@@ -545,7 +545,7 @@ för detaljer, återställning och krav på förvaringsort.
 
 ## Status
 
-**Version 0.8.33 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
+**Version 0.8.34 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
 byggda och testade, men systemet har ännu inte använts i skarp drift.
 
 Backend (Fas 1–5 enligt byggordningen) är klart, testat och kör: Article/BOM,
@@ -625,7 +625,8 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   inköpsordern och **ordererkännanden**: leverantörens orderbekräftelse som
   PDF eller foto, från inköpsordern, en egen inkorg eller en egen
   e-postlåda, tolkas med regler eller AI och bekräftar ordern med
-  leverantörens ordernummer och leveransdatum
+  leverantörens ordernummer och leveransdatum; inköpsordern visar vad varje
+  rad köps till och varnar när den kommer för sent för behovet
 - **Försäljning** — kunder med kundkort (samma flikupplägg som
   leverantörskortet plus fliken **Adresser**: besöksadress på Allmänt,
   fakturaadress med **e-post för faktura**, en **fakturakund** när fakturan
@@ -709,7 +710,11 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   **körplan** per resurs och dag där arbetsledaren ordnar dagens arbeten;
   **Leveranstidskontroll** på kundordern räknar fram ett
   leveransdatum ur lager, inköp och kapacitet och kan skapa och låsa
-  tillverkningsordrarna för det som saknas
+  tillverkningsordrarna för det som saknas; **Skapa det som saknas** på
+  kundordern och tillverkningsordern skapar tillverkningsordrar, inköp och
+  lego i ett svep, och fliken **Försörjning** på kundordern samlar det som
+  saknas, är sent eller inte skickat; artikelns **Styrning** avgör om den
+  köps och tillverkas mot order eller fylls på mot lager
 - **Tidrapportering & personal** — **stämpelterminal** (helskärmsvy för en
   delad skärm i verkstaden: närvarostämpling kom/gå med sifferknappsats,
   in-/utstämpling på order/operationer som materialiserar tidrapporter,
