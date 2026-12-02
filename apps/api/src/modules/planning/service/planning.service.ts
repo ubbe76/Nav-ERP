@@ -2996,6 +2996,8 @@ export function createPlanningService(
             undated: a.undated,
             daysLate: a.daysLate,
             isDraft: supply.row?.isDraft ?? false,
+            documentStatus: supply.row?.status ?? null,
+            partner: supply.row?.partner ?? null,
             componentLate: false,
             materialLate: false,
             materialMissing: false,

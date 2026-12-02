@@ -30,6 +30,10 @@ export interface OutlookAllocation {
   undated: boolean;
   daysLate: number; // working days after the row's ship date; 0 unless late
   isDraft: boolean; // an inköpsorder in Utkast
+  // The supplying document's status and an inköpsorder's supplier (the
+  // overview row's) — Försörjning's to-do list (etapp 6). Optional.
+  documentStatus?: string | null;
+  partner?: string | null;
   componentLate: boolean; // a TO with Halvfabrikat sent; false for the others
   // A TO with Material sent / Material saknas — its own material or any TO's
   // below it (KO → TO → inköp etapp 4); false for the others.

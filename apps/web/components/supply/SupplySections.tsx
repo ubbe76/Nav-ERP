@@ -1,17 +1,15 @@
 "use client";
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Field";
 import { FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { SectionHeading } from "../ui/SectionHeading";
 import { PdfActions } from "../documents/PdfActions";
-import { SendEmailModal } from "../mail/MailSection";
+import { PurchaseOrderMailModal, type PurchaseOrderMailTarget } from "./PurchaseOrderMail";
 import { StatusPill } from "../ui/StatusPill";
 import { formatQuantity } from "../../lib/format";
-import { fetchPurchaseOrderRecipientAndLanguage } from "../../lib/mail";
-import type { DocumentLanguage } from "../../lib/documentLanguage";
 import { REFILL_REASON_LABELS, type CreateSupplyResult, type SupplyGroup, type SupplyPreview } from "../../lib/supply";
 import styles from "../manufacturing/Pegging.module.css";
 
@@ -187,23 +185,8 @@ export function SupplyResult({
   canBuy: boolean;
 }) {
   // Maila on a purchase order — the recipient and language from its supplier.
-  const [mailTarget, setMailTarget] = useState<{ id: string; orderNumber: string; supplierId: string; supplierName: string } | null>(null);
-  const [mailTo, setMailTo] = useState<string | null>(null);
-  const [mailLanguage, setMailLanguage] = useState<DocumentLanguage>("sv");
+  const [mailTarget, setMailTarget] = useState<PurchaseOrderMailTarget | null>(null);
   const [sent, setSent] = useState<string[]>([]);
-  useEffect(() => {
-    if (!mailTarget) return;
-    let cancelled = false;
-    setMailTo(null);
-    fetchPurchaseOrderRecipientAndLanguage(mailTarget.id).then(({ to, language }) => {
-      if (cancelled) return;
-      setMailTo(to);
-      setMailLanguage(language);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [mailTarget]);
 
   const purchaseOrders = [...result.purchaseOrders, ...(result.refill?.purchaseOrders ?? []).map((o) => ({ ...o, created: true, kind: "purchase" as const }))];
   const manufacturingOrders = [...result.manufacturingOrders, ...(result.refill?.manufacturingOrders ?? [])];
@@ -262,25 +245,14 @@ export function SupplyResult({
           Stäng
         </Button>
       </FormActions>
-      {mailTarget && mailTo !== null && (
-        <SendEmailModal
-          open
-          onClose={() => setMailTarget(null)}
-          config={{
-            label: "Maila",
-            modalTitle: `Skicka ${mailTarget.orderNumber} via e-post`,
-            endpoint: `/api/v1/purchase-orders/${mailTarget.id}/send-email`,
-            ccSupplierId: mailTarget.supplierId,
-            mail: { kind: "purchaseOrder", language: mailLanguage, values: { number: mailTarget.orderNumber, supplier: mailTarget.supplierName } },
-          }}
-          defaultTo={mailTo}
-          drawingCount={0}
-          onSuccess={() => {
-            setSent((prev) => [...prev, mailTarget.id]);
-            setMailTarget(null);
-          }}
-        />
-      )}
+      <PurchaseOrderMailModal
+        target={mailTarget}
+        onClose={() => setMailTarget(null)}
+        onSent={(id) => {
+          setSent((prev) => [...prev, id]);
+          setMailTarget(null);
+        }}
+      />
     </>
   );
 }

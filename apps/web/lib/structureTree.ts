@@ -7,7 +7,7 @@
 import type { MoveTarget } from "../components/planning/MoveOperationDialog";
 import { COMPONENT_LATE_LABEL, outlookDate, outlookLabel, outlookTone, type OutlookTone } from "./deliveryOutlook";
 import { formatQuantity } from "./format";
-import { MANUFACTURING_ORDER_STATUS_PILL, type CoverageGoesTo, type StructureNode, type StructureOperation, type StructureResult } from "./types";
+import { MANUFACTURING_ORDER_STATUS_PILL, PURCHASE_ORDER_STATUS_PILL, type CoverageGoesTo, type StructureNode, type StructureOperation, type StructureResult } from "./types";
 
 export type StructureAxis = StructureResult["axis"];
 export type StructureOrderNode = Extract<StructureNode, { kind: "order" }>;
@@ -208,10 +208,19 @@ export function nodeTitle(node: StructureNode): { label: string; detail: string 
     case "supply":
       return node.supply === "stock"
         ? { label: "Lager", detail: quantity(node.quantity) }
-        : { label: node.documentNumber ?? "–", detail: `${quantity(node.quantity)}${node.isDraft ? " (utkast)" : ""}` };
+        : { label: node.documentNumber ?? "–", detail: purchaseDetail(node) };
     default:
       return { label: "Saknas", detail: quantity(node.quantity) };
   }
+}
+
+// An inköpsorder's line: "8 st · Plåtgrossisten AB · Bekräftad" (KO → TO →
+// inköp etapp 6 — the status and supplier ride on the node); without them
+// the older "8 st (utkast)".
+export function purchaseDetail(node: Extract<StructureNode, { kind: "supply" }>): string {
+  const status = node.documentStatus ? (PURCHASE_ORDER_STATUS_PILL as Record<string, { label: string } | undefined>)[node.documentStatus]?.label : undefined;
+  if (!status) return `${quantity(node.quantity)}${node.isDraft ? " (utkast)" : ""}`;
+  return [quantity(node.quantity), node.partner, status].filter(Boolean).join(" · ");
 }
 
 export function nodeHref(node: StructureNode): string | null {

@@ -228,7 +228,7 @@ describe("a kundorder row covered by a TO", () => {
         promisedDate: "2030-03-22",
         promisedShipDate: "2030-03-22",
         allocations: [
-          { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 2, readyDate: "2030-03-27", late: true, undated: false, daysLate: 3, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
+          { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 2, readyDate: "2030-03-27", late: true, undated: false, daysLate: 3, isDraft: false, documentStatus: "released", partner: null, componentLate: false, materialLate: false, materialMissing: false },
         ],
         uncovered: 0,
         readyDate: "2030-03-27",
@@ -372,9 +372,9 @@ describe("what covers the row, in the pegging's order", () => {
     const [row] = result.rows;
     expect(row).toMatchObject({ restQuantity: 12, uncovered: 2, status: "uncovered", readyDate: null, estimatedShipDate: null, estimatedDeliveryDate: null, atRisk: true });
     expect(row!.allocations).toEqual([
-      { kind: "stock", documentId: null, documentNumber: null, quantity: 2, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
-      { kind: "purchase_order", documentId: po.id, documentNumber: po.orderNumber, quantity: 3, readyDate: "2030-03-11", late: false, undated: false, daysLate: 0, isDraft: true, componentLate: false, materialLate: false, materialMissing: false },
-      { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 5, readyDate: "2030-03-15", late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
+      { kind: "stock", documentId: null, documentNumber: null, quantity: 2, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, documentStatus: null, partner: null, componentLate: false, materialLate: false, materialMissing: false },
+      { kind: "purchase_order", documentId: po.id, documentNumber: po.orderNumber, quantity: 3, readyDate: "2030-03-11", late: false, undated: false, daysLate: 0, isDraft: true, documentStatus: "draft", partner: "Leverantör AB", componentLate: false, materialLate: false, materialMissing: false },
+      { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 5, readyDate: "2030-03-15", late: false, undated: false, daysLate: 0, isDraft: false, documentStatus: "released", partner: null, componentLate: false, materialLate: false, materialMissing: false },
     ]);
   });
 

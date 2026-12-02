@@ -62,6 +62,10 @@ paths:
   - "apps/web/components/sales/RowChangeFollowUpDialog*"
   - "apps/web/lib/salesFollowUp.ts"
   - "apps/api/test/*sales-follow-up*"
+  - "apps/web/lib/supplyTodo.ts"
+  - "apps/web/components/sales/SupplyTab*"
+  - "apps/web/components/supply/PurchaseOrderMail*"
+  - "apps/api/test/web-supply-todo*"
 ---
 
 # Produktionsplanering, kapacitet och Leveranstidskontroll
@@ -319,6 +323,13 @@ Spec `private/superpowers/specs/2026-11-26-leveranslage-struktur-design.md` (eta
   - **Skrivningarna är de befintliga rutterna och dialogerna**, bara med `useCan(["tillverkning"])` (`canWrite`, varje anropare börjar med `if (!canWrite) return;` och menyer/dialoger ritas bara då — `web-structure.test.ts`): **Flytta…** (stapeln är en knapp, eller operationens ⋯; `moveTargetOf` utan `dayLoads`), **Lås upp**, **Lås upp hela ordern**, **Lås upp strukturen** (`structureOrderIds`, alla trädets TO:er i satser om 200 — ruttens tak), **Flytta halvfabrikaten…** (hämtar TO-kortets coverage först; inga rader ⇒ en notis) och **Skapa saknade halvfabrikat…**. Trädet läses om efter varje skrivning (request-sekvens); ingen dragning i vyn.
   - Antalen saknar enhet (svaret bär ingen — basenhet, manualen säger det). Beläggningens sammanfattning visar `summary.lockedOperations` som *N låsta operationer* när talet är över 0.
 - Tester: `structure-tree.test.ts` (rent), `structure.route.test.ts` (riktiga appen: materialraderna = `GET /manufacturing-orders/:id/coverage`, Sen/planerade dagar = TO-listan, operationens dagar = Beläggningens dagvy, KO-rotens rader = Leveransläget, Går till, delad TO en gång, stängd TO/offert, 404/400, `MO_READ` + läskonto, inga priser, **en pegging-batch per nivå oavsett bredd** räknat på ett inslaget repository), `unlock-orders.test.ts` (låser upp, andra TO:er orörda, idempotent, logg bara vid ändring, Planera efteråt flyttar, 404 utan skrivning, zod 400, väntar på `production_plan`-låset, behörighet, läskonto 403, räknarna).
+
+### Försörjning på kundordern (KO → TO → inköp etapp 6, 2026-12-02)
+
+- **Ingen ny läsning:** kundorderkortets flik **Försörjning** (`SupplyTab`, bara order i Bekräftad/Under tillverkning) är Strukturvyns `StructureView` (exporterad, `embedded` döljer rotens rubrik, `refreshKey` = kortets renderingstid så fliken läser om när kortet gör det) med `?salesOrderId=`. Kortets flikar hålls monterade dolda (`CardTabs`) — fliken monterar vyn först när den syns (`IntersectionObserver`), annars kostade varje kortöppning en pegging per nivå.
+- **Inköpsorderns status och leverantör** följer med på löven: `StructureAllocation`/`OutlookAllocation` har valfria `documentStatus` (översiktsradens `status`) och `partner` (leverantören), satta i `structureDemands` och leveranslägets laddning; supply-noden bär dem (`undefined` för lager och i fixturerna — `toEqual` bortser från dem). Webbens `purchaseDetail` (*8 · Plåtgrossisten AB · Bekräftad*).
+- **Att göra räknas i webben ur svaret** (rena `lib/supplyTodo.ts`, bara när roten är en kundorder — på Strukturvyn också): Saknas under en kundorderrad ⇒ Skapa det som saknas (kundorderns `SupplyDialog`), Saknas under en TO:s material ⇒ TO:ns Skapa det som saknas, en frisläppt/pågående TO med `link.late` eller `late` ⇒ Planera om strukturen, en IO med sen allokering (värsta) eller odaterad ⇒ länken, Utkast ⇒ **Maila** (`PurchaseOrderMailModal`, delad med Skapa det som saknas resultatkort; läser IO:n för leverantör, mottagare och språk). Ingen egen regel — varje flagga är peggingens/planens. Åtgärderna har sina behörigheter (`canSupply`, `canWrite`, `canMail` = Inköp).
+- Tester: `web-supply-todo.test.ts`, `structure.route.test.ts` (lövets status och leverantör).
 
 ## Planera om strukturen (etapp 5 av planeringsverktyget)
 

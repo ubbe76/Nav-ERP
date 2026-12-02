@@ -673,7 +673,7 @@ Till vänster står trädet, indraget per nivå, och till höger en **dagaxel** 
 - **Tillverkningsorder** — ordernummer (länk till kortet), artikel, *antal*, *färdigt 9 dec* och på axeln en tunn linje från första till sista planerade dag, en **romb** på **Planerat färdigdatum** och ett **streck** på dagen då det behövs av nivån ovanför. Under ordern står **operationerna** med en **stapel** på varje planerad dag (*op 10 Montering · 110*, planerade dagar och timmar kvar). Operationerna är utfällda på trädets två översta nivåer; längre ned fäller du ut dem med **Visa operationer (N)**, eller alla på en gång med **Visa alla operationer**.
 - **Legooperationer** har ingen stapel utan texten *Lego · N dagar* (resursens ledtid och kötid). Orderns klardag räknar in dem — står legot sist visas *klar 3 dec* på orderns rad.
 - **Material** — artikel, *behov* och ett streck på dagen då materialet behövs (tillverkningsorderns start).
-- **Lager** och **inköpsorder** (*IO-1017 · inleverans 5 dec*, en ring på axeln) är trädets löv. Det som ingenting täcker står i rött som **Saknas** med antalet.
+- **Lager** och **inköpsorder** (*IO-1017 · 8 st · Plåtgrossisten AB · Bekräftad · inleverans 5 dec*, en ring på axeln) är trädets löv — inköpsordern med leverantören och sin status. Det som ingenting täcker står i rött som **Saknas** med antalet.
 - **Kundorderrad** (när en kundorder ligger överst) — artikel, *rest*, en romb på avsändningsdagen och radens märke ur [Leveransläget](/hjalp/forsaljning#leveranslage).
 
 Antalen står i artikelns basenhet. Pilen till vänster om en rad fäller ihop och ut grenen under den.
@@ -681,6 +681,8 @@ Antalen står i artikelns basenhet. Pilen till vänster om en rad fäller ihop o
 **Material som täcks helt av lager är dolt** för att trädet ska gå att överblicka — kryssa i **Visa material i lager (N)** för att se även de raderna.
 
 **Samma tillverkningsorder på två ställen.** Täcker en tillverkningsorder två behov i trädet ritas den en gång, på det första stället. På nästa ställe står bara ordernumret, antalet och länken **visas ovan**, som hoppar till det första stället och markerar raden.
+
+När en kundorder ligger överst står rutan **Att göra** ovanför trädet — samma lista som fliken [Försörjning](/hjalp/forsaljning#forsorjning) på kundorderkortet.
 
 Ovanför trädet står en summering — till exempel *3 tillverkningsordrar · 1 sen · 1 med halvfabrikat sent · 2 låsta operationer · 1 saknas* — och, när en tillverkningsorder ligger överst, rutan **Går till** med de behov ordern själv täcker och länken **Öppna strukturen för KO-1234** (eller för tillverkningsordern ovanför). Strukturen visas alltid nedåt från den order du öppnat; uppåt går du en nivå i taget med länken, eftersom ett halvfabrikat kan gå till flera ordrar.
 

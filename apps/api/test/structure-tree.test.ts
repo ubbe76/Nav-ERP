@@ -960,8 +960,8 @@ describe("structureDemands and nextStructureLevel", () => {
       quantity: 9,
       uncovered: 2,
       allocations: [
-        { kind: "stock", documentId: null, documentNumber: null, quantity: 3, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, exclusive: false },
-        { kind: "purchase_order", documentId: "po-io1", documentNumber: "IO-1", quantity: 4, readyDate: "2030-03-08", late: false, undated: false, daysLate: 0, isDraft: true, exclusive: false },
+        { kind: "stock", documentId: null, documentNumber: null, quantity: 3, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, documentStatus: null, partner: null, exclusive: false },
+        { kind: "purchase_order", documentId: "po-io1", documentNumber: "IO-1", quantity: 4, readyDate: "2030-03-08", late: false, undated: false, daysLate: 0, isDraft: true, documentStatus: "draft", partner: "Lev", exclusive: false },
       ],
     });
   });

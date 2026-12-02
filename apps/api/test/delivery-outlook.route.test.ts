@@ -121,7 +121,7 @@ describe("GET /sales-orders/:id/delivery-outlook", () => {
           promisedDate: promised,
           promisedShipDate: promised,
           allocations: [
-            { kind: "stock", documentId: null, documentNumber: null, quantity: 3, readyDate: today, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
+            { kind: "stock", documentId: null, documentNumber: null, quantity: 3, readyDate: today, late: false, undated: false, daysLate: 0, isDraft: false, documentStatus: null, partner: null, componentLate: false, materialLate: false, materialMissing: false },
           ],
           uncovered: 2,
           readyDate: null,
