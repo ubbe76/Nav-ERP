@@ -174,6 +174,9 @@ export function LagerTab({
         <SectionHeading>Planering</SectionHeading>
         <Form onSubmit={savePlanning}>
           <FormError>{error}</FormError>
+          {/* The quantities are in the base unit — the label says which, as
+              Ledtid (dagar) does (an article bought in another unit is easy to
+              misread otherwise). */}
           <FormRow columns={2}>
             <Field label="Styrning" htmlFor="stockControlled">
               <Select
@@ -185,7 +188,7 @@ export function LagerTab({
                 <option value="stock">Lagerstyrd</option>
               </Select>
             </Field>
-            <Field label="Säkerhetslager" htmlFor="safetyStock">
+            <Field label={`Säkerhetslager (${article.unit})`} htmlFor="safetyStock">
               <Input
                 id="safetyStock"
                 type="number"
@@ -198,7 +201,7 @@ export function LagerTab({
             </Field>
           </FormRow>
           <FormRow columns={3}>
-            <Field label="Beställningspunkt" htmlFor="reorderPoint">
+            <Field label={`Beställningspunkt (${article.unit})`} htmlFor="reorderPoint">
               <Input
                 id="reorderPoint"
                 type="number"
@@ -209,7 +212,7 @@ export function LagerTab({
                 onChange={(e) => setReorderPoint(e.target.value)}
               />
             </Field>
-            <Field label="Orderkvantitet" htmlFor="orderQuantity">
+            <Field label={`Orderkvantitet (${article.unit})`} htmlFor="orderQuantity">
               <Input
                 id="orderQuantity"
                 type="number"
@@ -223,7 +226,7 @@ export function LagerTab({
             {/* Positive with at most 3 decimals — the server validates; step
                 0.001 only sets the browser's stepping, min="0" keeps the step
                 base whole (Firefox steps from min). */}
-            <Field label="Avrundning" htmlFor="rounding">
+            <Field label={`Avrundning (${article.unit})`} htmlFor="rounding">
               <Input
                 id="rounding"
                 type="number"
