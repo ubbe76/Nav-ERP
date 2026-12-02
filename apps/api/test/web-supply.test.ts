@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createSupplySchema } from "@navet/shared";
+import { createManufacturingSupplySchema, createSupplySchema } from "@navet/shared";
 // The web's own file (the web cannot import @navet/shared).
 import * as web from "../../web/lib/supply.js";
 
@@ -56,6 +56,8 @@ describe("the card's line and the button", () => {
     expect(web.supplyPermissionProblem(withBoth, { makeOrders: true, buy: true })).toBeNull();
     expect(web.supplyPermissionProblem(withBoth, { makeOrders: true, buy: false })).toMatch(/Inköp eller Tillverkning/);
     expect(web.supplyPermissionProblem(withBoth, { makeOrders: false, buy: true })).toMatch(/Försäljning eller Tillverkning/);
+    // The TO card: a TO needs Tillverkning.
+    expect(web.supplyPermissionProblem(withBoth, { makeOrders: false, buy: true }, "Tillverkning")).toBe("Tillverkningsordrarna kräver behörighet Tillverkning.");
   });
 });
 
@@ -109,5 +111,50 @@ describe("the dialog and the card (källkodsvakter)", () => {
     expect(card).toMatch(/useCan\(\)\(\["forsaljning", "tillverkning", "inkop"\]\) && \(SUPPLY_ORDER_STATUSES/);
     expect([...web.SUPPLY_ORDER_STATUSES]).toEqual(["confirmed", "in_production"]);
     expect(card).toMatch(/<SupplyHint salesOrderId=\{order\.id\}/);
+  });
+});
+
+describe("the TO card (etapp 2)", () => {
+  const dialog = source("components/manufacturing/ManufacturingSupplyDialog.tsx");
+  const card = source("components/manufacturing/ManufacturingOrderDetail.tsx");
+  const structure = source("components/planning/StructurePageClient.tsx");
+
+  it("sends the shown preview's `expected` and only the ticked refills, valid for the API's schema", () => {
+    const expected = { deliveryDate: null, orders: [{ articleId: "00000000-0000-4000-8000-0000000000a1", quantity: 5, level: 1 }], purchases: [], lego: [], targets: [] };
+    const body = web.manufacturingSupplyPayload(
+      {
+        expected,
+        stock: [
+          {
+            articleId: "00000000-0000-4000-8000-0000000000b1",
+            articleNumber: "LS",
+            articleName: "Skruv",
+            type: "purchased",
+            shortQuantity: 3,
+            refills: [{ key: "purchase:x:2030-03-04", kind: "purchase", quantity: 20, needDate: null, latestDate: null, late: false, reason: "safety_stock" }],
+          },
+        ],
+      },
+      new Set(["purchase:x:2030-03-04"])
+    );
+    expect(body.expected).toBe(expected);
+    expect(body.refills).toEqual([{ articleId: "00000000-0000-4000-8000-0000000000b1", kind: "purchase", quantity: 20, key: "purchase:x:2030-03-04", reason: "safety_stock" }]);
+    expect(createManufacturingSupplySchema.safeParse(body).success).toBe(true);
+  });
+
+  it("the dialog writes what it showed, adopts a 409's preview and asks Tillverkning for the TOs", () => {
+    expect(dialog).toMatch(/manufacturingSupplyPayload\(preview, refillKeys\)/);
+    expect(dialog).toMatch(/body\?\.code === "supply-changed" && body\.result/);
+    expect(dialog).toMatch(/const canMakeOrders = can\(\["tillverkning"\]\);/);
+    expect(dialog).toMatch(/disabled=\{pending \|\| permission !== null\}/);
+  });
+
+  it("the card offers it on an open TO to the planner and the purchaser, with the line under Material; the structure's menu opens the same dialog", () => {
+    expect(card).toMatch(/const canSupply = !readOnly && \(order\.status === "released" \|\| order\.status === "in_progress"\) && can\(\["tillverkning", "inkop"\]\);/);
+    expect(card).toMatch(/<ManufacturingSupplyHint orderId=\{order\.id\}/);
+    expect(card).toMatch(/<ManufacturingSupplyDialog/);
+    expect(card).not.toMatch(/MissingComponentsDialog/);
+    expect(structure).toMatch(/label: "Skapa det som saknas…"/);
+    expect([...web.MANUFACTURING_SUPPLY_STATUSES]).toEqual(["released", "in_progress"]);
   });
 });

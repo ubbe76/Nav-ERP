@@ -29,6 +29,16 @@
 // stock-control.ts) is taken from stock and refilled by the behovsberäkning:
 // a note, never a TO — and nothing below it is made for the parent either.
 //
+// Buy mode (Skapa det som saknas on the TO card, KO → TO → inköp etapp 2):
+// the same walk, but a purchased shortage is BOUGHT instead of noted — a
+// purchase row with orderQuantityFor (the behovsberäkning's rounding, as a
+// TO) needed on the parent's start (level 1) or the new TO's start, the
+// balance moving +q like a made TO so a rounding surplus covers a later new
+// demand of the same article. A lagerstyrd article (bought or made) is a
+// stock shortage for the dialog's warning and refill instead of a note; an
+// inactive purchased article keeps a note. Without `buy` the notes are as
+// before (the missing-components route).
+//
 // A note instead of a TO where one would be refused or pointless: a
 // variants template (prepareCreate's assertOrderableArticle) and a
 // beställningsvara (needs a configuration) the create refuses; an article
@@ -87,9 +97,32 @@ export interface MissingOrderRow {
   needDate: string | null;
 }
 
+// Buy mode: an orderstyrd purchased shortage the action buys.
+export interface MissingPurchaseRow {
+  key: string;
+  parentKey: string | null; // the new TO it is material for (null = the parent)
+  level: number;
+  articleId: string;
+  articleNumber: string;
+  articleName: string;
+  quantity: number;
+  needDate: string | null;
+}
+
+// Buy mode: a lagerstyrd article the parent or a new TO is short of.
+export interface MissingStockRow {
+  articleId: string;
+  articleNumber: string;
+  type: "purchased" | "manufactured";
+  quantity: number;
+}
+
 export interface MissingComponentsPreview {
   orders: MissingOrderRow[];
   notes: string[];
+  // Buy mode only (empty otherwise).
+  purchases: MissingPurchaseRow[];
+  stockShortages: MissingStockRow[];
 }
 
 export interface MissingComponentsInput {
@@ -105,6 +138,8 @@ export interface MissingComponentsInput {
   // The lead time a new TO of `quantity` is dated with.
   leadDaysFor: (articleId: string, quantity: number) => number;
   maxDepth?: number;
+  // Buy the orderstyrda purchased shortages (Skapa det som saknas).
+  buy?: boolean;
 }
 
 const formatQuantity = (n: number) => String(round4(n));
@@ -141,6 +176,9 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
   const balances = new Map<string, number>();
   const balanceOf = (a: MissingArticle) => balances.get(a.articleId) ?? a.closingBalance;
   const orders: MissingOrderRow[] = [];
+  const purchases: MissingPurchaseRow[] = [];
+  const stockShortages: MissingStockRow[] = [];
+  const buy = input.buy === true;
   let counter = 0;
   const byNumber = (a: MissingArticle, b: MissingArticle) => a.articleNumber.localeCompare(b.articleNumber, "sv", { numeric: true });
 
@@ -180,6 +218,46 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
     return { row, article, start: dueDate === null ? null : subtractWorkingDays(dueDate, leadDays, input.offDays), path };
   }
 
+  // A purchased shortage of `article`: bought (buy mode, orderstyrd and
+  // active), a stock shortage (buy mode, lagerstyrd) or a note.
+  function purchased(article: MissingArticle, shortage: number, needDate: string | null, parent: Pending | null, level: number) {
+    if (!buy) {
+      note(`${article.articleNumber} köps (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — syns i Behovsberäkningen`);
+      return;
+    }
+    if (!article.active) {
+      note(`${article.articleNumber} är inaktiv — inget inköp`);
+      return;
+    }
+    if (!suppliedPerOrder(article)) {
+      stock(article, shortage);
+      return;
+    }
+    const quantity = orderQuantityFor(shortage, article);
+    balances.set(article.articleId, round4(balanceOf(article) + quantity));
+    counter += 1;
+    purchases.push({
+      key: `mp:${counter}`,
+      parentKey: parent?.row.key ?? null,
+      level,
+      articleId: article.articleId,
+      articleNumber: article.articleNumber,
+      articleName: article.name,
+      quantity,
+      needDate,
+    });
+  }
+
+  // Buy mode: a lagerstyrd shortage, summed per article.
+  function stock(article: MissingArticle, shortage: number) {
+    const entry = stockShortages.find((s) => s.articleId === article.articleId);
+    if (entry) entry.quantity = round4(entry.quantity + shortage);
+    else stockShortages.push({ articleId: article.articleId, articleNumber: article.articleNumber, type: article.type === "manufactured" ? "manufactured" : "purchased", quantity: shortage });
+  }
+
+  // Buy mode: a lagerstyrd made article is a stock shortage, not a note.
+  const lagerstyrdMade = (article: MissingArticle) => buy && article.active && !suppliedPerOrder(article);
+
   // Level 1: the parent's uncovered needs, summed per article (one need
   // date — the parent's start).
   const level1 = new Map<string, { uncovered: number; needDate: string | null }>();
@@ -197,7 +275,11 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
     const need = level1.get(article.articleId)!;
     if (article.type === "service") continue;
     if (article.type === "purchased") {
-      note(`${article.articleNumber} köps (${formatQuantity(need.uncovered)} ${article.unitCode ?? "st"} saknas) — syns i Behovsberäkningen`);
+      purchased(article, need.uncovered, need.needDate, null, 1);
+      continue;
+    }
+    if (lagerstyrdMade(article)) {
+      stock(article, need.uncovered);
       continue;
     }
     const refused = refusal(article, input.bomIndex, need.uncovered);
@@ -235,7 +317,11 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
         balances.set(article.articleId, round4(balance - demand));
         if (shortage <= 0) continue;
         if (article.type === "purchased") {
-          note(`${article.articleNumber} köps (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — syns i Behovsberäkningen`);
+          purchased(article, shortage, p.start, p, level);
+          continue;
+        }
+        if (lagerstyrdMade(article)) {
+          stock(article, shortage);
           continue;
         }
         const refused = refusal(article, input.bomIndex, shortage);
@@ -248,7 +334,7 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
     }
     pending = next;
   }
-  return { orders, notes };
+  return { orders, notes, purchases, stockShortages };
 }
 
 // The multiset the client saw vs the one computed under the lock: the same

@@ -11,7 +11,7 @@ import { GatedLink } from "../ui/GatedLink";
 import { RowMenu } from "../ui/RowMenu";
 import { StatusPill } from "../ui/StatusPill";
 import { MoveComponentsDialog } from "../manufacturing/MoveComponentsDialog";
-import { MissingComponentsDialog } from "../manufacturing/MissingComponentsDialog";
+import { ManufacturingSupplyDialog } from "../manufacturing/ManufacturingSupplyDialog";
 import { MoveOperationDialog, type MoveTarget } from "./MoveOperationDialog";
 import { ReplanStructureDialog, type ReplanStructureTarget } from "./ReplanStructureDialog";
 import { useCan } from "../PermissionsProvider";
@@ -599,7 +599,7 @@ function StructureView({ query }: { query: string }) {
         />
       )}
       {canWrite && missingFor !== null && (
-        <MissingComponentsDialog open onClose={() => setMissingFor(null)} orderId={missingFor} onCreated={reload} />
+        <ManufacturingSupplyDialog open onClose={() => setMissingFor(null)} orderId={missingFor} onCreated={reload} />
       )}
       {canWrite && (
         <ReplanStructureDialog target={replanFor} onClose={() => setReplanFor(null)} onChanged={reload} />
@@ -619,7 +619,7 @@ function OrderMenu({
   onUnlock,
 }: {
   node: StructureOrderNode;
-  facts: { missingManufacturable: boolean; componentOrders: boolean };
+  facts: { missing: boolean; componentOrders: boolean };
   busy: boolean;
   onComponents: () => void;
   onMissing: () => void;
@@ -631,7 +631,7 @@ function OrderMenu({
       label={`Åtgärder för ${node.orderNumber}`}
       items={[
         facts.componentOrders && { label: "Flytta halvfabrikaten…", onSelect: onComponents, disabled: busy },
-        facts.missingManufacturable && { label: "Skapa saknade halvfabrikat…", onSelect: onMissing, disabled: busy },
+        facts.missing && replannable(node) && { label: "Skapa det som saknas…", onSelect: onMissing, disabled: busy },
         replannable(node) && { label: "Planera om strukturen…", onSelect: onReplan, disabled: busy },
         node.lockedOperations > 0 && { label: "Lås upp hela ordern", onSelect: onUnlock, disabled: busy },
       ]}

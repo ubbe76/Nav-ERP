@@ -190,8 +190,8 @@ describe("structureOrderIds", () => {
   });
 
   it("finds what the TO's menu offers", () => {
-    expect(orderChildFacts(TREE, "mo:P")).toEqual({ missingManufacturable: true, componentOrders: true });
-    expect(orderChildFacts(TREE, "mo:H")).toEqual({ missingManufacturable: false, componentOrders: false });
+    expect(orderChildFacts(TREE, "mo:P")).toEqual({ missing: true, componentOrders: true });
+    expect(orderChildFacts(TREE, "mo:H")).toEqual({ missing: false, componentOrders: false });
   });
 });
 
@@ -373,7 +373,7 @@ describe("the component's guards", () => {
     expect(client).toMatch(/\{canWrite && \(\s*<div className=\{styles\.menu\}>\s*<RowMenu/);
     expect(client).toMatch(/\{canWrite && \(\s*<MoveOperationDialog/);
     expect(client).toMatch(/\{canWrite && \(\s*<MoveComponentsDialog/);
-    expect(client).toMatch(/\{canWrite && missingFor !== null && \(\s*<MissingComponentsDialog/);
+    expect(client).toMatch(/\{canWrite && missingFor !== null && \(\s*<ManufacturingSupplyDialog/);
     // A bar is a button only for someone who may move.
     expect(client).toContain("const movable = canWrite && operationMovable(op);");
   });

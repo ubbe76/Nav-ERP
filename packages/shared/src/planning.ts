@@ -351,21 +351,39 @@ export type SupplyExpected = z.infer<typeof supplyExpectedSchema>;
 // leveransdatum when `setDeliveryDate`. `refills` = the behovsberäkning's
 // own proposals for lagerstyrda articles, made after the commit through
 // Skapa ordrar (with their key, so an already covered one is refused).
+const supplyRefillsSchema = z
+  .array(
+    planningOrderProposalSchema.refine((p) => (p.kind === "purchase" || p.kind === "manufacture") && p.key !== undefined, {
+      message: "a refill is a purchase or manufacture proposal with its key",
+    })
+  )
+  .max(200)
+  .default([]);
+
 export const createSupplySchema = z.object({
   useAlternatives: z.boolean().optional(),
   lockPlans: z.boolean().default(true),
   setDeliveryDate: z.boolean().default(false),
   expected: supplyExpectedSchema,
-  refills: z
-    .array(
-      planningOrderProposalSchema.refine((p) => (p.kind === "purchase" || p.kind === "manufacture") && p.key !== undefined, {
-        message: "a refill is a purchase or manufacture proposal with its key",
-      })
-    )
-    .max(200)
-    .default([]),
+  refills: supplyRefillsSchema,
 });
 export type CreateSupplyInput = z.infer<typeof createSupplySchema>;
+
+// GET /manufacturing-orders/:id/supply (etapp 2, the TO card).
+export const manufacturingSupplyQuerySchema = z.object({
+  withRefills: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+});
+
+// POST /manufacturing-orders/:id/supply — ONE transaction: the semi-finished
+// TOs (deepest first), the IO rows per supplier (the oldest open draft or a
+// new one) for the bought material and the lego operations of the TO and
+// the new TOs. `expected.deliveryDate` is null (a TO has no delivery date);
+// `refills` as on the kundorder.
+export const createManufacturingSupplySchema = z.object({
+  expected: supplyExpectedSchema,
+  refills: supplyRefillsSchema,
+});
+export type CreateManufacturingSupplyInput = z.infer<typeof createManufacturingSupplySchema>;
 
 // Prognos (#10): PUT /articles/:id/forecast — the own quantity per month
 // ("YYYY-MM"; null removes it so the average applies again). Only months in
