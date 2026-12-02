@@ -1213,6 +1213,8 @@ export function createPlanningRepository(db: Db) {
         .select({
           rowId: purchaseOrderRows.id,
           purchaseOrderId: purchaseOrders.id,
+          orderNumber: purchaseOrders.orderNumber,
+          supplierName: suppliers.name,
           articleId: purchaseOrderRows.articleId,
           articleNumber: articles.articleNumber,
           articleName: articles.name,
@@ -1231,6 +1233,7 @@ export function createPlanningRepository(db: Db) {
         })
         .from(purchaseOrderRows)
         .innerJoin(purchaseOrders, eq(purchaseOrders.id, purchaseOrderRows.purchaseOrderId))
+        .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
         .innerJoin(articles, eq(articles.id, purchaseOrderRows.articleId))
         .leftJoin(moOperations, eq(moOperations.id, purchaseOrderRows.moOperationId))
         .leftJoin(manufacturingOrders, eq(manufacturingOrders.id, moOperations.manufacturingOrderId))

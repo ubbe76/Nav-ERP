@@ -554,6 +554,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     orderPlanSummaries: (ids) => planReaderRef.current!.orderPlanSummaries(ids),
     operationResourceSuggestions: (moId) => planReaderRef.current!.operationResourceSuggestions!(moId),
     componentLateOrders: (ids) => planReaderRef.current!.componentLateOrders!(ids),
+    orderMaterialStates: (ids) => planReaderRef.current!.orderMaterialStates!(ids),
   };
   const manufacturingService = createManufacturingService(
     createManufacturingRepository(database),
@@ -964,6 +965,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
       requirementProposals: () => planningService.requirementProposals(),
       orderPlanSummaries: (ids) => planningService.orderPlanSummaries(ids),
       deliveryRiskOrders: () => deliveryRiskReader.deliveryRiskOrders(),
+      needLatePurchaseOrders: () => planningService.needLatePurchaseOrders(),
     },
     settings: {
       supplierInvoiceDays: async () => (await systemService.getSettings()).alertSupplierInvoiceDays,

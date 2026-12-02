@@ -389,7 +389,16 @@ Länken **Visa strukturen** vid rubriken **Material** öppnar [Struktur](#strukt
 
 ### Halvfabrikat sent
 
-Märket **Halvfabrikat sent** visas på TO-kortet (bredvid **Sen**), i listan **Tillverkning → Ordrar** och i Beläggningen när en tillverkningsorder för ett halvfabrikat som ordern behöver blir klar efter att behovet uppstår. Det gäller frisläppta och pågående ordrar — samma ordrar som kan bli **Sen**. Halvfabrikatets klardatum är planens slutdatum, annars **Planerat färdigdatum** — samma datum som avgör **Sen**. Lager är aldrig sent, och en sen inköpsorder eller saknat inköpsmaterial ger inget märke (kortet visar dem i **Täcks av**). Filtrera listan med statusvalet **Halvfabrikat sent**.
+Märket **Halvfabrikat sent** visas på TO-kortet (bredvid **Sen**), i listan **Tillverkning → Ordrar** och i Beläggningen när en tillverkningsorder för ett halvfabrikat som ordern behöver blir klar efter att behovet uppstår. Det gäller frisläppta och pågående ordrar — samma ordrar som kan bli **Sen**. Halvfabrikatets klardatum är planens slutdatum, annars **Planerat färdigdatum** — samma datum som avgör **Sen**. Lager är aldrig sent. En sen inköpsorder eller saknat material ger i stället **Material sent** respektive **Material saknas** (nedan). Filtrera listan med statusvalet **Halvfabrikat sent**.
+
+### Material sent och Material saknas
+
+Bredvid **Halvfabrikat sent** visar TO-kortet, listan **Tillverkning → Ordrar** och Beläggningen ytterligare två märken för orderns eget material:
+
+- **Material saknas** — en materialrad har ett antal som varken lagret eller någon inköps- eller tillverkningsorder täcker. Det gäller också ett halvfabrikat som saknar tillverkningsorder. **Skapa det som saknas…** på kortet skapar det som fattas, se [Skapa det som saknas](#skapa-det-som-saknas).
+- **Material sent** — materialet är beställt, men inköpsordern kommer efter att ordern ska starta (bekräftat leveransdatum, annars önskat).
+
+Märkena räknas fram ur samma koppling som **Täcks av** och ändrar ingenting: **Planera** väntar inte på materialet. På kundordern räknas samma märken för hela kedjan under raden och gör ordern till **Leverans i fara**, se [Leveransläge](/hjalp/forsaljning#leveranslage). Inköpsordern visar samma sak från andra hållet i raden **Till**, se [Till — vad raden täcker](/hjalp/inkop#till-vad-raden-tacker).
 
 ### Flytta halvfabrikaten
 

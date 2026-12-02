@@ -544,6 +544,8 @@ På kundorderkortet visas **Leveransläge** för en order i status **Bekräftad*
 
 Märket **Halvfabrikat sent** visas bredvid när en tillverkningsorder som täcker en rad väntar på ett halvfabrikat som blir klart för sent. Raden kan då stå som i tid, men tillverkningsorderns plan vet inte om förseningen — se [Täcks av och Går till](/hjalp/tillverkning#tacks-av-och-gar-till).
 
+På samma sätt visas **Material saknas** när en tillverkningsorder någonstans under raden — den som täcker raden eller en halvfabrikatsorder längre ned — har material som varken lagret eller någon order täcker, och **Material sent** när ett inköp till en sådan order kommer efter att ordern ska starta. Planeringen väntar inte på materialet, så tillverkningsorderns egna datum visar inte förseningen; märket gör det. Vilken order det gäller ser du i [Struktur](/hjalp/tillverkning#struktur) eller med märkena i [tillverkningsorderlistan](/hjalp/tillverkning#material-sent-och-material-saknas).
+
 Länken **Visa strukturen** på samma rad öppnar [Struktur](/hjalp/tillverkning#struktur): hela kundordern som ett träd — varje rad med sin tillverkningsorder, dess material och halvfabrikatens tillverkningsordrar under — med de planerade dagarna på en dagaxel. Där ser du var i kedjan en försening uppstår och kan planera om. Länken visas för den som kan öppna tillverkningsordrar.
 
 **I radtabellen** har varje rad med rest ett märke i kolumnen **Leveransläge**:
@@ -570,10 +572,10 @@ Kopplingen är härledd och kan ändras när ett tidigare behov kommer in. Inget
 
 ### Leverans i fara i kundorderlistan
 
-En order är **i fara** när någon rad med rest är **Sen**, **Saknar täckning** eller täcks av en tillverkningsorder med **Halvfabrikat sent**. **Tillgång utan datum** räknas inte som i fara — det är en fråga till inköp, inte en försening.
+En order är **i fara** när någon rad med rest är **Sen**, **Saknar täckning** eller täcks av en tillverkningsorder med **Halvfabrikat sent**, eller när någon tillverkningsorder under raden har **Material saknas** eller **Material sent**. **Tillgång utan datum** räknas inte som i fara — det är en fråga till inköp, inte en försening.
 
 - **Filtret Leverans i fara** finns i kundorderlistans statusfilter, bredvid **Sen**. Det visar bara ordrarna i fara, och kan kombineras med **Sen** och med statusarna: då visas ordrarna som uppfyller alla val. Antalet i sidhuvudet och exporten till CSV följer filtret.
-- **Märket i kolumnen Status** står bredvid orderns status när ordern behöver ses över: **Sen N dagar**, **Saknar täckning**, **Halvfabrikat sent** eller **Tillgång utan datum**. En order i tid har inget märke, och inte heller offerter, levererade eller avbrutna ordrar. I den smala listan bredvid kortet står märket som text efter leveransdatumet. CSV-exporten har kolumnen **Leveransläge** med samma ord (*I tid* för en order utan märke).
+- **Märket i kolumnen Status** står bredvid orderns status när ordern behöver ses över: **Sen N dagar**, **Saknar täckning**, **Material saknas**, **Halvfabrikat sent**, **Material sent** eller **Tillgång utan datum**. När ordern inte själv är sen men i fara av flera skäl visas det allvarligaste, i den ordningen. En order i tid har inget märke, och inte heller offerter, levererade eller avbrutna ordrar. I den smala listan bredvid kortet står märket som text efter leveransdatumet. CSV-exporten har kolumnen **Leveransläge** med samma ord (*I tid* för en order utan märke).
 - **Sen** och **Leverans i fara** är olika frågor. **Sen** betyder att ett lovat leveransdatum redan har passerat. **Leverans i fara** ser framåt: en order med leverans om tre veckor är i fara om tillverkningsordern blir klar för sent, och en order vars datum passerade i går men som ligger färdig på hyllan är sen men inte i fara.
 
 Samma ordrar visas i aviseringen **Kundordrar med leverans i fara** under [Aviseringar](/hjalp/aviseringar) och på Översiktens kort **Leverans i fara**, som du lägger till med **Anpassa** (se [Anpassa Översikten](/hjalp/komma-igang#anpassa-oversikten)). Märket och filtret räknas fram när listan visas, precis som på kortet.

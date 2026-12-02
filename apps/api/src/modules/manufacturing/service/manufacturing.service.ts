@@ -729,12 +729,23 @@ export function createManufacturingService(
   // the list carries nulls, exactly as before the plan existed.
   planning?: ManufacturingPlanReader
 ) {
-  // Halvfabrikat sent (pegging #9) for a set of TOs through the late-bound
-  // plan reader; without one (fixtures, older wiring) nothing is.
-  async function componentLateIds(ids: string[]): Promise<Set<string>> {
-    if (!planning?.componentLateOrders || ids.length === 0) return new Set();
-    return planning.componentLateOrders(ids);
+  // Halvfabrikat sent (pegging #9), Material sent and Material saknas (KO →
+  // TO → inköp etapp 4) for a set of TOs — each TO's own material — through
+  // the late-bound plan reader, one batch; without one (fixtures, older
+  // wiring) nothing is. A reader with only componentLateOrders gives that.
+  type MaterialMarks = { componentLate: boolean; materialLate: boolean; materialMissing: boolean };
+  async function materialMarks(ids: string[]): Promise<Map<string, MaterialMarks>> {
+    if (ids.length === 0) return new Map();
+    if (planning?.orderMaterialStates) return planning.orderMaterialStates(ids);
+    if (!planning?.componentLateOrders) return new Map();
+    const late = await planning.componentLateOrders(ids);
+    return new Map([...late].map((id) => [id, { componentLate: true, materialLate: false, materialMissing: false }]));
   }
+  const marksOf = (marks: Map<string, MaterialMarks>, id: string): MaterialMarks => ({
+    componentLate: marks.get(id)?.componentLate ?? false,
+    materialLate: marks.get(id)?.materialLate ?? false,
+    materialMissing: marks.get(id)?.materialMissing ?? false,
+  });
 
   // The check every drawing report runs with: the configured mode and the
   // caller's override flag (meaningful in "warn" only).
@@ -1816,16 +1827,16 @@ export function createManufacturingService(
         if (row) salesOrder = { id: row.salesOrderId, orderNumber: row.orderNumber, customerName: row.customerName };
       }
       // Produktionsplanering: the same plan summary as the list rows;
-      // Halvfabrikat sent (pegging #9) the same way.
+      // Halvfabrikat sent (pegging #9) and Material sent/saknas the same way.
       const summary = planning ? (await planning.orderPlanSummaries([order.id])).get(order.id) : undefined;
-      const componentLate = await componentLateIds([order.id]);
+      const marks = await materialMarks([order.id]);
       return {
         ...order,
         salesOrder,
         plannedStartDate: summary?.plannedStartDate ?? null,
         plannedEndDate: summary?.plannedEndDate ?? null,
         late: summary?.late ?? false,
-        componentLate: componentLate.has(order.id),
+        ...marksOf(marks, order.id),
       };
     },
 
@@ -1841,7 +1852,7 @@ export function createManufacturingService(
     async listManufacturingOrders(query: ListManufacturingOrdersQuery) {
       const filter = splitLateFilter(query.status);
       let summaries: Awaited<ReturnType<ManufacturingPlanReader["orderPlanSummaries"]>> | null = null;
-      let componentLate: Set<string> | null = null;
+      let marks: Map<string, MaterialMarks> | null = null;
       let onlyIds: string[] | undefined;
       if (filter.late || filter.componentLate) {
         onlyIds = await repo.listOpenManufacturingOrderIds();
@@ -1850,14 +1861,14 @@ export function createManufacturingService(
           onlyIds = onlyIds.filter((id) => summaries!.get(id)?.late === true);
         }
         if (filter.componentLate) {
-          componentLate = await componentLateIds(onlyIds);
-          onlyIds = onlyIds.filter((id) => componentLate!.has(id));
+          marks = await materialMarks(onlyIds);
+          onlyIds = onlyIds.filter((id) => marks!.get(id)?.componentLate === true);
         }
       }
       const result = await repo.listManufacturingOrders(query, onlyIds);
       const pageIds = result.rows.map((row) => row.id);
       summaries ??= planning ? await planning.orderPlanSummaries(pageIds) : new Map();
-      componentLate ??= await componentLateIds(pageIds);
+      marks ??= await materialMarks(pageIds);
       return {
         ...result,
         rows: result.rows.map((row) => {
@@ -1867,7 +1878,7 @@ export function createManufacturingService(
             plannedStartDate: summary?.plannedStartDate ?? null,
             plannedEndDate: summary?.plannedEndDate ?? null,
             late: summary?.late ?? false,
-            componentLate: componentLate!.has(row.id),
+            ...marksOf(marks!, row.id),
           };
         }),
       };

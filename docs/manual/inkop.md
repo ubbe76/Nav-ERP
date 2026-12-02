@@ -282,7 +282,7 @@ På en öppen order (Utkast, Skickad, Bekräftad eller Delvis mottagen) står un
 
 Täcker raden flera behov står antalet per behov. **N dagar för sent** (markerat) betyder att raden kommer efter att behovet ska vara täckt — radens ankomstdatum är det bekräftade leveransdatumet, annars det önskade, och räknas i arbetsdagar.
 
-Kopplingen sparas inte utan räknas fram när kortet visas, på samma sätt som [Täcks av](/hjalp/tillverkning#tacks-av-och-gar-till) på tillverkningsordern: lagret och de öppna inköps- och tillverkningsordrarna fördelas på behoven i datumordning. Därför kan den ändras när ett tidigare behov kommer in — då går raden dit i stället. Inköpsorderlistans statusfilter **Kommer för sent för behovet** visar de ordrar som har en sådan rad.
+Kopplingen sparas inte utan räknas fram när kortet visas, på samma sätt som [Täcks av](/hjalp/tillverkning#tacks-av-och-gar-till) på tillverkningsordern: lagret och de öppna inköps- och tillverkningsordrarna fördelas på behoven i datumordning. Därför kan den ändras när ett tidigare behov kommer in — då går raden dit i stället. Inköpsorderlistans statusfilter **Kommer för sent för behovet** visar de ordrar som har en sådan rad, och samma ordrar står i aviseringen **Inköp som kommer för sent för behovet** under [Aviseringar](/hjalp/aviseringar). På tillverkningsordern heter samma sak **Material sent**, och på kundordern gör den leveransen **i fara**.
 
 ### Leverantörens ordernummer
 

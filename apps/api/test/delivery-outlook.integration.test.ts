@@ -1,6 +1,6 @@
-import { createArticleSchema, createStockLocationSchema, createWeekScheduleSchema, createWorkCenterSchema } from "@navet/shared";
+import { createArticleSchema, createStockLocationSchema, createWeekScheduleSchema, createWorkCenterSchema, listManufacturingOrdersQuerySchema } from "@navet/shared";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { customers, db, purchaseOrderRows, purchaseOrders, salesOrderRows, salesOrders, suppliers } from "@navet/db";
 import { testArticleService, testDocumentPdfService } from "./helpers/services.js";
 import { createArticleRepository } from "../src/modules/article/repository/article.repository.js";
@@ -55,6 +55,7 @@ const mfgService = createManufacturingService(
     replanOrderInTx: (tx, moId) => planReaderRef.current!.replanOrderInTx(tx, moId),
     orderPlanSummaries: (ids) => planReaderRef.current!.orderPlanSummaries(ids),
     componentLateOrders: (ids) => planReaderRef.current!.componentLateOrders!(ids),
+    orderMaterialStates: (ids) => planReaderRef.current!.orderMaterialStates!(ids),
   }
 );
 // Without a plan reader: its TOs are unplanned (ready on their due date) and
@@ -83,6 +84,7 @@ const CLEAR_FREIGHT = sql`DELETE FROM system_settings WHERE key = 'freight_artic
 beforeEach(async () => {
   await db.execute(TRUNCATE);
   await db.execute(CLEAR_FREIGHT);
+  stockWarehouse = null;
 });
 afterAll(async () => {
   await db.execute(TRUNCATE);
@@ -177,9 +179,13 @@ async function purchaseOrder(articleId: string, quantity: number, date: string |
   return po!;
 }
 
+// One warehouse per test (Flera lager is off), a place per call.
+let stockWarehouse: { id: string } | null = null;
 async function addStock(articleId: string, quantity: number, blocked = false) {
-  const warehouse = await stockService.createWarehouse({ name: `Lager ${suffix()}`, active: true });
-  const place = await stockService.createLocation(parsed(createStockLocationSchema, { warehouseId: warehouse!.id, name: blocked ? "Karantän" : "A1", active: true, blocked }));
+  stockWarehouse ??= (await stockService.createWarehouse({ name: `Lager ${suffix()}`, active: true }))!;
+  const place = await stockService.createLocation(
+    parsed(createStockLocationSchema, { warehouseId: stockWarehouse.id, name: `${blocked ? "Karantän" : "A"}-${suffix()}`, active: true, blocked })
+  );
   await stockService.recordTransaction({ articleId, locationId: place.id, quantityDelta: quantity, transactionType: "inventory_adjustment" });
 }
 
@@ -188,6 +194,8 @@ const outlook = (salesOrderId: string) => planningService.getSalesOrderDeliveryO
 describe("a kundorder row covered by a TO", () => {
   it("gives the same answer as the TO card's Går till for the same allocation", async () => {
     const world = await seedWorld();
+    // The TO's halvfabrikat on the shelf: nothing below the row is missing.
+    await addStock(world.semi.id, 2);
     // Promised Fri 2030-03-22, a customer without delivery settings ⇒ it
     // must leave that day. The TO is unplanned ⇒ ready on its due date, Wed
     // 2030-03-27: three working days late.
@@ -203,10 +211,11 @@ describe("a kundorder row covered by a TO", () => {
       status: "late",
       daysLate: 3,
       atRisk: true,
+      riskCause: null,
       promisedDate: "2030-03-22",
       // Late ⇒ the day the goods reach the customer when they leave on the ready day.
       estimatedDeliveryDate: "2030-03-27",
-      counts: { late: 1, uncovered: 0, undated: 0, componentLate: 0 },
+      counts: { late: 1, uncovered: 0, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 },
     });
     expect(result.rows).toEqual([
       {
@@ -219,7 +228,7 @@ describe("a kundorder row covered by a TO", () => {
         promisedDate: "2030-03-22",
         promisedShipDate: "2030-03-22",
         allocations: [
-          { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 2, readyDate: "2030-03-27", late: true, undated: false, daysLate: 3, isDraft: false, componentLate: false },
+          { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 2, readyDate: "2030-03-27", late: true, undated: false, daysLate: 3, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
         ],
         uncovered: 0,
         readyDate: "2030-03-27",
@@ -228,6 +237,8 @@ describe("a kundorder row covered by a TO", () => {
         status: "late",
         daysLate: 3,
         componentLate: false,
+        materialLate: false,
+        materialMissing: false,
         overdue: false,
         atRisk: true,
       },
@@ -248,6 +259,7 @@ describe("a kundorder row covered by a TO", () => {
 
   it("is on time while the plan finishes it by the ship date; Flytta to a later day makes the row Sen", async () => {
     const world = await seedWorld();
+    await addStock(world.semi.id, 2);
     const order = await salesOrder("in_production", "2030-03-22", [{ articleId: world.product.id, quantity: 2 }]);
     // Planned today (free capacity) ⇒ ready 2030-03-04.
     const mo = await mfgService.createManufacturingOrder({ articleId: world.product.id, quantity: 2, dueDate: "2030-03-20" }, world.user.id);
@@ -300,10 +312,57 @@ describe("a kundorder row covered by a TO", () => {
   });
 });
 
+describe("Material sent / Material saknas below the row (KO → TO → inköp etapp 4)", () => {
+  it("a halvfabrikat TO below the product TO without its raw material: Material saknas; bought too late: Material sent; in time: not at risk", async () => {
+    const world = await seedWorld();
+    // P unplanned, ready on its due date 2030-03-20 — before the ship date
+    // 2030-03-22, so the row itself is on time. H covers P's need in time.
+    const order = await salesOrder("confirmed", "2030-03-22", [{ articleId: world.product.id, quantity: 2 }]);
+    const parent = await unplannedMfgService.createManufacturingOrder({ articleId: world.product.id, quantity: 2, dueDate: "2030-03-20" }, world.user.id);
+    const semi = await unplannedMfgService.createManufacturingOrder({ articleId: world.semi.id, quantity: 2, dueDate: "2030-03-11" }, world.user.id);
+    const states = async () => planningService.orderMaterialStates([parent.id, semi.id]);
+
+    // Nothing covers H's raw material.
+    let result = await outlook(order.id);
+    expect(result).toMatchObject({ status: "on_time", atRisk: true, riskCause: "material_missing" });
+    expect(result.rows[0]).toMatchObject({ status: "on_time", componentLate: false, materialMissing: true, materialLate: false, atRisk: true });
+    expect(result.rows[0]!.allocations).toEqual([expect.objectContaining({ documentId: parent.id, componentLate: false, materialMissing: true })]);
+    // The TO list's marks are each TO's own: P lacks nothing, H lacks its raw material.
+    expect(await states()).toEqual(
+      new Map([
+        [parent.id, { componentLate: false, materialLate: false, materialMissing: false }],
+        [semi.id, { componentLate: false, materialLate: false, materialMissing: true }],
+      ])
+    );
+    expect((await planningService.getManufacturingOrderCoverage(semi.id)).materialMissing).toBe(true);
+    // The TO card and the TO list read the same batch through the plan reader.
+    expect(await mfgService.getManufacturingOrder(semi.id)).toMatchObject({ componentLate: false, materialLate: false, materialMissing: true });
+    const listed = await mfgService.listManufacturingOrders(parsed(listManufacturingOrdersQuerySchema, {}));
+    expect(listed.rows.find((r) => r.id === parent.id)).toMatchObject({ materialMissing: false });
+    expect(listed.rows.find((r) => r.id === semi.id)).toMatchObject({ materialMissing: true });
+    expect(await planningService.deliveryRiskOrderIds()).toEqual([order.id]);
+
+    // Bought, but arriving after H must start.
+    const late = await purchaseOrder(world.raw.id, 2, "2030-03-19");
+    result = await outlook(order.id);
+    expect(result).toMatchObject({ status: "on_time", atRisk: true, riskCause: "material_late" });
+    expect(result.rows[0]).toMatchObject({ materialMissing: false, materialLate: true });
+    expect((await states()).get(semi.id)).toEqual({ componentLate: false, materialLate: true, materialMissing: false });
+
+    // In time: nothing below the row is late any more.
+    await db.update(purchaseOrders).set({ expectedDeliveryDate: "2030-03-05" }).where(eq(purchaseOrders.id, late.id));
+    result = await outlook(order.id);
+    expect(result).toMatchObject({ status: "on_time", atRisk: false, riskCause: null });
+    expect(await planningService.deliveryRiskOrderIds()).toEqual([]);
+  });
+});
+
 describe("what covers the row, in the pegging's order", () => {
   it("stock first, then the inköpsorder, then the TO; a draft IO is marked; what nothing covers is Saknar täckning", async () => {
     const world = await seedWorld();
     await addStock(world.semi.id, 2);
+    // The halvfabrikat TO's raw material on the shelf (Material saknas has its own test).
+    await addStock(world.raw.id, 5);
     const po = await purchaseOrder(world.semi.id, 3, "2030-03-11", "draft");
     const mo = await unplannedMfgService.createManufacturingOrder({ articleId: world.semi.id, quantity: 5, dueDate: "2030-03-15" }, world.user.id);
     const order = await salesOrder("confirmed", "2030-03-22", [{ articleId: world.semi.id, quantity: 12 }]);
@@ -313,9 +372,9 @@ describe("what covers the row, in the pegging's order", () => {
     const [row] = result.rows;
     expect(row).toMatchObject({ restQuantity: 12, uncovered: 2, status: "uncovered", readyDate: null, estimatedShipDate: null, estimatedDeliveryDate: null, atRisk: true });
     expect(row!.allocations).toEqual([
-      { kind: "stock", documentId: null, documentNumber: null, quantity: 2, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false },
-      { kind: "purchase_order", documentId: po.id, documentNumber: po.orderNumber, quantity: 3, readyDate: "2030-03-11", late: false, undated: false, daysLate: 0, isDraft: true, componentLate: false },
-      { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 5, readyDate: "2030-03-15", late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false },
+      { kind: "stock", documentId: null, documentNumber: null, quantity: 2, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
+      { kind: "purchase_order", documentId: po.id, documentNumber: po.orderNumber, quantity: 3, readyDate: "2030-03-11", late: false, undated: false, daysLate: 0, isDraft: true, componentLate: false, materialLate: false, materialMissing: false },
+      { kind: "manufacturing_order", documentId: mo.id, documentNumber: mo.orderNumber, quantity: 5, readyDate: "2030-03-15", late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
     ]);
   });
 
@@ -414,6 +473,8 @@ describe("a configured row (beställningsvara)", () => {
     const world = await seedWorld();
     // Stock and a free TO of the template article are other configurations'.
     await addStock(world.product.id, 50);
+    // The open linked TO's halvfabrikat: on the shelf.
+    await addStock(world.semi.id, 2);
     const order = await salesOrder("in_production", "2030-03-22", [{ articleId: world.product.id, quantity: 5, delivered: 1, configuration: CONFIGURATION }]);
     await linkedOrder(world, order.rowIds[0]!, 2, "2030-03-01", { status: "done", received: 2 });
     const open = await linkedOrder(world, order.rowIds[0]!, 2, "2030-03-27");
@@ -425,8 +486,8 @@ describe("a configured row (beställningsvara)", () => {
     // working days after the ship date), one that nothing makes.
     expect(row).toMatchObject({ configured: true, restQuantity: 4, uncovered: 1, status: "uncovered", daysLate: 3, readyDate: null, atRisk: true });
     expect(row!.allocations).toEqual([
-      { kind: "stock", documentId: null, documentNumber: null, quantity: 1, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false },
-      { kind: "manufacturing_order", documentId: open.id, documentNumber: open.orderNumber, quantity: 2, readyDate: "2030-03-27", late: true, undated: false, daysLate: 3, isDraft: false, componentLate: false },
+      { kind: "stock", documentId: null, documentNumber: null, quantity: 1, readyDate: TODAY, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
+      { kind: "manufacturing_order", documentId: open.id, documentNumber: open.orderNumber, quantity: 2, readyDate: "2030-03-27", late: true, undated: false, daysLate: 3, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
     ]);
     expect(result).toMatchObject({ status: "uncovered", atRisk: true });
   });
@@ -475,9 +536,10 @@ describe("what has no outlook", () => {
         status: "none",
         daysLate: 0,
         atRisk: false,
+        riskCause: null,
         promisedDate: "2030-03-22",
         estimatedDeliveryDate: null,
-        counts: { late: 0, uncovered: 0, undated: 0, componentLate: 0 },
+        counts: { late: 0, uncovered: 0, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 },
         rows: [],
       });
     }

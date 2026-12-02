@@ -205,7 +205,7 @@ Utöver dem kan du lägga till kortet **Favoriter** (dina [favoriter](#favoriter
 | **Leverantörsfakturor att betala** | Samma rader som aviseringen med samma namn | Inköp → Öppna poster |
 | **Offerter att följa upp** | Samma rader som aviseringen med samma namn | Offerter |
 | **Öppna avvikelser** | Öppna reklamationer och avvikelser, de vars **Åtgärd senast** har passerat först | Avvikelser |
-| **Leverans i fara** | Samma rader som aviseringen **Kundordrar med leverans i fara**: kundordrar där en rad är sen, saknar täckning eller väntar på ett sent halvfabrikat ([Leveransläge](/hjalp/forsaljning#leveranslage)) | Kundorder filtrerad på **Leverans i fara** |
+| **Leverans i fara** | Samma rader som aviseringen **Kundordrar med leverans i fara**: kundordrar där en rad är sen, saknar täckning eller väntar på ett sent halvfabrikat eller material ([Leveransläge](/hjalp/forsaljning#leveranslage)) | Kundorder filtrerad på **Leverans i fara** |
 
 Korten visar högst sex rader, och **Visa alla (N)** när listan är längre. En röd prick betyder försenad: leveransdatumet har passerat, fakturan har förfallit, ärendets **Åtgärd senast** har passerat eller resursen är belagd över 100 %. En gul prick betyder i dag, snart eller minst 90 % beläggning. En resurs utan veckoschema visar timmarna utan procent ("inget schema"). Kan ett korts uppgifter inte läsas står det "Kunde inte läsa … just nu." i kortet, och resten av Översikten visas som vanligt.
 

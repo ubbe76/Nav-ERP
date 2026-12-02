@@ -313,6 +313,16 @@ export interface PurchaseOrderCoverage {
   rows: PurchaseCoverageRow[];
 }
 
+// Inköp kommer för sent för behovet (the alert, KO → TO → inköp etapp 4).
+export interface NeedLatePurchaseOrder {
+  purchaseOrderId: string;
+  orderNumber: string;
+  supplierName: string;
+  lateRows: number;
+  daysLate: number; // working days, the latest row
+  earliestNeed: string | null; // the earliest need a late row misses
+}
+
 // Flytta halvfabrikaten: a TO in the request is not open (same code as the
 // manufacturing module's header PATCH — own copy, planning stays a leaf).
 export class InvalidStatusTransitionError extends Error {
@@ -682,7 +692,24 @@ export interface ManufacturingPlanReader {
   // covering one of their material needs is late for it. Optional for the
   // fixtures' readers: left out = nothing is component-late.
   componentLateOrders?(orderIds: string[]): Promise<Set<string>>;
+  // The same batch with Material sent / Material saknas (KO → TO → inköp
+  // etapp 4) — each TO's OWN material; only open TOs are in the map.
+  // Optional like componentLateOrders: left out = no marks.
+  orderMaterialStates?(orderIds: string[]): Promise<Map<string, OrderMaterialState>>;
 }
+
+// A TO's own material against what covers it (pegging #9; KO → TO → inköp
+// etapp 4): Halvfabrikat sent = a late allocation from a TO supply,
+// Material sent = a late allocation from an inköpsorder, Material saknas = a
+// material row with a quantity nothing covers (any article but a tjänst —
+// a halvfabrikat without a TO is missing material too). Signals only: the
+// plan does not wait for material.
+export interface OrderMaterialState {
+  componentLate: boolean;
+  materialLate: boolean;
+  materialMissing: boolean;
+}
+const NO_MATERIAL_STATE: OrderMaterialState = { componentLate: false, materialLate: false, materialMissing: false };
 
 // --- Pegging (#9): the TO card's coverage ---------------------------------
 export interface CoverageAllocation {
@@ -733,6 +760,9 @@ export interface ManufacturingOrderCoverage {
   goesTo: CoverageGoesTo[];
   surplus: number; // "till lager"
   componentLate: boolean;
+  // Material sent / Material saknas — the TO's own material (OrderMaterialState).
+  materialLate: boolean;
+  materialMissing: boolean;
   // Flytta halvfabrikaten: the TOs covering this TO's needs whose due date
   // should change, and theirs (component-moves.ts) — flat, depth-first.
   moves: CoverageMove[];
@@ -2273,6 +2303,35 @@ export function createPlanningService(
     return out;
   }
 
+  // The open IOs with a row that comes after what it covers needs it — the
+  // IO list's filter (its ids) and the alert Inköp kommer för sent för
+  // behovet (KO → TO → inköp etapp 4): how many rows, the most working days
+  // late and the earliest need among them. Order-number order.
+  async function needLatePurchaseOrders(): Promise<NeedLatePurchaseOrder[]> {
+    const loaded = await repo.purchaseCoverageRows({});
+    const covered = await coverPurchaseRows(loaded);
+    const byOrder = new Map<string, NeedLatePurchaseOrder>();
+    for (const r of loaded) {
+      const row = covered.get(r.rowId);
+      if (!row?.late) continue;
+      const order = byOrder.get(r.purchaseOrderId) ?? {
+        purchaseOrderId: r.purchaseOrderId,
+        orderNumber: r.orderNumber,
+        supplierName: r.supplierName,
+        lateRows: 0,
+        daysLate: 0,
+        earliestNeed: null,
+      };
+      order.lateRows += 1;
+      order.daysLate = Math.max(order.daysLate, row.daysLate);
+      for (const t of row.targets) {
+        if (t.late && t.needDate && (order.earliestNeed === null || t.needDate < order.earliestNeed)) order.earliestNeed = t.needDate;
+      }
+      byOrder.set(r.purchaseOrderId, order);
+    }
+    return [...byOrder.values()].sort((a, b) => a.orderNumber.localeCompare(b.orderNumber, "sv", { numeric: true }));
+  }
+
   // The kundordrar (or stock) the given TOs' output ends in, every level of
   // halvfabrikat walked up: the reachable TOs are expanded once each, one
   // pegArticles per level (endsStep), then each start collects the ends of
@@ -2686,26 +2745,100 @@ export function createPlanningService(
     return { operationIds: [...orderIdOf.keys()], orderIdOf };
   };
 
-  // Halvfabrikat sent: a late allocation from a TO supply. A late IO or
-  // missing material gives nothing (the behovsberäkning's and Materialbrist's).
-  function isComponentLate(world: PeggedParents, parentId: string): boolean {
-    return parentDemands(world, parentId).some(({ pegging, demand }) =>
-      demand.allocations.some((a) => a.late && supplyOf(pegging, a).kind === "manufacturing_order")
-    );
+  // The TO's own material state (OrderMaterialState) from its pegged
+  // material rows — EN regel for the TO card, the TO list, Beläggning and
+  // Leveransläget. Halvfabrikat sent alone was isComponentLate.
+  function materialStateOf(world: PeggedParents, parentId: string): OrderMaterialState {
+    const state = { ...NO_MATERIAL_STATE };
+    for (const { articleId, pegging, demand } of parentDemands(world, parentId)) {
+      if (world.overviews.get(articleId)?.article.type === "service") continue;
+      if (demand.uncovered > 0) state.materialMissing = true;
+      for (const a of demand.allocations) {
+        if (!a.late) continue;
+        const kind = supplyOf(pegging, a).kind;
+        if (kind === "manufacturing_order") state.componentLate = true;
+        else if (kind === "purchase_order") state.materialLate = true;
+      }
+    }
+    return state;
   }
+  const isComponentLate = (world: PeggedParents, parentId: string) => materialStateOf(world, parentId).componentLate;
 
   async function componentLateOrders(orderIds: string[]): Promise<Set<string>> {
-    return (await pegLateParents(orderIds)).late;
+    const { states } = await pegMaterialStates(orderIds);
+    return new Set([...states].filter(([, s]) => s.componentLate).map(([id]) => id));
   }
-  // The same answer with the batch it was read from (null = nothing to
-  // peg): Strukturvyn's first TO level under a kundorder is exactly the TOs
-  // Leveransläget asked about, so it draws them from this world instead of
-  // pegging them a second time.
-  async function pegLateParents(orderIds: string[]): Promise<{ late: Set<string>; world: PeggedParents | null }> {
+  async function orderMaterialStates(orderIds: string[]): Promise<Map<string, OrderMaterialState>> {
+    return (await pegMaterialStates(orderIds)).states;
+  }
+  // The states of the given TOs' own material with the batch they were read
+  // from (null = nothing to peg): Strukturvyn's first TO level under a
+  // kundorder is exactly the TOs Leveransläget asked about, so it draws them
+  // from this world instead of pegging them a second time. Only open TOs (the
+  // batch's parents) are in the map.
+  async function pegMaterialStates(orderIds: string[]): Promise<{ states: Map<string, OrderMaterialState>; world: PeggedParents | null }> {
     const ids = [...new Set(orderIds)];
-    if (ids.length === 0) return { late: new Set(), world: null };
+    if (ids.length === 0) return { states: new Map(), world: null };
     const world = await pegParents(ids);
-    return { late: new Set(world.parents.filter((p) => isComponentLate(world, p.id)).map((p) => p.id)), world };
+    return { states: new Map(world.parents.map((p) => [p.id, materialStateOf(world, p.id)])), world };
+  }
+
+  // Material sent / Material saknas anywhere below the given TOs
+  // (Leveransläget, KO → TO → inköp etapp 4): Strukturvyn's level walk — ONE
+  // pegParents per TO level, the TO supplies allocated to a level's material
+  // are the next level — and each TO's own state OR'ed with every TO below
+  // it (a cycle is cut where it closes, MATERIAL_MAX_DEPTH bounds the walk).
+  // Halvfabrikat sent stays the TO's own. `first` is the batch already pegged
+  // for the given TOs, so Leveransläget pegs them once. Every level pegged
+  // here lands in `levels` (keyed by levelKey) — Strukturvyn under a
+  // kundorder walks the same levels and takes them from there.
+  const MATERIAL_MAX_DEPTH = 10;
+  const levelKey = (ids: string[]) => [...new Set(ids)].sort().join(",");
+  async function deepMaterialStates(
+    first: { states: Map<string, OrderMaterialState>; world: PeggedParents | null },
+    levels?: Map<string, PeggedParents>
+  ) {
+    const own = new Map(first.states);
+    const children = new Map<string, string[]>();
+    let world = first.world;
+    for (let depth = 1; world && depth < MATERIAL_MAX_DEPTH; depth++) {
+      const next = new Set<string>();
+      for (const parent of world.parents) {
+        const kids = new Set<string>();
+        for (const { pegging, demand } of parentDemands(world, parent.id)) {
+          for (const a of demand.allocations) {
+            const supply = supplyOf(pegging, a);
+            if (supply.kind === "manufacturing_order" && supply.row?.documentId) kids.add(supply.row.documentId);
+          }
+        }
+        children.set(parent.id, [...kids]);
+        for (const kid of kids) if (!own.has(kid)) next.add(kid);
+      }
+      if (next.size === 0) break;
+      const level = await pegMaterialStates([...next]);
+      if (level.world) levels?.set(levelKey([...next]), level.world);
+      // A planned, closed or done TO below has no material table: no state.
+      for (const id of next) own.set(id, level.states.get(id) ?? NO_MATERIAL_STATE);
+      world = level.world;
+    }
+    const deep = new Map<string, OrderMaterialState>();
+    const visit = (id: string, path: Set<string>): OrderMaterialState => {
+      const known = deep.get(id);
+      if (known) return known;
+      const state = { ...(own.get(id) ?? NO_MATERIAL_STATE) };
+      path.add(id);
+      for (const kid of children.get(id) ?? []) {
+        if (path.has(kid)) continue;
+        const below = visit(kid, path);
+        state.materialLate ||= below.materialLate;
+        state.materialMissing ||= below.materialMissing;
+      }
+      path.delete(id);
+      deep.set(id, state);
+      return state;
+    };
+    for (const id of first.states.keys()) visit(id, new Set());
+    return deep;
   }
 
   // --- Leveransläge (planeringsverktyget etapp 3) -------------------------
@@ -2720,8 +2853,10 @@ export function createPlanningService(
   //      shows from the other side;
   //   4. repo.deliveryContext — the delivery defaults and the holidays for
   //      the ship dates and the estimated deliveries;
-  //   5. componentLateOrders — Halvfabrikat sent for every allocated TO, one
-  //      pegging batch more.
+  //   5. pegMaterialStates — Halvfabrikat sent, Material sent and Material
+  //      saknas for every allocated TO, one pegging batch more, and
+  //      deepMaterialStates — one more per TO level below them (Material
+  //      sent/saknas anywhere under the row, KO → TO → inköp etapp 4).
   // A quote, a delivered order or any other status: a head without rows
   // ("none"). Unknown ids are absent.
   type DeliveryOutlookEntry = { order: OutlookOrderHead; rows: OutlookRow[]; outlook: OrderOutlook };
@@ -2738,11 +2873,14 @@ export function createPlanningService(
     entries: Map<string, DeliveryOutlookEntry>;
     world: PeggedArticles | null;
     allocatedWorld: PeggedParents | null;
+    // The TO levels below the allocated TOs that Material sent/saknas pegged
+    // (deepMaterialStates), keyed by levelKey.
+    levelWorlds: Map<string, PeggedParents>;
     articleTypeOfRow: Map<string, "manufactured" | "purchased" | "service">;
   }> {
     const loaded = await repo.outlookRows(orderIds);
     const result = new Map<string, DeliveryOutlookEntry>();
-    if (loaded.length === 0) return { entries: result, world: null, allocatedWorld: null, articleTypeOfRow: new Map() };
+    if (loaded.length === 0) return { entries: result, world: null, allocatedWorld: null, levelWorlds: new Map(), articleTypeOfRow: new Map() };
     // Tjänsteartiklar have no stock and no outlook.
     const lines = loaded.flatMap((l) => (l.row && l.row.articleType !== "service" ? [{ order: l.order, row: l.row }] : []));
 
@@ -2779,6 +2917,8 @@ export function createPlanningService(
             daysLate: a.daysLate,
             isDraft: supply.row?.isDraft ?? false,
             componentLate: false,
+            materialLate: false,
+            materialMissing: false,
           };
         }),
         uncovered: demand.uncovered,
@@ -2815,6 +2955,8 @@ export function createPlanningService(
           received: o.received,
           readyDate: linkedReady(o),
           componentLate: false,
+          materialLate: false,
+          materialMissing: false,
         })),
         offDays: delivery.offDays,
       });
@@ -2823,7 +2965,12 @@ export function createPlanningService(
 
     const allocatedOrderIds = new Set<string>();
     for (const d of drafts) for (const a of d.allocations) if (a.kind === "manufacturing_order" && a.documentId) allocatedOrderIds.add(a.documentId);
-    const { late: componentLate, world: allocatedWorld } = await pegLateParents([...allocatedOrderIds]);
+    const allocated = await pegMaterialStates([...allocatedOrderIds]);
+    const allocatedWorld = allocated.world;
+    // Halvfabrikat sent is the allocated TO's own; Material sent/saknas
+    // anywhere below it.
+    const levelWorlds = new Map<string, PeggedParents>();
+    const states = await deepMaterialStates(allocated, levelWorlds);
 
     const rowsByOrder = new Map<string, OutlookRow[]>();
     const draftByRow = new Map(drafts.map((d) => [d.line.row.rowId, d]));
@@ -2844,9 +2991,10 @@ export function createPlanningService(
           promisedDate: line.row.promisedDate,
           promisedShipDate: d.promisedShipDate,
         },
-        allocations: d.allocations.map((a) =>
-          a.kind === "manufacturing_order" && a.documentId && componentLate.has(a.documentId) ? { ...a, componentLate: true } : a
-        ),
+        allocations: d.allocations.map((a) => {
+          const state = a.kind === "manufacturing_order" && a.documentId ? states.get(a.documentId) : undefined;
+          return state ? { ...a, ...state } : a;
+        }),
         uncovered: d.uncovered,
         // The Leveranstidskontroll's last step, for the order's customer.
         deliver: (shipDate) => deliveryFromShipDate(shipDate, settings, delivery.offDays),
@@ -2869,7 +3017,7 @@ export function createPlanningService(
         outlook: orderOutlook(rows, l.order.promisedDate),
       });
     }
-    return { entries: result, world, allocatedWorld, articleTypeOfRow: new Map(lines.map((l) => [l.row.rowId, l.row.articleType])) };
+    return { entries: result, world, allocatedWorld, levelWorlds, articleTypeOfRow: new Map(lines.map((l) => [l.row.rowId, l.row.articleType])) };
   }
 
   // Leverans i fara (S18): the open kundorder with a row that is Sen, Saknar
@@ -2931,11 +3079,12 @@ export function createPlanningService(
       }
     };
     // ONE pegParents per TO level from `level` (at TO depth `depth`) down to
-    // STRUCTURE_MAX_DEPTH.
-    const descend = async (level: string[], depth: number, dbc?: Tx) => {
+    // STRUCTURE_MAX_DEPTH — a level Leveransläget already pegged for
+    // Material sent/saknas (`known`, the same TOs) is taken from there.
+    const descend = async (level: string[], depth: number, dbc?: Tx, known?: Map<string, PeggedParents>) => {
       for (; level.length > 0 && depth <= STRUCTURE_MAX_DEPTH; depth += 1) {
         const ids = level;
-        addLevel(ids, await pegParents(ids, {}, dbc));
+        addLevel(ids, known?.get(levelKey(ids)) ?? (await pegParents(ids, {}, dbc)));
         level = nextStructureLevel(
           ids.flatMap((id) => demandsByOrder.get(id) ?? []),
           expanded
@@ -2953,6 +3102,7 @@ export function createPlanningService(
     // The TOs of the next level to peg and their depth (TO levels below the root).
     let level: string[];
     let depth = 1;
+    let known: Map<string, PeggedParents> | undefined;
     if (query.manufacturingOrderId) {
       const id = query.manufacturingOrderId;
       const world = await pegParents([id], { withParentArticles: true });
@@ -2996,13 +3146,14 @@ export function createPlanningService(
         ...new Set(entry.rows.flatMap((r) => r.allocations.flatMap((a) => (a.kind === "manufacturing_order" && a.documentId ? [a.documentId] : [])))),
       ];
       level = first;
+      known = loaded.levelWorlds;
       if (loaded.allocatedWorld && first.length > 0) {
         addLevel(first, loaded.allocatedWorld);
         level = nextStructureLevel(first.flatMap((x) => demandsByOrder.get(x) ?? []), expanded);
         depth = 2;
       }
     }
-    await descend(level, depth);
+    await descend(level, depth, undefined, known);
 
     const plans = await loadOrderPlans([...expanded]);
     for (const [id, facts] of orders) facts.plan = plans.summaries.get(id) ?? null;
@@ -4367,9 +4518,11 @@ export function createPlanningService(
       const world = planWorldOf(input, today);
       // Förslag på resurs (#15) on the same input, in the same read.
       const suggestions = resourceSuggestions(world);
-      // Halvfabrikat sent (pegging #9) on the order chips — one batch over
-      // every order in the load.
-      const componentLate = await componentLateOrders([...new Set(input.operations.map((op) => op.manufacturingOrderId))]);
+      // Halvfabrikat sent (pegging #9), Material sent and Material saknas
+      // (KO → TO → inköp etapp 4) on the order chips — one batch over every
+      // order in the load, each TO's own material.
+      const states = await orderMaterialStates([...new Set(input.operations.map((op) => op.manufacturingOrderId))]);
+      const withState = (key: keyof OrderMaterialState) => new Set([...states].filter(([, st]) => st[key]).map(([id]) => id));
       const result = computeCapacity(input, {
         today,
         weeks: query.weeks,
@@ -4378,7 +4531,9 @@ export function createPlanningService(
         offDays: world.offDays,
         queueDays: world.queueDays,
         resourceSuggestions: suggestions,
-        componentLateOrders: componentLate,
+        componentLateOrders: withState("componentLate"),
+        materialLateOrders: withState("materialLate"),
+        materialMissingOrders: withState("materialMissing"),
       });
       if (query.productionGroupId) {
         result.groups = result.groups.filter((g) => g.productionGroupId === query.productionGroupId);
@@ -4984,6 +5139,7 @@ export function createPlanningService(
     orderPlanSummaries,
     operationResourceSuggestions,
     componentLateOrders,
+    orderMaterialStates,
     deliveryOutlooks,
     deliveryRiskOrderIds,
 
@@ -5013,7 +5169,16 @@ export function createPlanningService(
       if (!parent) {
         const [head] = (await repo.coverageParents([manufacturingOrderId])).orders;
         if (!head) throw new ManufacturingOrderNotFoundError(manufacturingOrderId);
-        return { manufacturingOrderId, orderNumber: head.orderNumber, status: head.status, materials: [], goesTo: [], surplus: 0, componentLate: false, moves: [] };
+        return {
+          manufacturingOrderId,
+          orderNumber: head.orderNumber,
+          status: head.status,
+          materials: [],
+          goesTo: [],
+          surplus: 0,
+          ...NO_MATERIAL_STATE,
+          moves: [],
+        };
       }
       const materials: CoverageMaterial[] = parentDemands(world, parent.id).map(({ articleId, pegging, demand }) => {
         const article = world.overviews.get(articleId)!.article;
@@ -5054,7 +5219,7 @@ export function createPlanningService(
         materials,
         goesTo,
         surplus,
-        componentLate: isComponentLate(world, parent.id),
+        ...materialStateOf(world, parent.id),
         moves: await componentMoves(world, parent),
       };
     },
@@ -5103,10 +5268,9 @@ export function createPlanningService(
     // Kommer för sent för behovet — the IO list's filter: every open order
     // with a row late for what it covers (the card's rule, without the walk).
     async needLatePurchaseOrderIds(): Promise<Set<string>> {
-      const loaded = await repo.purchaseCoverageRows({});
-      const covered = await coverPurchaseRows(loaded);
-      return new Set(loaded.filter((r) => covered.get(r.rowId)?.late).map((r) => r.purchaseOrderId));
+      return new Set((await needLatePurchaseOrders()).map((o) => o.purchaseOrderId));
     },
+    needLatePurchaseOrders,
 
     // Flytta halvfabrikaten: the chosen TOs' due dates, all or nothing, in
     // ONE transaction through the manufacturing module (it owns the table:

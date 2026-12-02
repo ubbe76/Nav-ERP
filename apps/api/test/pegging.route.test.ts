@@ -71,6 +71,8 @@ describe("GET /manufacturing-orders/:id/coverage", () => {
       goesTo: [{ kind: "sales_order", documentId: id(), documentNumber: "KO-7", partner: "Kund", needDate: "2030-04-01", quantity: 2, late: false, daysLate: 0 }],
       surplus: 0,
       componentLate: true,
+      materialLate: false,
+      materialMissing: false,
       moves: [],
     };
     const calls: string[] = [];

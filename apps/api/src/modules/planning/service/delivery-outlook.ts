@@ -31,6 +31,10 @@ export interface OutlookAllocation {
   daysLate: number; // working days after the row's ship date; 0 unless late
   isDraft: boolean; // an inköpsorder in Utkast
   componentLate: boolean; // a TO with Halvfabrikat sent; false for the others
+  // A TO with Material sent / Material saknas — its own material or any TO's
+  // below it (KO → TO → inköp etapp 4); false for the others.
+  materialLate: boolean;
+  materialMissing: boolean;
 }
 
 // What the row itself says, before any coverage.
@@ -59,6 +63,8 @@ export interface OutlookRow extends OutlookRowFacts {
   status: OutlookStatus;
   daysLate: number; // the largest among the allocations
   componentLate: boolean;
+  materialLate: boolean;
+  materialMissing: boolean;
   overdue: boolean; // promised before today — the lists' Sen (salesRowLate)
   atRisk: boolean;
 }
@@ -67,9 +73,23 @@ export interface OrderOutlook {
   status: OutlookStatus | "none";
   daysLate: number;
   atRisk: boolean;
+  // Why an order that is neither Sen nor Saknar täckning is at risk
+  // (riskCauseOf); null when it is not, or is so by its own rows.
+  riskCause: OutlookRiskCause | null;
   promisedDate: string | null;
   estimatedDeliveryDate: string | null;
-  counts: { late: number; uncovered: number; undated: number; componentLate: number };
+  counts: { late: number; uncovered: number; undated: number; componentLate: number; materialLate: number; materialMissing: number };
+}
+
+// The causes below the row, worst first: material nothing covers, a
+// halvfabrikat late, an inköp late — the list's mark and the alert's text
+// name the worst one.
+export type OutlookRiskCause = "material_missing" | "component_late" | "material_late";
+export function riskCauseOf(counts: Pick<OrderOutlook["counts"], "componentLate" | "materialLate" | "materialMissing">): OutlookRiskCause | null {
+  if (counts.materialMissing > 0) return "material_missing";
+  if (counts.componentLate > 0) return "component_late";
+  if (counts.materialLate > 0) return "material_late";
+  return null;
 }
 
 // The order a set of rows belongs to — what the list, the alert and the
@@ -93,10 +113,12 @@ export interface SalesOrderDeliveryOutlook extends OrderOutlook {
 }
 
 // Leverans i fara (S18): Sen, Saknar täckning or covered by a TO with
-// Halvfabrikat sent. Tillgång utan datum is a question for inköp, not a
-// delay.
-export function isAtRisk(row: Pick<OutlookRow, "status" | "componentLate">): boolean {
-  return row.status === "late" || row.status === "uncovered" || row.componentLate;
+// Halvfabrikat sent — or, since KO → TO → inköp etapp 4, by a TO with
+// Material sent / Material saknas anywhere below the row (the plan does not
+// wait for material, so the TO's own dates never show it). Tillgång utan
+// datum is a question for inköp, not a delay.
+export function isAtRisk(row: Pick<OutlookRow, "status" | "componentLate" | "materialLate" | "materialMissing">): boolean {
+  return row.status === "late" || row.status === "uncovered" || row.componentLate || row.materialLate || row.materialMissing;
 }
 
 // One row from its allocations. The status is tried in the order uncovered,
@@ -131,6 +153,8 @@ export function outlookRow(input: {
   }
 
   const componentLate = allocations.some((a) => a.componentLate);
+  const materialLate = allocations.some((a) => a.materialLate);
+  const materialMissing = allocations.some((a) => a.materialMissing);
   return {
     ...row,
     allocations,
@@ -141,8 +165,10 @@ export function outlookRow(input: {
     status,
     daysLate: allocations.reduce((max, a) => Math.max(max, a.daysLate), 0),
     componentLate,
+    materialLate,
+    materialMissing,
     overdue: row.promisedDate !== null && row.promisedDate < today,
-    atRisk: isAtRisk({ status, componentLate }),
+    atRisk: isAtRisk({ status, componentLate, materialLate, materialMissing }),
   };
 }
 
@@ -155,19 +181,23 @@ const SEVERITY: Record<OutlookStatus, number> = { on_time: 0, undated: 1, late: 
 export function orderOutlook(rows: OutlookRow[], headPromisedDate: string | null): OrderOutlook {
   let status: OrderOutlook["status"] = "none";
   let estimatedDeliveryDate: string | null = null;
-  const counts = { late: 0, uncovered: 0, undated: 0, componentLate: 0 };
+  const counts = { late: 0, uncovered: 0, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 };
   for (const row of rows) {
     if (status === "none" || SEVERITY[row.status] > SEVERITY[status]) status = row.status;
     if (row.status !== "on_time") counts[row.status] += 1;
     if (row.componentLate) counts.componentLate += 1;
+    if (row.materialLate) counts.materialLate += 1;
+    if (row.materialMissing) counts.materialMissing += 1;
     if (row.estimatedDeliveryDate !== null && (estimatedDeliveryDate === null || row.estimatedDeliveryDate > estimatedDeliveryDate)) {
       estimatedDeliveryDate = row.estimatedDeliveryDate;
     }
   }
+  const atRisk = rows.some((r) => r.atRisk);
   return {
     status,
     daysLate: rows.reduce((max, r) => Math.max(max, r.daysLate), 0),
-    atRisk: rows.some((r) => r.atRisk),
+    atRisk,
+    riskCause: atRisk && status !== "late" && status !== "uncovered" ? riskCauseOf(counts) : null,
     promisedDate: headPromisedDate,
     estimatedDeliveryDate: rows.some((r) => r.readyDate === null) ? null : estimatedDeliveryDate,
     counts,
@@ -184,6 +214,8 @@ export interface OutlookLinkedOrder {
   received: number; // manufacturing_orders.quantity_received
   readyDate: string | null;
   componentLate: boolean;
+  materialLate: boolean;
+  materialMissing: boolean;
 }
 
 // The configured row's coverage (S19), from its OWN linked TOs: what they
@@ -211,6 +243,8 @@ export function configuredRowCoverage(input: {
       ...pegLateness({ kind, readyDate }, input.promisedShipDate, input.offDays),
       isDraft: false,
       componentLate: order?.componentLate ?? false,
+      materialLate: order?.materialLate ?? false,
+      materialMissing: order?.materialMissing ?? false,
     });
   };
 

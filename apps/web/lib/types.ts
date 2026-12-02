@@ -2894,6 +2894,10 @@ export interface ManufacturingOrder {
   late?: boolean;
   // Pegging (#9): a halvfabrikat TO covering this order's need is late (Halvfabrikat sent).
   componentLate?: boolean;
+  // KO → TO → inköp etapp 4: the order's own material — an inköp late for it
+  // (Material sent), a material nothing covers (Material saknas).
+  materialLate?: boolean;
+  materialMissing?: boolean;
   // Konfigurator 4c: the choices of a made-to-order (beställningsvara) TO; null for a plain TO.
   configuration: ManufacturingOrderConfiguration | null;
   // Only present when the list was fetched with ?withOperations=true
@@ -2982,6 +2986,9 @@ export interface CapacityCellOrder {
   late: boolean;
   // Pegging (#9): Halvfabrikat sent.
   componentLate?: boolean;
+  // Material sent / Material saknas — the order's own material.
+  materialLate?: boolean;
+  materialMissing?: boolean;
 }
 
 export interface CapacityCell {
@@ -7449,6 +7456,9 @@ export interface WorkInProgressReport {
 export type OutlookStatus = "on_time" | "late" | "undated" | "uncovered";
 export interface OutlookAllocation extends CoverageAllocation {
   componentLate: boolean; // a TO with Halvfabrikat sent
+  // A TO with Material sent / Material saknas — its own or a TO's below it.
+  materialLate: boolean;
+  materialMissing: boolean;
 }
 export interface OutlookRow {
   salesOrderRowId: string;
@@ -7467,16 +7477,22 @@ export interface OutlookRow {
   status: OutlookStatus;
   daysLate: number;
   componentLate: boolean;
+  materialLate: boolean;
+  materialMissing: boolean;
   overdue: boolean;
   atRisk: boolean;
 }
+// Why an order that is neither Sen nor Saknar täckning is at risk, worst
+// first (shared SALES_ORDER_RISK_CAUSES).
+export type OutlookRiskCause = "material_missing" | "component_late" | "material_late";
 export interface OrderOutlook {
   status: OutlookStatus | "none";
   daysLate: number;
   atRisk: boolean;
+  riskCause: OutlookRiskCause | null;
   promisedDate: string | null;
   estimatedDeliveryDate: string | null;
-  counts: { late: number; uncovered: number; undated: number; componentLate: number };
+  counts: { late: number; uncovered: number; undated: number; componentLate: number; materialLate: number; materialMissing: number };
 }
 // The kundorder list's row mark (GET /sales-orders): the order's worst row
 // and Leverans i fara. null = no outlook (a quote, a closed order).
@@ -7484,6 +7500,7 @@ export interface SalesOrderListOutlook {
   status: OutlookStatus;
   daysLate: number;
   atRisk: boolean;
+  riskCause: OutlookRiskCause | null;
 }
 export interface SalesOrderDeliveryOutlook extends OrderOutlook {
   salesOrderId: string;
@@ -7557,6 +7574,8 @@ export interface ManufacturingOrderCoverage {
   goesTo: CoverageGoesTo[];
   surplus: number;
   componentLate: boolean;
+  materialLate: boolean;
+  materialMissing: boolean;
   moves: CoverageMove[];
 }
 

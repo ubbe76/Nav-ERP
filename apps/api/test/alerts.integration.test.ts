@@ -498,7 +498,7 @@ describe("sales_order_delivery_risk", () => {
   });
 
   it("words the reason: Saknar täckning before Sen, else Halvfabrikat sent", () => {
-    const base = { daysLate: 0, promisedDate: "2026-12-04", estimatedDeliveryDate: null, counts: { uncovered: 0 } };
+    const base = { daysLate: 0, promisedDate: "2026-12-04", estimatedDeliveryDate: null, counts: { uncovered: 0 }, riskCause: null };
     expect(deliveryRiskText({ ...base, status: "late", daysLate: 3, estimatedDeliveryDate: "2026-12-08" })).toBe(
       "Sen 3 arbetsdagar · beräknad leverans 2026-12-08 (lovat 2026-12-04)"
     );
@@ -513,6 +513,9 @@ describe("sales_order_delivery_risk", () => {
     expect(deliveryRiskText({ ...base, status: "uncovered", counts: { uncovered: 1 } })).toBe("Saknar täckning på 1 rad");
     expect(deliveryRiskText({ ...base, status: "on_time" })).toBe("Halvfabrikat sent · lovat 2026-12-04");
     expect(deliveryRiskText({ ...base, status: "undated", promisedDate: null })).toBe("Halvfabrikat sent");
+    // KO → TO → inköp etapp 4: the worst cause below the rows names it.
+    expect(deliveryRiskText({ ...base, status: "on_time", riskCause: "material_missing" })).toBe("Material saknas · lovat 2026-12-04");
+    expect(deliveryRiskText({ ...base, status: "on_time", riskCause: "material_late" })).toBe("Material sent · lovat 2026-12-04");
   });
 });
 

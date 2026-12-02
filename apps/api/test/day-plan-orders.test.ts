@@ -80,6 +80,8 @@ describe("the day's span (pure)", () => {
     status: "uncovered",
     daysLate: 0,
     componentLate: false,
+    materialLate: false,
+    materialMissing: false,
     overdue: false,
     atRisk: true,
   });

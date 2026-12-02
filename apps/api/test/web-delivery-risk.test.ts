@@ -1,7 +1,16 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ALERT_KINDS, DELIVERY_RISK_FILTER, SALES_ORDER_OUTLOOK_STATUSES, salesOrderOutlookText, type SalesOrderListOutlook } from "@navet/shared";
+import {
+  ALERT_KINDS,
+  DELIVERY_RISK_FILTER,
+  SALES_ORDER_OUTLOOK_STATUSES,
+  SALES_ORDER_RISK_CAUSE_LABELS,
+  SALES_ORDER_RISK_CAUSES,
+  salesOrderOutlookText,
+  type SalesOrderListOutlook,
+} from "@navet/shared";
+import { RISK_CAUSE_LABELS } from "../../web/lib/deliveryOutlook.js";
 // The web's own files (the web cannot import @navet/shared).
 import * as web from "../../web/lib/deliveryRisk.js";
 import { MANUFACTURING_ORDER_FILTER, PURCHASE_ORDER_FILTER, QUOTE_FILTER, SALES_ORDER_FILTER } from "../../web/lib/statusFilters.js";
@@ -16,6 +25,7 @@ const outlook = (status: SalesOrderListOutlook["status"], extra: Partial<SalesOr
   status,
   daysLate: 0,
   atRisk: status === "late" || status === "uncovered",
+  riskCause: null,
   ...extra,
 });
 
@@ -43,9 +53,11 @@ describe("the kundorder list's Leverans i fara", () => {
     expect(web.listOutlookMark(outlook("late", { daysLate: 3 }))).toEqual({ label: "Sen 3 dagar", tone: "stopped" });
     expect(web.listOutlookMark(outlook("late", { daysLate: 1 }))).toEqual({ label: "Sen 1 dag", tone: "stopped" });
     expect(web.listOutlookMark(outlook("late"))).toEqual({ label: "Sen", tone: "stopped" });
-    // Not late itself but at risk: Halvfabrikat sent, yellow.
-    expect(web.listOutlookMark(outlook("on_time", { atRisk: true }))).toEqual({ label: "Halvfabrikat sent", tone: "delayed" });
-    expect(web.listOutlookMark(outlook("undated", { atRisk: true }))).toEqual({ label: "Halvfabrikat sent", tone: "delayed" });
+    // Not late itself but at risk: the worst cause below its rows, yellow.
+    expect(web.listOutlookMark(outlook("on_time", { atRisk: true, riskCause: "component_late" }))).toEqual({ label: "Halvfabrikat sent", tone: "delayed" });
+    expect(web.listOutlookMark(outlook("undated", { atRisk: true, riskCause: "component_late" }))).toEqual({ label: "Halvfabrikat sent", tone: "delayed" });
+    expect(web.listOutlookMark(outlook("on_time", { atRisk: true, riskCause: "material_missing" }))).toEqual({ label: "Material saknas", tone: "delayed" });
+    expect(web.listOutlookMark(outlook("on_time", { atRisk: true, riskCause: "material_late" }))).toEqual({ label: "Material sent", tone: "delayed" });
     // Tillgång utan datum is a mark but not at risk.
     expect(web.listOutlookMark(outlook("undated"))).toEqual({ label: "Tillgång utan datum", tone: "delayed" });
   });
@@ -55,12 +67,16 @@ describe("the kundorder list's Leverans i fara", () => {
     for (const status of SALES_ORDER_OUTLOOK_STATUSES) {
       for (const daysLate of [0, 1, 4]) {
         for (const atRisk of [false, true]) {
-          const o = { status, daysLate, atRisk };
-          expect(web.listOutlookText(o), JSON.stringify(o)).toBe(salesOrderOutlookText(o));
+          for (const riskCause of [null, ...SALES_ORDER_RISK_CAUSES]) {
+            const o = { status, daysLate, atRisk, riskCause };
+            expect(web.listOutlookText(o), JSON.stringify(o)).toBe(salesOrderOutlookText(o));
+          }
         }
       }
     }
     expect(salesOrderOutlookText(outlook("on_time"))).toBe("I tid");
+    // The causes' words are the shared ones (KO → TO → inköp etapp 4).
+    expect(RISK_CAUSE_LABELS).toEqual(SALES_ORDER_RISK_CAUSE_LABELS);
   });
 
   it("only the kundorder list asks the API for the mark (withOutlook is opt-in — the order pickers never pay for it)", () => {

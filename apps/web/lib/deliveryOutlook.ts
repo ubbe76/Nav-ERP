@@ -1,7 +1,7 @@
 // Leveransläge on the kundorder card — the pure texts and tones
 // (web-delivery-outlook.test.ts). The rules are the API's
 // (planning/service/delivery-outlook.ts): nothing is decided here.
-import type { OrderOutlook, OutlookAllocation, OutlookRow } from "./types";
+import type { OrderOutlook, OutlookAllocation, OutlookRiskCause, OutlookRow } from "./types";
 
 // The StatusPill's colours: grey for on time, red for Sen / Saknar täckning,
 // yellow for Tillgång utan datum (a question for inköp, not a delay).
@@ -13,6 +13,26 @@ export const OUTLOOK_ORDER_STATUSES: readonly string[] = ["confirmed", "in_produ
 export const OUTLOOK_DERIVED_NOTE = "Kopplingen är härledd och kan ändras när ett tidigare behov kommer in";
 export const OUTLOOK_ERROR = "Leveransläget kunde inte räknas";
 export const COMPONENT_LATE_LABEL = "Halvfabrikat sent";
+// KO → TO → inköp etapp 4: a TO below the row whose bought material comes
+// after its start (Material sent) or whose material nothing covers
+// (Material saknas). The words are shared SALES_ORDER_RISK_CAUSE_LABELS'.
+export const MATERIAL_LATE_LABEL = "Material sent";
+export const MATERIAL_MISSING_LABEL = "Material saknas";
+export const RISK_CAUSE_LABELS: Record<OutlookRiskCause, string> = {
+  material_missing: MATERIAL_MISSING_LABEL,
+  component_late: COMPONENT_LATE_LABEL,
+  material_late: MATERIAL_LATE_LABEL,
+};
+
+// The marks below a row (or an order's rows, by its counts), worst first —
+// each a yellow pill beside the status.
+export function belowMarks(flags: { componentLate: boolean | number; materialLate: boolean | number; materialMissing: boolean | number }): string[] {
+  const marks: string[] = [];
+  if (flags.materialMissing) marks.push(MATERIAL_MISSING_LABEL);
+  if (flags.componentLate) marks.push(COMPONENT_LATE_LABEL);
+  if (flags.materialLate) marks.push(MATERIAL_LATE_LABEL);
+  return marks;
+}
 
 const MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 
@@ -83,7 +103,9 @@ export function allocationText(a: OutlookAllocation, quantity: string, today: st
     a.undated || a.readyDate === null
       ? "saknar datum"
       : `${a.kind === "manufacturing_order" ? "klar " : ""}${outlookDate(a.readyDate, today)}`;
-  const marks = `${a.isDraft ? " (utkast)" : ""}${a.componentLate ? ` · ${COMPONENT_LATE_LABEL.toLowerCase()}` : ""}`;
+  const marks = `${a.isDraft ? " (utkast)" : ""}${belowMarks(a)
+    .map((m) => ` · ${m.toLowerCase()}`)
+    .join("")}`;
   return {
     label: a.documentNumber ?? "–",
     detail: `${quantity} · ${date}${marks}`,

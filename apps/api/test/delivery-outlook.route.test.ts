@@ -106,9 +106,10 @@ describe("GET /sales-orders/:id/delivery-outlook", () => {
       status: "uncovered",
       daysLate: 0,
       atRisk: true,
+      riskCause: null,
       promisedDate: promised,
       estimatedDeliveryDate: null,
-      counts: { late: 0, uncovered: 1, undated: 0, componentLate: 0 },
+      counts: { late: 0, uncovered: 1, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 },
       rows: [
         {
           salesOrderRowId: w.row.id,
@@ -120,7 +121,7 @@ describe("GET /sales-orders/:id/delivery-outlook", () => {
           promisedDate: promised,
           promisedShipDate: promised,
           allocations: [
-            { kind: "stock", documentId: null, documentNumber: null, quantity: 3, readyDate: today, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false },
+            { kind: "stock", documentId: null, documentNumber: null, quantity: 3, readyDate: today, late: false, undated: false, daysLate: 0, isDraft: false, componentLate: false, materialLate: false, materialMissing: false },
           ],
           uncovered: 2,
           readyDate: null,
@@ -129,6 +130,8 @@ describe("GET /sales-orders/:id/delivery-outlook", () => {
           status: "uncovered",
           daysLate: 0,
           componentLate: false,
+          materialLate: false,
+          materialMissing: false,
           overdue: false,
           atRisk: true,
         },
