@@ -175,3 +175,80 @@ export function weightFromKgPerMeter(kgPerMeter: number, length: number, unit: L
 export function roundWeight(kg: number): number {
   return roundToDecimals(kg, 3);
 }
+
+// --- Material och form på artikeln (etapp 2, migration 0242) ---
+
+// The article's form: one of the shapes above, or a beam/standard profile
+// (HEA, IPE, UPE, L …) that has no dimensions here — its weight is the
+// article's Vikt per meter (the catalogue's kg/m). `length` (mm) is the
+// piece: plåtens längd, a bar's or tube's length per styck; absent = the
+// article is sold by length, area or weight.
+export type ArticleProfile = (Profile | { shape: "standard_profile" }) & { length?: number };
+export type ArticleProfileShape = ArticleProfile["shape"];
+export const ARTICLE_PROFILE_SHAPES = [...PROFILE_SHAPES, "standard_profile"] as const satisfies readonly ArticleProfileShape[];
+
+// The weights the form gives, in kg (null = that measure does not apply or
+// a figure is missing): per metre of length (plåt: of the sheet's length at
+// its width), per m² (plåt only) and per piece (with a length).
+export interface ProfileWeights {
+  perMeter: number | null;
+  perSquareMeter: number | null;
+  perPiece: number | null;
+}
+
+// Null when the weight cannot be had: no density in the chain for the kind
+// (standard_profile: no Vikt per meter). Throws WeightInputError for
+// dimensions that are not a cross section.
+export function articleProfileWeights(
+  profile: ArticleProfile,
+  source: DensitySource,
+  kind: DensityKind,
+  kgPerMeter: number | null = null
+): ProfileWeights | null {
+  const length = profile.length ?? null;
+  if (profile.shape === "standard_profile") {
+    const perMeter = usable(kgPerMeter);
+    if (perMeter == null) return null;
+    return { perMeter, perSquareMeter: null, perPiece: length == null ? null : weightFromKgPerMeter(perMeter, length, "mm") };
+  }
+  const density = densityOf(source, kind);
+  if (density == null) return null;
+  const area = crossSectionArea(profile);
+  return {
+    perMeter: (area * density) / 1000,
+    // t mm × 1 m² = t dm³.
+    perSquareMeter: profile.shape === "sheet" ? profile.thickness * density : null,
+    perPiece: length == null ? null : (area * lengthInMm(length, "mm") * density) / 1e6,
+  };
+}
+
+// What ONE base unit of the article weighs (Vikt (kg) is per base unit), by
+// the unit's code: a length unit scales the weight per metre, m2 is plåtens
+// kg/m², a mass unit is its own mass and st is one piece. Null when the unit
+// says nothing about the weight (förp, tim, l, a code of the user's own …)
+// or the measure it needs is missing.
+const LENGTH_UNIT_METRES = new Map<string, number>([
+  ["mm", 0.001],
+  ["cm", 0.01],
+  ["dm", 0.1],
+  ["m", 1],
+]);
+const AREA_UNITS = new Set(["m2", "m²"]);
+const MASS_UNIT_KG = new Map<string, number>([
+  ["g", 0.001],
+  ["kg", 1],
+  ["t", 1000],
+  ["ton", 1000],
+]);
+const PIECE_UNITS = new Set(["st", "styck", "pcs"]);
+
+export function weightPerUnit(weights: ProfileWeights, unitCode: string): number | null {
+  const code = unitCode.trim().toLowerCase();
+  const metres = LENGTH_UNIT_METRES.get(code);
+  if (metres !== undefined) return weights.perMeter == null ? null : weights.perMeter * metres;
+  if (AREA_UNITS.has(code)) return weights.perSquareMeter;
+  const kg = MASS_UNIT_KG.get(code);
+  if (kg !== undefined) return kg;
+  if (PIECE_UNITS.has(code)) return weights.perPiece;
+  return null;
+}

@@ -1,5 +1,5 @@
 import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { materials, materialSupplierDensities, suppliers, type Db, type Tx } from "@navet/db";
+import { articles, materials, materialSupplierDensities, suppliers, type Db, type Tx } from "@navet/db";
 import {
   ilikePattern,
   MATERIAL_EDITABLE_FIELDS,
@@ -17,7 +17,14 @@ import type { FreecadMaterialRecord } from "../service/freecad-cards.js";
 // and never writes a field listed there.
 
 export type MaterialRow = typeof materials.$inferSelect;
-export type MaterialListRow = MaterialRow & { supplierCount: number };
+export type MaterialListRow = MaterialRow & { supplierCount: number; articleCount: number };
+
+// The delete's outcome (removeMaterial).
+export type MaterialRemoval =
+  | { kind: "not-found" }
+  | { kind: "in-use"; articleCount: number }
+  | { kind: "replacement-invalid"; reason: "same" | "unknown" }
+  | { kind: "deleted"; row: MaterialRow; replacement: MaterialRow | null; moved: number };
 
 export interface SupplierDensityRow {
   supplierId: string;
@@ -56,7 +63,11 @@ function densityColumn(value: number | null | undefined): string | null | undefi
   return value === undefined ? undefined : value === null ? null : String(round4(value));
 }
 
-const supplierCountSql = sql<number>`(select count(*)::int from ${materialSupplierDensities} where ${materialSupplierDensities.materialId} = ${materials.id})`;
+// The supplier densities and the articles (0242) per material. Written out
+// qualified — drizzle does not qualify the columns of a select without a
+// join, so `id` would have been the article's own.
+const supplierCountSql = sql<number>`(select count(*)::int from material_supplier_densities d where d.material_id = "materials"."id")`;
+const articleCountSql = sql<number>`(select count(*)::int from articles a where a.material_id = "materials"."id")`;
 
 export function createMaterialRepository(db: Db) {
   function listWhere(query: ListMaterialsQuery): SQL | undefined {
@@ -111,7 +122,7 @@ export function createMaterialRepository(db: Db) {
       );
       const [rows, [totalRow]] = await Promise.all([
         db
-          .select({ material: materials, supplierCount: supplierCountSql })
+          .select({ material: materials, supplierCount: supplierCountSql, articleCount: articleCountSql })
           .from(materials)
           .where(where)
           .orderBy(...order)
@@ -119,13 +130,22 @@ export function createMaterialRepository(db: Db) {
           .offset(query.offset),
         db.select({ total: count() }).from(materials).where(where),
       ]);
-      return { rows: rows.map((r) => ({ ...r.material, supplierCount: Number(r.supplierCount) })), total: totalRow?.total ?? 0 };
+      return {
+        rows: rows.map((r) => ({ ...r.material, supplierCount: Number(r.supplierCount), articleCount: Number(r.articleCount) })),
+        total: totalRow?.total ?? 0,
+      };
     },
 
     async findById(id: string): Promise<{ material: MaterialListRow; supplierDensities: SupplierDensityRow[] } | null> {
-      const [row] = await db.select({ material: materials, supplierCount: supplierCountSql }).from(materials).where(eq(materials.id, id));
+      const [row] = await db
+        .select({ material: materials, supplierCount: supplierCountSql, articleCount: articleCountSql })
+        .from(materials)
+        .where(eq(materials.id, id));
       if (!row) return null;
-      return { material: { ...row.material, supplierCount: Number(row.supplierCount) }, supplierDensities: await supplierDensities(db, id) };
+      return {
+        material: { ...row.material, supplierCount: Number(row.supplierCount), articleCount: Number(row.articleCount) },
+        supplierDensities: await supplierDensities(db, id),
+      };
     },
 
     async create(values: {
@@ -187,9 +207,38 @@ export function createMaterialRepository(db: Db) {
       });
     },
 
-    async remove(id: string): Promise<MaterialRow | null> {
-      const [row] = await db.delete(materials).where(eq(materials.id, id)).returning();
-      return row ?? null;
+    // Delete, moving the articles made of the material to `replacementId`
+    // first — one transaction. Both materials are locked FOR UPDATE in id
+    // order (two crossing deletes A → B and B → A wait for each other instead
+    // of deadlocking; the second finds its replacement gone). An article
+    // being given the material holds it FOR KEY SHARE (the FK check) until it
+    // commits, so the lock waits for it and the count/move below sees it; one
+    // that comes after the lock waits and then fails on the FK (the article
+    // service makes that the unknown-material 400).
+    async remove(id: string, replacementId: string | null): Promise<MaterialRemoval> {
+      if (replacementId === id) return { kind: "replacement-invalid", reason: "same" };
+      return db.transaction(async (tx) => {
+        const ids = replacementId ? [id, replacementId] : [id];
+        const locked = await tx.select().from(materials).where(inArray(materials.id, ids)).orderBy(asc(materials.id)).for("update");
+        const row = locked.find((m) => m.id === id);
+        if (!row) return { kind: "not-found" };
+        const replacement = replacementId ? (locked.find((m) => m.id === replacementId) ?? null) : null;
+        if (replacementId && !replacement) return { kind: "replacement-invalid", reason: "unknown" };
+        let moved = 0;
+        if (replacement) {
+          const movedRows = await tx
+            .update(articles)
+            .set({ materialId: replacement.id })
+            .where(eq(articles.materialId, id))
+            .returning({ id: articles.id });
+          moved = movedRows.length;
+        } else {
+          const [used] = await tx.select({ n: count() }).from(articles).where(eq(articles.materialId, id));
+          if ((used?.n ?? 0) > 0) return { kind: "in-use", articleCount: used!.n };
+        }
+        await tx.delete(materials).where(eq(materials.id, id));
+        return { kind: "deleted", row, replacement, moved };
+      });
     },
 
     // Leverantörens handelsdensitet: upsert for one (material, supplier).

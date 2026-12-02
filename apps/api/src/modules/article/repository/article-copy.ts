@@ -24,6 +24,9 @@ export const COPIED_INFORMATION_FIELDS = [
   "width",
   "height",
   "weightPerMeter",
+  // Material och form (0242): a copy is the same goods.
+  "materialId",
+  "profile",
   "quantityPerPackage",
   "packageTypeId",
   "parcelKind",

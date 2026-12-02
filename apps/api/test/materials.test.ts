@@ -14,8 +14,9 @@ import { FREECAD_MATERIALS } from "../src/modules/material/data/freecad-material
 // Material och densitet through the real app: the register, the FreeCAD
 // import (idempotent, never over a user's change — also when the change
 // commits while the import waits for the row), the supplier's
-// handelsdensitet and the lookup, permissions, validation, and Vikt per
-// meter on the article.
+// handelsdensitet and the lookup, permissions, validation, Vikt per meter
+// on the article, and the article's material and form (0242) with the
+// delete that moves the articles to a replacement.
 
 const authService = createAuthService(createAuthRepository(db), "unused", createAuditRepository(db));
 const PASSWORD = "correcthorsebattery";
@@ -68,7 +69,7 @@ function api(cookie: string) {
     post: (url: string, payload?: InjectOptions["payload"]) => call("POST", url, payload),
     patch: (url: string, payload?: InjectOptions["payload"]) => call("PATCH", url, payload),
     put: (url: string, payload?: InjectOptions["payload"]) => call("PUT", url, payload),
-    delete: (url: string) => call("DELETE", url),
+    delete: (url: string, payload?: InjectOptions["payload"]) => call("DELETE", url, payload),
   };
 }
 
@@ -320,5 +321,138 @@ describe("Vikt per meter on the article", () => {
 
     expect((await artiklar.patch(`/articles/${hea.id}`, { weightPerMeter: null })).statusCode).toBe(200);
     expect((await artiklar.get(`/articles/${hea.id}`)).json().weightPerMeter).toBeNull();
+  });
+});
+
+describe("Material och form på artikeln", () => {
+  async function steel(client: ReturnType<typeof api>, name = "S235JR") {
+    const res = await client.post("/materials", { name, materialNumber: "1.0038", physicalDensity: 7.8, tradeDensity: 7.85 });
+    expect(res.statusCode).toBe(201);
+    return res.json();
+  }
+
+  it("stores the material and the form, reads them back with the material's name, copies them, null clears", async () => {
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    const material = await steel(artiklar);
+    const profile = { shape: "round_tube", outerDiameter: 60.3, wall: 3.2, length: 6000 };
+    const created = await artiklar.post("/articles", { name: "Rör 60,3 × 3,2", type: "purchased", materialId: material.id, profile });
+    expect(created.statusCode).toBe(201);
+    const tube = (await artiklar.get(`/articles/${created.json().id}`)).json();
+    expect(tube).toMatchObject({ materialId: material.id, materialName: "S235JR", materialNumber: "1.0038", profile });
+
+    // The form's own dimensions only; blanks are dropped from the stored object.
+    const patched = await artiklar.patch(`/articles/${tube.id}`, {
+      profile: { shape: "rect_tube", width: 50, height: 30, wall: 3, outerRadius: null, innerRadius: null, length: null, diameter: 9 },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json().profile).toEqual({ shape: "rect_tube", width: 50, height: 30, wall: 3 });
+
+    // Dimensions that are no cross section, an unknown form, a blank dimension.
+    for (const bad of [
+      { shape: "round_tube", outerDiameter: 20, wall: 11 },
+      { shape: "cone", diameter: 10 },
+      { shape: "sheet", thickness: "", width: 1000 },
+      { shape: "sheet", width: 1000 },
+    ]) {
+      const res = await artiklar.patch(`/articles/${tube.id}`, { profile: bad });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe("validation-failed");
+    }
+
+    const copy = await artiklar.post("/articles", { name: "Rör kapat", type: "purchased", copyFrom: { articleId: tube.id, parts: ["information"] } });
+    expect(copy.statusCode).toBe(201);
+    expect((await artiklar.get(`/articles/${copy.json().id}`)).json()).toMatchObject({
+      materialId: material.id,
+      profile: { shape: "rect_tube", width: 50, height: 30, wall: 3 },
+    });
+
+    expect((await artiklar.patch(`/articles/${tube.id}`, { materialId: null, profile: null })).statusCode).toBe(200);
+    expect((await artiklar.get(`/articles/${tube.id}`)).json()).toMatchObject({ materialId: null, materialName: null, profile: null });
+  });
+
+  it("a chosen material must exist and be active; one deactivated after it was chosen may stay", async () => {
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    const material = await steel(artiklar);
+    const unknown = await artiklar.post("/articles", { name: "X", type: "purchased", materialId: crypto.randomUUID() });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().code).toBe("invalid-reference");
+
+    const plate = (await artiklar.post("/articles", { name: "Plåt 2 mm", type: "purchased", materialId: material.id })).json();
+    expect((await artiklar.patch(`/materials/${material.id}`, { active: false })).statusCode).toBe(200);
+    // Kept: the same id again and other fields save.
+    expect((await artiklar.patch(`/articles/${plate.id}`, { materialId: material.id, name: "Plåt 2,0 mm" })).statusCode).toBe(200);
+
+    const inactive = await artiklar.post("/articles", { name: "Y", type: "purchased", materialId: material.id });
+    expect(inactive.statusCode).toBe(400);
+    expect(inactive.json().code).toBe("article-material-inactive");
+    const other = (await artiklar.post("/articles", { name: "Z", type: "purchased" })).json();
+    const chosen = await artiklar.patch(`/articles/${other.id}`, { materialId: material.id });
+    expect(chosen.statusCode).toBe(400);
+    expect(chosen.json().code).toBe("article-material-inactive");
+  });
+
+  it("deleting a material articles are made of: 409 with the count, moved to a replacement in the same transaction", async () => {
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    const admin = api(await adminCookie());
+    const old = await steel(artiklar, "S235JR");
+    const replacement = await steel(artiklar, "S355J2");
+    const a = (await artiklar.post("/articles", { name: "A", type: "purchased", materialId: old.id })).json();
+    const b = (await artiklar.post("/articles", { name: "B", type: "purchased", materialId: old.id })).json();
+    expect((await artiklar.get(`/materials/${old.id}`)).json().articleCount).toBe(2);
+    expect((await artiklar.get("/materials?search=S235")).json().rows[0].articleCount).toBe(2);
+
+    const inUse = await admin.delete(`/materials/${old.id}`);
+    expect(inUse.statusCode).toBe(409);
+    expect(inUse.json()).toMatchObject({ code: "material-in-use", articleCount: 2 });
+    expect((await admin.delete(`/materials/${old.id}`, { replacementId: old.id })).json().code).toBe("material-replacement-invalid");
+    const gone = await admin.delete(`/materials/${old.id}`, { replacementId: crypto.randomUUID() });
+    expect(gone.statusCode).toBe(400);
+    expect(gone.json().code).toBe("material-replacement-invalid");
+    expect((await admin.delete(`/materials/${old.id}`, { replacementId: "nej" })).statusCode).toBe(400);
+    // Artiklar may not delete at all (admin, as every register).
+    expect((await artiklar.delete(`/materials/${old.id}`, { replacementId: replacement.id })).statusCode).toBe(403);
+
+    expect((await admin.delete(`/materials/${old.id}`, { replacementId: replacement.id })).statusCode).toBe(204);
+    for (const article of [a, b]) expect((await artiklar.get(`/articles/${article.id}`)).json().materialId).toBe(replacement.id);
+    expect((await artiklar.get(`/materials/${replacement.id}`)).json().articleCount).toBe(2);
+    const [deleted] = await auditActions("deleted");
+    expect(deleted!.detail).toMatchObject({ replacement: "S355J2", movedArticles: 2 });
+
+    // Unused: no replacement needed.
+    expect((await admin.delete(`/materials/${(await steel(artiklar, "DC01")).id}`)).statusCode).toBe(204);
+  });
+
+  it("an article given the material while the delete holds it fails as an unknown material, never a 500", async () => {
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    const material = await steel(artiklar);
+    const article = (await artiklar.post("/articles", { name: "Plåt", type: "purchased" })).json();
+    // Hold the delete's lock: the material row FOR UPDATE in an open transaction.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+    const holder = db.transaction(async (tx) => {
+      await tx.select().from(materials).where(eq(materials.id, material.id)).for("update");
+      locked();
+      await held;
+      await tx.delete(materials).where(eq(materials.id, material.id));
+    });
+    await lockTaken;
+    const patch = artiklar.patch(`/articles/${article.id}`, { materialId: material.id });
+    // The PATCH's check read the row (a plain select does not wait); its
+    // UPDATE's FK check waits for the lock. Let it start waiting, then commit
+    // the delete.
+    for (let i = 0; i < 100; i++) {
+      const [row] = await db.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`
+      );
+      if (Number(row!.n) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    release();
+    await holder;
+    const res = await patch;
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("invalid-reference");
   });
 });

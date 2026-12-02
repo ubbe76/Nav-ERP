@@ -21,6 +21,7 @@ import * as webMargin from "../../web/lib/margin.js";
 import * as webShipping from "../../web/lib/shipping.js";
 import * as webSerials from "../../web/lib/serials.js";
 import * as webMailSignature from "../../web/lib/mailSignature.js";
+import * as webWeight from "../../web/lib/weight.js";
 
 describe("units mirror (apps/web/lib/units.ts)", () => {
   const factors = [null, undefined, "", 0, -2, 1, 0.5, 2, "2", "7.38", 12.5, 0.3, 1000];
@@ -261,5 +262,59 @@ describe("E-postsignatur mirror (apps/web/lib/mailSignature.ts)", () => {
     expect(webMailSignature.MAIL_SIGNATURE_COMPANY_FIELDS).toEqual(shared.MAIL_SIGNATURE_COMPANY_FIELDS);
     expect(Object.keys(webMailSignature.MAIL_SIGNATURE_USER_FIELD_LABELS)).toEqual([...shared.MAIL_SIGNATURE_USER_FIELDS]);
     expect(Object.keys(webMailSignature.MAIL_SIGNATURE_COMPANY_FIELD_LABELS)).toEqual([...shared.MAIL_SIGNATURE_COMPANY_FIELDS]);
+  });
+});
+
+describe("weight mirror (apps/web/lib/weight.ts)", () => {
+  // The same outcome — a number, null or the same WeightInputError text.
+  const outcome = (fn: () => unknown) => {
+    try {
+      return { value: fn() };
+    } catch (err) {
+      return { error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) };
+    }
+  };
+  const sources: shared.DensitySource[] = [
+    { physicalDensity: 7.8, tradeDensity: 7.85 },
+    { physicalDensity: 7.9, tradeDensity: 8, supplierTradeDensity: 7.93 },
+    { physicalDensity: 2.7, tradeDensity: null },
+    { physicalDensity: null, tradeDensity: null },
+    { physicalDensity: 0, tradeDensity: -1, supplierTradeDensity: 0 },
+  ];
+  const profiles: shared.ArticleProfile[] = [
+    { shape: "sheet", thickness: 0.5, width: 2000, length: 1000 },
+    { shape: "sheet", thickness: 10, width: 1500 },
+    { shape: "flat_bar", width: 50, thickness: 5, length: 6000 },
+    { shape: "round_bar", diameter: 20 },
+    { shape: "square_bar", side: 25, length: 3000 },
+    { shape: "hex_bar", acrossFlats: 17, length: 3000 },
+    { shape: "round_tube", outerDiameter: 60.3, wall: 3.2, length: 6000 },
+    { shape: "round_tube", outerDiameter: 20, wall: 11 },
+    { shape: "rect_tube", width: 50, height: 30, wall: 3, length: 6000 },
+    { shape: "rect_tube", width: 40, height: 40, wall: 2, outerRadius: 3, innerRadius: 1.5 },
+    { shape: "rect_tube", width: 20, height: 20, wall: 2, outerRadius: 1, innerRadius: 2 },
+    { shape: "standard_profile", length: 12000 },
+    { shape: "standard_profile" },
+    { shape: "sheet", thickness: 0, width: 1000 },
+  ];
+
+  it("has the same shapes and weighs the article's form the same way", () => {
+    expect(webWeight.ARTICLE_PROFILE_SHAPES).toEqual(shared.ARTICLE_PROFILE_SHAPES);
+    expect(webWeight.DENSITY_KINDS).toEqual(shared.DENSITY_KINDS);
+    for (const source of sources)
+      for (const kind of shared.DENSITY_KINDS) {
+        expect(webWeight.resolveDensity(source, kind)).toEqual(shared.resolveDensity(source, kind));
+        for (const profile of profiles)
+          for (const kgPerMeter of [null, 0, 30.4]) {
+            const web = outcome(() => webWeight.articleProfileWeights(profile, source, kind, kgPerMeter));
+            expect(web).toEqual(outcome(() => shared.articleProfileWeights(profile, source, kind, kgPerMeter)));
+            if ("error" in web) continue;
+            const weights = shared.articleProfileWeights(profile, source, kind, kgPerMeter);
+            if (weights === null) continue;
+            for (const unit of ["st", "ST", "m", "mm", "m2", "m²", "kg", "g", "t", "förp", "l", ""])
+              expect(webWeight.weightPerUnit(weights, unit)).toBe(shared.weightPerUnit(weights, unit));
+          }
+      }
+    for (const kg of [0, 1.23456, 26.8649, 157.0004999]) expect(webWeight.roundWeight(kg)).toBe(shared.roundWeight(kg));
   });
 });

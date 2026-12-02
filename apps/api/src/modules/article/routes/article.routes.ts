@@ -59,6 +59,7 @@ import {
   DuplicateArticleNumberError,
   InvalidFileTypeError,
   InvalidReferenceError,
+  ArticleMaterialInactiveError,
   DefaultLocationBlockedError,
   InvalidUnitError,
   RoutingOperationMismatchError,
@@ -133,7 +134,7 @@ export async function articleRoutes(app: FastifyInstance, opts: { service: Artic
       }
       // The article number series kept colliding (or is full).
       if (err instanceof SeriesExhaustedError) return reply.code(409).send(errorBody(err));
-      if (err instanceof InvalidReferenceError) return reply.code(400).send(errorBody(err));
+      if (err instanceof InvalidReferenceError || err instanceof ArticleMaterialInactiveError) return reply.code(400).send(errorBody(err));
       if (err instanceof InvalidUnitError) return reply.code(400).send(errorBody(err));
       if (err instanceof ArticleCopyPartNotAllowedError) return reply.code(400).send(errorBody(err));
       if (err instanceof DefaultLocationBlockedError) return reply.code(400).send(errorBody(err));
@@ -186,7 +187,7 @@ export async function articleRoutes(app: FastifyInstance, opts: { service: Artic
       }
       if (err instanceof BaseUnitLockedError) return reply.code(409).send(errorBody(err));
       if (err instanceof InvalidUnitError) return reply.code(400).send(errorBody(err));
-      if (err instanceof InvalidReferenceError) return reply.code(400).send(errorBody(err));
+      if (err instanceof InvalidReferenceError || err instanceof ArticleMaterialInactiveError) return reply.code(400).send(errorBody(err));
       if (err instanceof ConfiguratorModeNotAllowedError) return reply.code(400).send(errorBody(err));
       if (err instanceof DefaultLocationBlockedError) return reply.code(400).send(errorBody(err));
       if (err instanceof ArticleHasStockError) return reply.code(409).send(errorBody(err));

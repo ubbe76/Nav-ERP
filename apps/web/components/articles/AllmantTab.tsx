@@ -14,6 +14,8 @@ import {
   type RegisterEntry,
 } from "../../lib/types";
 import { EnheterSection } from "./EnheterSection";
+import { MaterialFormSection } from "./MaterialFormSection";
+import { profileDraftOf, profileFromDraft, type ProfileDraft } from "../../lib/articleProfile";
 import { PriceHistoryButton } from "./PriceHistoryButton";
 import styles from "./ArticleForm.module.css";
 import { Card } from "../ui/Card";
@@ -47,6 +49,10 @@ export function AllmantTab({
   const [articleCodes, setArticleCodes] = useState<RegisterEntry[]>([]);
   const [weight, setWeight] = useState(article.weight ?? "");
   const [weightPerMeter, setWeightPerMeter] = useState(article.weightPerMeter ?? "");
+  // Material och form (0242).
+  const [materialId, setMaterialId] = useState(article.materialId ?? "");
+  const [profileDraft, setProfileDraft] = useState<ProfileDraft>(() => profileDraftOf(article.profile));
+  const profileState = profileFromDraft(profileDraft);
   const [length, setLength] = useState(article.length ?? "");
   const [width, setWidth] = useState(article.width ?? "");
   const [height, setHeight] = useState(article.height ?? "");
@@ -111,6 +117,9 @@ export function AllmantTab({
     articleCodeId: articleCodeId === "" ? null : articleCodeId,
     weight: weight.trim() === "" ? null : Number(weight),
     weightPerMeter: weightPerMeter.trim() === "" ? null : Number(weightPerMeter),
+    materialId: materialId === "" ? null : materialId,
+    // Sent only as a whole form; Spara waits while it has an error.
+    profile: profileState.profile,
     length: length.trim() === "" ? null : Number(length),
     width: width.trim() === "" ? null : Number(width),
     height: height.trim() === "" ? null : Number(height),
@@ -147,6 +156,10 @@ export function AllmantTab({
     setDetailsSaved(false);
     if (!detailsDirty) {
       setDetailsSaved(true);
+      return;
+    }
+    if (profileState.error) {
+      setDetailsError(`Material och form: ${profileState.error}`);
       return;
     }
     setDetailsPending(true);
@@ -359,22 +372,25 @@ export function AllmantTab({
           </div>
         </section>
 
+        <MaterialFormSection
+          article={article}
+          materialId={materialId}
+          onMaterialChange={setMaterialId}
+          draft={profileDraft}
+          onDraftChange={setProfileDraft}
+          profile={profileState.profile}
+          profileError={profileState.error}
+          weightPerMeter={weightPerMeter}
+          onWeightPerMeterChange={setWeightPerMeter}
+          baseUnitCode={baseUnitCode}
+          onUseWeight={setWeight}
+        />
+
         <section className={styles.section}>
           <SectionHeading>Vikt & mått</SectionHeading>
           <div className={styles.grid}>
             <Field label="Vikt (kg)" htmlFor="weight">
               <Input id="weight" type="number" size="xs" min="0" step="0.001" value={weight} onChange={(e) => setWeight(e.target.value)} />
-            </Field>
-            <Field label="Vikt per meter (kg/m)" htmlFor="weightPerMeter">
-              <Input
-                id="weightPerMeter"
-                type="number"
-                size="xs"
-                min="0"
-                step="any"
-                value={weightPerMeter}
-                onChange={(e) => setWeightPerMeter(e.target.value)}
-              />
             </Field>
             <Field label="Längd (mm)" htmlFor="length">
               <Input id="length" type="number" size="xs" min="0" step="0.01" value={length} onChange={(e) => setLength(e.target.value)} />
@@ -386,7 +402,7 @@ export function AllmantTab({
               <Input id="height" type="number" size="xs" min="0" step="0.01" value={height} onChange={(e) => setHeight(e.target.value)} />
             </Field>
           </div>
-          <FormHint>Vikt per meter: katalogens kg/m för balk och standardprofiler (HEA, IPE, UPE, L-profil …).</FormHint>
+          <FormHint>Vikt (kg) är nettovikten per {baseUnitCode} och måtten är yttermått — för transport och volym.</FormHint>
         </section>
 
         <section className={styles.section}>

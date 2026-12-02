@@ -42,6 +42,23 @@ export class MaterialSupplierDensityNotFoundError extends Error {
   }
 }
 
+// Articles are made of the material: the delete needs a replacement to move
+// them to (or deactivate the material instead).
+export class MaterialInUseError extends Error {
+  constructor(readonly articleCount: number) {
+    super(`The material is used by ${articleCount} articles`);
+    this.name = "MaterialInUseError";
+  }
+}
+
+// The replacement is the material itself or does not exist.
+export class MaterialReplacementInvalidError extends Error {
+  constructor(readonly reason: "same" | "unknown") {
+    super(reason === "same" ? "Välj ett annat material att flytta artiklarna till." : "Materialet att flytta artiklarna till finns inte längre.");
+    this.name = "MaterialReplacementInvalidError";
+  }
+}
+
 export function materialView(row: MaterialListRow): MaterialView {
   return {
     id: row.id,
@@ -57,6 +74,7 @@ export function materialView(row: MaterialListRow): MaterialView {
     editedFields: row.editedFields as MaterialEditableField[],
     active: row.active,
     supplierCount: row.supplierCount,
+    articleCount: row.articleCount,
   };
 }
 
@@ -124,10 +142,23 @@ export function createMaterialService(repo: MaterialRepository, audit: AuditWrit
       return detail(id);
     },
 
-    async remove(id: string, userId: string | null): Promise<void> {
-      const row = await repo.remove(id);
-      if (!row) throw new MaterialNotFoundError(id);
-      await audit.log({ entityType: "material", entityId: row.name, action: "deleted", detail: { materialNumber: row.materialNumber }, userId });
+    // replacementId: required once articles are made of the material; they
+    // are moved to it before the delete (same transaction).
+    async remove(id: string, replacementId: string | null, userId: string | null): Promise<void> {
+      const result = await repo.remove(id, replacementId);
+      if (result.kind === "not-found") throw new MaterialNotFoundError(id);
+      if (result.kind === "in-use") throw new MaterialInUseError(result.articleCount);
+      if (result.kind === "replacement-invalid") throw new MaterialReplacementInvalidError(result.reason);
+      await audit.log({
+        entityType: "material",
+        entityId: result.row.name,
+        action: "deleted",
+        detail: {
+          materialNumber: result.row.materialNumber,
+          ...(result.replacement ? { replacement: result.replacement.name, movedArticles: result.moved } : {}),
+        },
+        userId,
+      });
     },
 
     async setSupplierDensity(materialId: string, supplierId: string, tradeDensity: number, userId: string | null): Promise<MaterialDetailView> {

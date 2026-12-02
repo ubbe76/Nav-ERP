@@ -13,7 +13,7 @@ import { ListFilterSelect, ListToggleFilter, ListToolbar } from "../ui/ListContr
 import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { TopbarLink } from "../ui/TopbarLink";
 import { useCan } from "../PermissionsProvider";
-import { apiFetch } from "../../lib/api";
+import { ApiError, apiFetch } from "../../lib/api";
 import { confirmDelete, confirmDialog } from "../../lib/confirm";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatDensity } from "../../lib/format";
@@ -127,15 +127,52 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
     }
   }
 
+  // Ta bort: an unused material goes directly; one that articles are made of
+  // (articleCount, or a 409 when articles got it after the dialog opened)
+  // needs a material to move them to — the server moves and deletes in one
+  // transaction.
+  const [moveTo, setMoveTo] = useState<{ articleCount: number; others: Material[] } | null>(null);
+  const [replacementId, setReplacementId] = useState("");
+
+  async function startMove(articleCount: number) {
+    const page = await apiFetch<Paged<Material>>("/api/v1/materials?limit=1000&sort=name");
+    setMoveTo({ articleCount, others: page.rows.filter((m) => m.id !== initial?.id) });
+  }
+
   async function remove() {
-    if (!initial || !(await confirmDelete(`Ta bort materialet ${initial.name}?`))) return;
+    if (!initial) return;
     setError(null);
+    if (initial.articleCount > 0) {
+      try {
+        await startMove(initial.articleCount);
+      } catch (err) {
+        setError(apiErrorMessage(err, "Kunde inte läsa materialen"));
+      }
+      return;
+    }
+    if (!(await confirmDelete(`Ta bort materialet ${initial.name}?`))) return;
     setPending(true);
     try {
       await apiFetch(`/api/v1/materials/${initial.id}`, { method: "DELETE" });
       onSaved();
     } catch (err) {
+      const inUse = err instanceof ApiError && err.code === "material-in-use" ? Number((err.body as { articleCount?: unknown })?.articleCount) : 0;
+      if (inUse > 0) await startMove(inUse).catch(() => undefined);
       setError(apiErrorMessage(err, "Kunde inte ta bort materialet"));
+      setPending(false);
+    }
+  }
+
+  async function moveAndRemove(e: FormEvent) {
+    e.preventDefault();
+    if (!initial || !replacementId) return;
+    setError(null);
+    setPending(true);
+    try {
+      await apiFetch(`/api/v1/materials/${initial.id}`, { method: "DELETE", body: JSON.stringify({ replacementId }) });
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, "Kunde inte flytta artiklarna och ta bort materialet"));
       setPending(false);
     }
   }
@@ -170,6 +207,42 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
   const free = suppliers.filter((s) => !material?.supplierDensities.some((d) => d.supplierId === s.id));
 
   const supplierRows = (material?.supplierDensities ?? []).map((d) => ({ ...d, id: d.supplierId }));
+
+  if (moveTo && initial) {
+    return (
+      <Form onSubmit={moveAndRemove}>
+        <FormError>{error}</FormError>
+        <p style={{ margin: 0 }}>
+          {initial.name} används på {moveTo.articleCount} {moveTo.articleCount === 1 ? "artikel" : "artiklar"}. Välj det material
+          artiklarna ska flyttas till; därefter tas {initial.name} bort.
+        </p>
+        {moveTo.others.length > 0 ? (
+          <Field label="Flytta artiklarna till" htmlFor="materialReplacement">
+            <Select id="materialReplacement" required value={replacementId} onChange={(e) => setReplacementId(e.target.value)}>
+              <option value="">— Välj —</option>
+              {moveTo.others.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                  {m.materialNumber ? ` · ${m.materialNumber}` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <FormHint>Det finns inget annat aktivt material att flytta artiklarna till.</FormHint>
+        )}
+        <FormHint>Vill du behålla kopplingarna kan du i stället avmarkera Aktivt — materialet kan då inte väljas på nya artiklar.</FormHint>
+        <FormActions>
+          <Button type="button" variant="secondary" disabled={pending} onClick={() => setMoveTo(null)}>
+            Tillbaka
+          </Button>
+          <Button type="submit" variant="danger" disabled={pending || !replacementId}>
+            {pending ? "Flyttar…" : "Flytta och ta bort"}
+          </Button>
+        </FormActions>
+      </Form>
+    );
+  }
 
   return (
     <>
@@ -210,6 +283,11 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
           <Checkbox checked={active} onChange={(e) => setActive(e.target.checked)} />
           Aktivt
         </label>
+      )}
+      {material && material.articleCount > 0 && (
+        <FormHint>
+          Används på {material.articleCount} {material.articleCount === 1 ? "artikel" : "artiklar"}.
+        </FormHint>
       )}
       {freecad && (
         <FormHint>
@@ -396,6 +474,7 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
           { key: "tradeDensity", label: "Handelsdensitet (kg/dm³)", width: "0.9fr", align: "right", sortKey: "tradeDensity" },
           { key: "source", label: "Källa", width: "0.6fr" },
           { key: "suppliers", label: "Leverantörer", width: "0.6fr", align: "right" },
+          { key: "articles", label: "Artiklar", width: "0.5fr", align: "right" },
         ]}
         rows={list.rows}
         sort={sort}
@@ -427,6 +506,8 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
               return row.source === "freecad" ? "FreeCAD" : "Egen";
             case "suppliers":
               return row.supplierCount > 0 ? row.supplierCount : "";
+            case "articles":
+              return row.articleCount > 0 ? row.articleCount : "";
             default:
               return null;
           }

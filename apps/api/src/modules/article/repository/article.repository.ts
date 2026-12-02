@@ -25,6 +25,7 @@ import {
   numberSeries,
   bomComponents,
   configuratorTemplates,
+  materials,
   packageTypes,
   routingOperations,
   stockLocations,
@@ -138,6 +139,8 @@ export async function insertArticle(tx: Tx, input: InsertArticleInput): Promise<
     width: input.width !== undefined ? String(input.width) : undefined,
     height: input.height !== undefined ? String(input.height) : undefined,
     weightPerMeter: input.weightPerMeter !== undefined ? String(input.weightPerMeter) : undefined,
+    materialId: input.materialId,
+    profile: input.profile,
     quantityPerPackage: input.quantityPerPackage !== undefined ? String(input.quantityPerPackage) : undefined,
     reorderPoint: input.reorderPoint !== undefined ? String(input.reorderPoint) : undefined,
     orderQuantity: input.orderQuantity !== undefined ? String(input.orderQuantity) : undefined,
@@ -498,6 +501,10 @@ export function createArticleRepository(db: Db) {
           articleCodeName: articleCodes.name,
           packageTypeCode: packageTypes.code,
           packageTypeName: packageTypes.name,
+          // Material och form (0242): the material's name and number for the
+          // card; the densities are read from the register when weighed.
+          materialName: materials.name,
+          materialNumber: materials.materialNumber,
           defaultLocationName: stockLocations.name,
           defaultWarehouseName: warehouses.name,
           // Spärrad lagerplats (0185): the Lagerplats may stay blocked — the
@@ -516,6 +523,7 @@ export function createArticleRepository(db: Db) {
         .leftJoin(articleGroups, eq(articleGroups.id, articles.groupId))
         .leftJoin(articleCodes, eq(articleCodes.id, articles.articleCodeId))
         .leftJoin(packageTypes, eq(packageTypes.id, articles.packageTypeId))
+        .leftJoin(materials, eq(materials.id, articles.materialId))
         .leftJoin(stockLocations, eq(stockLocations.id, articles.defaultLocationId))
         .leftJoin(warehouses, eq(warehouses.id, stockLocations.warehouseId))
         .leftJoin(configuratorTemplates, eq(configuratorTemplates.articleId, articles.id))
@@ -762,6 +770,12 @@ export function createArticleRepository(db: Db) {
     async packageTypeExists(id: string) {
       const [row] = await db.select({ id: packageTypes.id }).from(packageTypes).where(eq(packageTypes.id, id));
       return row !== undefined;
+    },
+
+    // Material och form: whether a material can be chosen (null = unknown).
+    async materialActive(id: string): Promise<boolean | null> {
+      const [row] = await db.select({ active: materials.active }).from(materials).where(eq(materials.id, id));
+      return row ? row.active : null;
     },
 
     // quantity arrives already converted to the component's base unit; the

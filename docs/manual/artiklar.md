@@ -101,7 +101,8 @@ Grunduppgifterna är grupperade i sektioner:
 
 - **Identitet** — artikelnummer, typ, benämning, **Extra benämning** (flerradig fritext, max 2 000 tecken), **Varugrupp**, den skrivskyddade **Momssats** som följer varugruppen, **Artikelkod**, fantomflagga, **Ytbehandling** och **Färg** (fria textfält, max 200 tecken), **Streckkod (EAN)** och aktiv/inaktiv. Streckkoden är tillverkarens kod på förpackningen (EAN/GTIN, 8, 12, 13 eller 14 siffror med rätt kontrollsiffra) och gör att varan hittas när den skannas, se [Skanna](/hjalp/lager#skanna). Samma kod kan bara finnas på en artikel. En kod jämförs som GTIN: en UPC-A-kod med 12 siffror och samma kod som EAN-13 med en inledande nolla (och som GTIN-14 med nollor framför) är samma kod — vid skanning hittas artikeln i vilken form koden än läses, och en annan artikel kan inte få samma kod i en annan form. Koden sparas som du skriver den. Fältet kan också fyllas i med artikelimportens kolumn **EAN**.
 - **Enheter** — grundenhet och inköpsenhet. Försäljningsenheten ställs in på fliken [Försäljning](#fliken-forsaljning).
-- **Vikt & mått** — **Vikt (kg)** och måtten **Längd**, **Bredd** och **Höjd** i millimeter (nettovikt och yttermått, för volym och transport), och **Vikt per meter (kg/m)** — katalogens vikt för balk och standardprofiler (HEA, IPE, UPE, L-profil …), som inte räknas fram ur en densitet (se [Material och densitet](#material-och-densitet)).
+- **Material och form** — vilket **Material** artikeln är gjord av, dess **Form** (plåt, stång, rör eller balk) med måtten i millimeter, och **Vikt per meter (kg/m)** — katalogens vikt för balk och standardprofiler (HEA, IPE, UPE, L-profil …). Nav räknar fram artikelns teoretiska och verkliga vikt ur dem, se [Material och form på artikeln](#material-och-form-pa-artikeln).
+- **Vikt & mått** — **Vikt (kg)** per grundenhet och måtten **Längd**, **Bredd** och **Höjd** i millimeter (nettovikt och yttermått, för volym och transport).
 - **Förpackning** — **Antal per kolli** (i artikelns grundenhet, t.ex. 48 st per pall) och **Kollityp** som väljs ur kollityp-registret under [Grunddata](/hjalp/grunddata) (t.ex. EUR-pall). Används för kolliförslaget vid transportbokning (se punkten **Frakt** nedan).
 - **Frakt** — styr hur artikeln blir kollin på en [försändelse](/hjalp/forsaljning#frakt). Fraktsättet härleds och visas som text överst i sektionen: **Förpackning** när både kollityp och **Antal per kolli** är ifyllda, annars **Egna mått** när artikelns mått finns, annars **Inget fraktsätt** (vikten hamnar då på en rad av typen Övrigt). Fälten är **Kolliart (egna mått)** (Paket eller Pall), **Pallplatser** (ger **Flakmeter** = pallplatser × 0,4 när Flakmeter är tomt), **Flakmeter** och **Stapelbar**.
 - **Kalkyl** — standardkostnad.
@@ -109,7 +110,7 @@ Grunduppgifterna är grupperade i sektioner:
 
 **Historik** under **Försäljningspris (kr)** på fliken [Försäljning](#fliken-forsaljning) och bredvid **Spara standardkostnad** visar hur priset har ändrats: en rad per ändring med **Från och med** (datum och tid) och värdet, nyast först. Alla ändringar kommer med, oavsett om de gjordes på kortet, med **Sätt standardpris**/**Sätt försäljningspris** från en kalkyl, med massändring eller med import. Ett rensat försäljningspris visas som **inget pris**. Historiken för försäljningspriset börjar när funktionen infördes; standardkostnadens har förts sedan lagervärderingen per datum infördes. Tidigare värden är okända.
 
-Identitet, Enheter, Vikt & mått, Förpackning och Frakt sparas tillsammans med knappen **Spara**. Kalkyl och Alternativa enheter är egna block med egna knappar — en linje skiljer blocken åt, och varje knapp sparar blocket ovanför sig. **Spara** skickar bara de fält du har ändrat, så ett värde som ändrats på annat håll under tiden skrivs inte tillbaka. Osparade ändringar visas med *Osparade ändringar* vid knappen, finns kvar om du byter flik till Lager och tillbaka, och lämnar du kortet — även via artikelväljaren i huvudet — frågar Nav först. Byter du **Grundenhet** utan att spara räknas alternativa enheter fortfarande mot den sparade grundenheten; spara först.
+Identitet, Enheter, Material och form, Vikt & mått, Förpackning och Frakt sparas tillsammans med knappen **Spara**. Kalkyl och Alternativa enheter är egna block med egna knappar — en linje skiljer blocken åt, och varje knapp sparar blocket ovanför sig. **Spara** skickar bara de fält du har ändrat, så ett värde som ändrats på annat håll under tiden skrivs inte tillbaka. Osparade ändringar visas med *Osparade ändringar* vid knappen, finns kvar om du byter flik till Lager och tillbaka, och lämnar du kortet — även via artikelväljaren i huvudet — frågar Nav först. Byter du **Grundenhet** utan att spara räknas alternativa enheter fortfarande mot den sparade grundenheten; spara först.
 
 **Momssats** (25/12/6/0 %) är artikelns momssats vid försäljning — fakturarader ärver den som förval. Den kan inte ändras på artikeln utan följer **Varugrupp**: gruppens momssats, eller 25 % för en artikel utan varugrupp. Se [Varugrupper](#varugrupper).
 
@@ -821,11 +822,11 @@ Kolumner: **Artikelnummer**, **Sekvensnr** och **Resurs** är obligatoriska; **S
 - **Fysisk densitet** — materialets verkliga densitet, som ger den verkliga vikten (t.ex. ur en volym från CAD, för frakt och lyft).
 - **Handelsdensitet** — det värde stålhandeln räknar *teoretisk vikt* med när den prissätter och fakturerar per kg. Det är en konvention och inte den verkliga densiteten: kolstål och konstruktionsstål (S235, S355 m.fl., även varmförzinkat) räknas med 7,85, austenitiskt rostfritt (1.4301, 1.4404 m.fl.) med 8,00 fast 1.4301 egentligen väger omkring 7,9, och aluminium med 2,70. Rostfri plåt 0,5 × 2000 × 1000 mm väger därför 8,0 kg i handeln.
 
-Balk och standardprofiler (HEA, IPE, UPE, L-profil …) räknas inte med densitet: katalogens kg/m sparas på artikeln som **Vikt per meter (kg/m)** på fliken [Allmänt](#allmant).
+Balk och standardprofiler (HEA, IPE, UPE, L-profil …) räknas inte med densitet: katalogens kg/m sparas på artikeln som **Vikt per meter (kg/m)** på fliken [Allmänt](#allmant). Vilket material en artikel är gjord av och vad den väger står under [Material och form på artikeln](#material-och-form-pa-artikeln).
 
 En leverantör kan ha en egen handelsdensitet för ett material — fakturans vikt bygger på leverantörens siffra. Nav väljer handelsdensitet i den här ordningen: **leverantörens** för materialet, annars **materialets handelsdensitet**, annars **fysisk densitet**.
 
-Listan kan sökas på benämning, materialnummer, standard och kategori, och filtreras på **Källa** (**FreeCAD** eller **Egna**). Inaktiva material visas med **Visa inaktiva**. Läsa registret får alla med en kontorsbehörighet; lägga till, ändra och hämta från FreeCAD kräver **Artiklar**, och att ta bort ett material kräver administratör.
+Listan kan sökas på benämning, materialnummer, standard och kategori, och filtreras på **Källa** (**FreeCAD** eller **Egna**). Inaktiva material visas med **Visa inaktiva**. Kolumnen **Artiklar** visar hur många artiklar som är gjorda av materialet. Läsa registret får alla med en kontorsbehörighet; lägga till, ändra och hämta från FreeCAD kräver **Artiklar**, och att ta bort ett material kräver administratör.
 
 ### Hämta från FreeCAD
 
@@ -842,9 +843,37 @@ Observera att FreeCAD kallar S355-stålen **S335JR**, **S335JO** och **S335N** (
 
 **+ Nytt material** lägger till ett eget material med **Benämning**, **Materialnummer**, **Standard**, **Kategori**, **Fysisk densitet (kg/dm³)** och **Handelsdensitet (kg/dm³)**. Klicka på ett material i listan för att ändra det. På ett FreeCAD-material visas också bibliotekets **Typ**, och fält du har ändrat märks **Ändrad**.
 
+**Ta bort** i materialets dialog tar bort materialet direkt när ingen artikel är gjord av det. Används det på artiklar säger dialogen hur många och ber dig välja det material artiklarna ska flyttas till — **Flytta och ta bort** flyttar alla artiklarna och tar sedan bort materialet i samma steg. Vill du behålla kopplingarna kan du i stället avmarkera **Aktivt**: materialet står kvar på artiklarna men kan inte väljas på nya.
+
 ### Leverantörernas handelsdensitet
 
 I materialets dialog finns **Leverantörernas handelsdensitet**: välj leverantör, skriv leverantörens handelsdensitet och klicka **Lägg till**; **Ta bort** tar bort den. Det kräver behörigheten **Artiklar** eller **Inköp**.
+
+### Material och form på artikeln
+
+Under **Material och form** på artikelkortets flik [Allmänt](#allmant) väljer du artikelns **Material** ur registret (grupperat per kategori; inaktiva material kan inte väljas, men ett material som inaktiverats efter att det valdes står kvar) och dess **Form**:
+
+| Form | Mått (mm) |
+|---|---|
+| Plåt | **Tjocklek**, **Bredd**, **Längd** |
+| Plattstång | **Bredd**, **Tjocklek**, **Längd per styck** |
+| Rundstång | **Diameter**, **Längd per styck** |
+| Fyrkantstång | **Sida**, **Längd per styck** |
+| Sexkantstång | **Nyckelvidd**, **Längd per styck** |
+| Rundrör | **Ytterdiameter**, **Godstjocklek**, **Längd per styck** |
+| Fyrkant-/rektangelrör | **Bredd**, **Höjd**, **Godstjocklek**, **Ytterradie**, **Innerradie**, **Längd per styck** |
+| Balk/standardprofil | **Längd per styck** — vikten är **Vikt per meter (kg/m)** |
+
+Längden kan lämnas tom när artikeln säljs per meter, per m² eller per kg. Fyrkant- och rektangelrörens hörnradier följer EN 10219-2 när de lämnas tomma: ytterradien är två gånger godstjockleken och innerradien lika med godstjockleken.
+
+Medan du skriver räknar Nav fram:
+
+- **Teoretisk vikt** med materialets handelsdensitet — det handeln prissätter och fakturerar efter. Saknar materialet handelsdensitet räknas den fysiska, och raden säger det.
+- **Verklig vikt** med materialets fysiska densitet.
+
+Vikten visas per meter (plåt per m²) och, när längden är ifylld, per styck. Ett rundrör 60,3 × 3,2 i kolstål väger till exempel 4,506 kg/m teoretiskt. Raden **Verklig vikt per** grundenhet visar vad en grundenhet väger — per meter när grundenheten är **m**, per m² när den är **m2**, per styck när den är **st** — och **Använd som vikt** skriver den i **Vikt (kg)** under Vikt & mått, som sparas med **Spara**. Med andra grundenheter (förp, l …) räknas ingen vikt per enhet. Vikterna sparas inte på artikeln utan räknas om varje gång, så en ändrad densitet i registret syns direkt. Saknas mått som formen behöver, eller är måtten omöjliga (en godstjocklek över halva diametern), säger Nav det och sparar inte förrän det är rättat.
+
+**Kopiera från** → **Information** tar med material och form.
 
 ## Varugrupper
 

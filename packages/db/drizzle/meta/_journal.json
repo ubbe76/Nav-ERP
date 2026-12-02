@@ -1695,6 +1695,13 @@
       "when": 1796217252292,
       "tag": "0241_material_density",
       "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "7",
+      "when": 1796235287882,
+      "tag": "0242_article_material",
+      "breakpoints": true
     }
   ]
 }
