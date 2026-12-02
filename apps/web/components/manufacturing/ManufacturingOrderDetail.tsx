@@ -73,6 +73,7 @@ import { ManufacturingSupplyDialog, ManufacturingSupplyHint } from "./Manufactur
 import { ReplanStructureDialog } from "../planning/ReplanStructureDialog";
 import { PrintButton } from "../documents/PrintButton";
 import { DocumentActionBar } from "../documents/DocumentActionBar";
+import { MaterialMarks } from "./MaterialMarks";
 import { formatStockholmDateTime } from "../../lib/date";
 
 interface ManufacturingOrderDetailProps {
@@ -158,6 +159,9 @@ export function ManufacturingOrderDetail({
     // (materials, due date, status) are the refetch triggers.
   }, [loadCoverage, materials, order.dueDate, order.status, order.updatedAt]);
   const componentLate = coverage?.componentLate ?? order.componentLate === true;
+  // Material sent / Material saknas (KO → TO → inköp etapp 4), the same batch.
+  const materialLate = coverage?.materialLate ?? order.materialLate === true;
+  const materialMissing = coverage?.materialMissing ?? order.materialMissing === true;
   // Opens the specification for the calculation that was just made.
   const [openCalculationId, setOpenCalculationId] = useState<string | null>(null);
   // The toolbar's status actions (Frisläpp, Stäng order, Makulera order) —
@@ -397,6 +401,7 @@ export function ManufacturingOrderDetail({
             <StatusPill status="delayed" label="Halvfabrikat sent" />
           </span>
         )}
+        <MaterialMarks materialLate={materialLate} materialMissing={materialMissing} compact={false} />
         <span>
           Antal: <strong>{Number(order.quantity)}</strong>
         </span>

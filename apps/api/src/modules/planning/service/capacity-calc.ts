@@ -163,6 +163,10 @@ export interface CapacityCellOrder {
   // Pegging (#9): Halvfabrikat sent — a TO that covers one of this order's
   // material needs is late for it (the service computes the set once).
   componentLate: boolean;
+  // Material sent / Material saknas — the order's own material (KO → TO →
+  // inköp etapp 4), the same batch.
+  materialLate: boolean;
+  materialMissing: boolean;
   // Alternativa resurser (#15): Vald för hand; the ordinarie's code when the
   // operation is on an alternative (null on the ordinarie or without
   // alternatives); the förslag (derived at this read, never stored).
@@ -714,7 +718,9 @@ export function computeCapacity(
   // (resourceSuggestions in resource-suggestions.ts) — on the cells and in
   // the summary; left out = none.
   // componentLateOrders: the orders with Halvfabrikat sent (pegging #9),
-  // computed by the service in one batch; left out = none.
+  // computed by the service in one batch; left out = none. The same for
+  // materialLateOrders/materialMissingOrders (Material sent / Material
+  // saknas, the TO's own material — KO → TO → inköp etapp 4).
   options: {
     today: string;
     weeks: number;
@@ -726,6 +732,8 @@ export function computeCapacity(
     queueDays?: number;
     resourceSuggestions?: ResourceSuggestion[];
     componentLateOrders?: ReadonlySet<string>;
+    materialLateOrders?: ReadonlySet<string>;
+    materialMissingOrders?: ReadonlySet<string>;
   }
 ): CapacityResult {
   const offDays = options.offDays ?? new Set<string>();
@@ -893,6 +901,8 @@ export function computeCapacity(
         planLocked: operation.planLocked ?? false,
         late: statusByOrder.get(operation.manufacturingOrderId)?.late ?? false,
         componentLate: options.componentLateOrders?.has(operation.manufacturingOrderId) ?? false,
+        materialLate: options.materialLateOrders?.has(operation.manufacturingOrderId) ?? false,
+        materialMissing: options.materialMissingOrders?.has(operation.manufacturingOrderId) ?? false,
         resourceLocked: operation.resourceLocked ?? false,
         ordinaryWorkCenterCode: ordinaryCodeOf(operation),
         suggestion: suggestionByOperation.get(operation.moOperationId) ?? null,

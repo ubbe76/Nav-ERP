@@ -1,6 +1,8 @@
 import {
   ALERT_ITEMS_LIMIT,
   BANK_UNRECONCILED_DAYS,
+  SALES_ORDER_RISK_CAUSE_LABELS,
+  type SalesOrderRiskCause,
   type AlertGroup,
   type AlertItem,
   type AlertKind,
@@ -63,6 +65,26 @@ export interface AlertPlanningReader {
   // deliveryOutlooks through planning/service/delivery-risk.ts) — the same
   // orders as the kundorder list's filter.
   deliveryRiskOrders(): Promise<AlertDeliveryRiskOrder[]>;
+  // Inköp kommer för sent för behovet: the planning service's
+  // needLatePurchaseOrders — the same orders as the IO list's filter
+  // need_late. Optional for the fixtures' readers: left out = none.
+  needLatePurchaseOrders?(): Promise<AlertNeedLatePurchaseOrder[]>;
+}
+
+export interface AlertNeedLatePurchaseOrder {
+  purchaseOrderId: string;
+  orderNumber: string;
+  supplierName: string;
+  lateRows: number;
+  daysLate: number;
+  earliestNeed: string | null;
+}
+
+// "2 rader · upp till 5 arbetsdagar för sent · behövs från 2026-11-24". Pure.
+export function needLateText(o: Pick<AlertNeedLatePurchaseOrder, "lateRows" | "daysLate" | "earliestNeed">): string {
+  const rows = `${o.lateRows} ${o.lateRows === 1 ? "rad" : "rader"}`;
+  const days = o.daysLate > 0 ? `${o.lateRows > 1 ? "upp till " : ""}${o.daysLate} ${o.daysLate === 1 ? "arbetsdag" : "arbetsdagar"} för sent` : "för sent";
+  return `${rows} · ${days}${o.earliestNeed ? ` · behövs ${o.lateRows > 1 ? "från " : ""}${o.earliestNeed}` : ""}`;
 }
 
 // What the row text reads of the order's outlook (OrderOutlook satisfies it).
@@ -76,12 +98,13 @@ export interface AlertDeliveryRiskOrder {
     promisedDate: string | null;
     estimatedDeliveryDate: string | null;
     counts: { uncovered: number };
+    riskCause: SalesOrderRiskCause | null;
   };
 }
 
-// Why the order is at risk, worst first: Saknar täckning, Sen, else
-// Halvfabrikat sent (the only way an order that is not late itself is at
-// risk). Pure.
+// Why the order is at risk, worst first: Saknar täckning, Sen, else the
+// cause below its rows — Material saknas, Halvfabrikat sent or Material
+// sent (KO → TO → inköp etapp 4). Pure.
 export function deliveryRiskText(outlook: AlertDeliveryRiskOrder["outlook"]): string {
   const promised = outlook.promisedDate ? `lovat ${outlook.promisedDate}` : null;
   if (outlook.status === "uncovered") {
@@ -92,7 +115,8 @@ export function deliveryRiskText(outlook: AlertDeliveryRiskOrder["outlook"]): st
     if (outlook.estimatedDeliveryDate === null) return promised ? `${late} · ${promised}` : late;
     return `${late} · beräknad leverans ${outlook.estimatedDeliveryDate}${promised ? ` (${promised})` : ""}`;
   }
-  return promised ? `Halvfabrikat sent · ${promised}` : "Halvfabrikat sent";
+  const cause = SALES_ORDER_RISK_CAUSE_LABELS[outlook.riskCause ?? "component_late"];
+  return promised ? `${cause} · ${promised}` : cause;
 }
 
 export interface AlertSettingsReader {
@@ -269,6 +293,26 @@ export function createAlertsService(deps: {
         secondary: `${PURCHASE_ORDER_STATUS_LABELS[r.status]} · ${daysLateText(r.earliestDate, today)} · leveransdatum ${r.earliestDate}`,
         date: r.earliestDate,
       }));
+    },
+
+    // Till på inköpsordern: by the earliest need a late row misses.
+    async purchase_order_need_late() {
+      const orders = (await planning.needLatePurchaseOrders?.()) ?? [];
+      return orders
+        .map((o) => ({
+          key: o.purchaseOrderId,
+          severity: "yellow" as const,
+          href: `/inkop/ordrar/${o.purchaseOrderId}`,
+          primary: `${o.orderNumber} ${o.supplierName}`,
+          secondary: needLateText(o),
+          date: o.earliestNeed,
+        }))
+        .sort(
+          (a, b) =>
+            (a.date === null ? 1 : 0) - (b.date === null ? 1 : 0) ||
+            (a.date ?? "").localeCompare(b.date ?? "") ||
+            a.primary.localeCompare(b.primary, "sv")
+        );
     },
 
     // Sen exactly as the TO list and the TO card show it: the planning

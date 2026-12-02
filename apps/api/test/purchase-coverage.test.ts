@@ -180,3 +180,12 @@ describe("endsStep / uniqueEnds", () => {
     expect(uniqueEnds([stock, so("KO-10", "b"), so("KO-9", "a"), stock, so("KO-9", "a")]).map((e) => e.orderNumber)).toEqual(["KO-9", "KO-10", null]);
   });
 });
+
+describe("the alert Inköp som kommer för sent för behovet — its row text", () => {
+  it("rows, working days late and the earliest need; 'upp till' and 'från' only with several rows", async () => {
+    const { needLateText } = await import("../src/modules/alerts/service/alerts.service.js");
+    expect(needLateText({ lateRows: 1, daysLate: 3, earliestNeed: "2030-03-05" })).toBe("1 rad · 3 arbetsdagar för sent · behövs 2030-03-05");
+    expect(needLateText({ lateRows: 2, daysLate: 1, earliestNeed: "2030-03-05" })).toBe("2 rader · upp till 1 arbetsdag för sent · behövs från 2030-03-05");
+    expect(needLateText({ lateRows: 1, daysLate: 0, earliestNeed: null })).toBe("1 rad · för sent");
+  });
+});

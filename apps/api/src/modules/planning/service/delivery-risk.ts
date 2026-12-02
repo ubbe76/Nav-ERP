@@ -18,8 +18,8 @@ export interface DeliveryRiskOrder {
   outlook: OrderOutlook;
 }
 
-const listOutlook = ({ status, daysLate, atRisk }: OrderOutlook): SalesOrderListOutlook | null =>
-  status === "none" ? null : { status, daysLate, atRisk };
+const listOutlook = ({ status, daysLate, atRisk, riskCause }: OrderOutlook): SalesOrderListOutlook | null =>
+  status === "none" ? null : { status, daysLate, atRisk, riskCause };
 
 export function createDeliveryRiskReader(planning: DeliveryRiskSource) {
   // Leverans i fara: the open orders whose outlook is atRisk — the planning

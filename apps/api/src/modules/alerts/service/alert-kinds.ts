@@ -155,6 +155,18 @@ export const ALERT_KIND_CATALOG: readonly AlertKindDef[] = [
     listHref: "/inkop/ordrar?status=late",
     area: "inkop",
   },
+  // Inköp kommer för sent för behovet (KO → TO → inköp etapp 4): an open
+  // inköpsorder with a row that comes after what it covers needs it — the
+  // IO card's Till, forward-looking where Försenade inköpsordrar only sees
+  // passed dates. The list filtered on the same orders (need_late).
+  {
+    kind: "purchase_order_need_late",
+    label: "Inköp som kommer för sent för behovet",
+    severity: "yellow",
+    rule: ["inkop"],
+    listHref: "/inkop/ordrar?status=need_late",
+    area: "inkop",
+  },
   {
     kind: "manufacturing_order_late",
     label: "Sena tillverkningsordrar",

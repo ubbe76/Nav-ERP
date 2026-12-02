@@ -211,18 +211,18 @@ describe("deliveryOutlook on the list's rows", () => {
     const listed = await list("?withOutlook=true");
     const outlook = (o: { id: string }) => listed.rows.find((r) => r.id === o.id)!.deliveryOutlook;
     expect(listed.total).toBe(7);
-    expect(outlook(w.short)).toEqual({ status: "uncovered", daysLate: 0, atRisk: true });
-    expect(outlook(w.shortLate)).toEqual({ status: "uncovered", daysLate: 0, atRisk: true });
-    expect(outlook(w.shortUndated)).toEqual({ status: "uncovered", daysLate: 0, atRisk: true });
+    expect(outlook(w.short)).toEqual({ status: "uncovered", daysLate: 0, atRisk: true, riskCause: null });
+    expect(outlook(w.shortLate)).toEqual({ status: "uncovered", daysLate: 0, atRisk: true, riskCause: null });
+    expect(outlook(w.shortUndated)).toEqual({ status: "uncovered", daysLate: 0, atRisk: true, riskCause: null });
     // Promised three days ago but on the shelf: the lists' Sen, not at risk.
-    expect(outlook(w.lateCovered)).toEqual({ status: "on_time", daysLate: 0, atRisk: false });
-    expect(outlook(w.onTime)).toEqual({ status: "on_time", daysLate: 0, atRisk: false });
+    expect(outlook(w.lateCovered)).toEqual({ status: "on_time", daysLate: 0, atRisk: false, riskCause: null });
+    expect(outlook(w.onTime)).toEqual({ status: "on_time", daysLate: 0, atRisk: false, riskCause: null });
     expect(outlook(w.quote)).toBeNull();
     expect(outlook(w.delivered)).toBeNull();
     // The filtered list carries the same mark as the plain one.
     const filtered = await list("?status=delivery_risk&withOutlook=true");
     expect(filtered.rows).toHaveLength(3);
-    for (const row of filtered.rows) expect(row.deliveryOutlook).toEqual({ status: "uncovered", daysLate: 0, atRisk: true });
+    for (const row of filtered.rows) expect(row.deliveryOutlook).toEqual({ status: "uncovered", daysLate: 0, atRisk: true, riskCause: null });
     // The offert list: nothing.
     expect((await list("?kind=quote&withOutlook=true")).rows.map((r) => r.deliveryOutlook)).toEqual([null]);
   });
@@ -305,7 +305,7 @@ describe("listSalesOrders and its DeliveryRiskReader", () => {
     const b = await order({});
     const quote = await order({ status: "quote" });
     const calls: string[] = [];
-    const mark: SalesOrderListOutlook = { status: "late", daysLate: 2, atRisk: true };
+    const mark: SalesOrderListOutlook = { status: "late", daysLate: 2, atRisk: true, riskCause: null };
     const reader: DeliveryRiskReader = {
       deliveryRiskOutlooks: async () => {
         calls.push("risk");
@@ -313,7 +313,7 @@ describe("listSalesOrders and its DeliveryRiskReader", () => {
       },
       outlookByOrder: async (orderIds) => {
         calls.push(`page:${[...orderIds].sort().join(",")}`);
-        return new Map([[b.id, { status: "on_time", daysLate: 0, atRisk: false }]]);
+        return new Map([[b.id, { status: "on_time", daysLate: 0, atRisk: false, riskCause: null }]]);
       },
     };
     const svc = service(createSalesRepository(db), reader);
@@ -325,7 +325,7 @@ describe("listSalesOrders and its DeliveryRiskReader", () => {
     calls.length = 0;
     const plain = await svc.listSalesOrders(query({ withOutlook: "true" }));
     expect(calls).toEqual([`page:${[a.id, b.id].sort().join(",")}`]);
-    expect(plain.rows.find((r) => r.id === b.id)!.deliveryOutlook).toEqual({ status: "on_time", daysLate: 0, atRisk: false });
+    expect(plain.rows.find((r) => r.id === b.id)!.deliveryOutlook).toEqual({ status: "on_time", daysLate: 0, atRisk: false, riskCause: null });
     // Absent from the reader's answer, and a quote: no mark.
     expect(plain.rows.find((r) => r.id === a.id)!.deliveryOutlook).toBeNull();
     expect(plain.rows.find((r) => r.id === quote.id)!.deliveryOutlook).toBeNull();

@@ -29,7 +29,7 @@ function alloc(
   quantity: number,
   rawReadyDate: string | null,
   shipDate: string | null,
-  extra: Partial<Pick<OutlookAllocation, "isDraft" | "componentLate">> = {},
+  extra: Partial<Pick<OutlookAllocation, "isDraft" | "componentLate" | "materialLate" | "materialMissing">> = {},
   offDays: ReadonlySet<string> = NO_HOLIDAYS,
 ): OutlookAllocation {
   const readyDate = kind === "stock" ? TODAY : pegReadyDate(rawReadyDate, TODAY);
@@ -42,6 +42,8 @@ function alloc(
     ...pegLateness({ kind, readyDate }, shipDate, offDays),
     isDraft: false,
     componentLate: false,
+    materialLate: false,
+    materialMissing: false,
     ...extra,
   };
 }
@@ -200,13 +202,17 @@ describe("outlookRow — dates", () => {
 });
 
 describe("isAtRisk (S18)", () => {
-  it("late, uncovered or Halvfabrikat sent — never Tillgång utan datum alone", () => {
-    expect(isAtRisk({ status: "late", componentLate: false })).toBe(true);
-    expect(isAtRisk({ status: "uncovered", componentLate: false })).toBe(true);
-    expect(isAtRisk({ status: "undated", componentLate: false })).toBe(false);
-    expect(isAtRisk({ status: "on_time", componentLate: false })).toBe(false);
-    expect(isAtRisk({ status: "on_time", componentLate: true })).toBe(true);
-    expect(isAtRisk({ status: "undated", componentLate: true })).toBe(true);
+  const risk = (status: OutlookRow["status"], flags: Partial<Pick<OutlookRow, "componentLate" | "materialLate" | "materialMissing">> = {}) =>
+    isAtRisk({ status, componentLate: false, materialLate: false, materialMissing: false, ...flags });
+  it("late, uncovered, Halvfabrikat sent, Material sent or Material saknas — never Tillgång utan datum alone", () => {
+    expect(risk("late")).toBe(true);
+    expect(risk("uncovered")).toBe(true);
+    expect(risk("undated")).toBe(false);
+    expect(risk("on_time")).toBe(false);
+    expect(risk("on_time", { componentLate: true })).toBe(true);
+    expect(risk("undated", { componentLate: true })).toBe(true);
+    expect(risk("on_time", { materialLate: true })).toBe(true);
+    expect(risk("on_time", { materialMissing: true })).toBe(true);
   });
 
   it("the row is at risk when a TO covering it has Halvfabrikat sent, although its own plan is on time", () => {
@@ -228,9 +234,10 @@ describe("orderOutlook", () => {
       status: "none",
       daysLate: 0,
       atRisk: false,
+      riskCause: null,
       promisedDate: "2030-03-14",
       estimatedDeliveryDate: null,
-      counts: { late: 0, uncovered: 0, undated: 0, componentLate: 0 },
+      counts: { late: 0, uncovered: 0, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 },
     });
   });
 
@@ -251,9 +258,10 @@ describe("orderOutlook", () => {
       status: "late",
       daysLate: 4, // Wed 13 → Tue 19
       atRisk: true,
+      riskCause: null, // late itself
       promisedDate: "2030-03-12",
       estimatedDeliveryDate: "2030-03-20", // deliver(Tue 19)
-      counts: { late: 2, uncovered: 0, undated: 0, componentLate: 1 },
+      counts: { late: 2, uncovered: 0, undated: 0, componentLate: 1, materialLate: 0, materialMissing: 0 },
     });
   });
 
@@ -268,14 +276,32 @@ describe("orderOutlook", () => {
       status: "uncovered",
       estimatedDeliveryDate: null,
       atRisk: true,
-      counts: { late: 1, uncovered: 1, undated: 0, componentLate: 0 },
+      counts: { late: 1, uncovered: 1, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 },
     });
     expect(orderOutlook([onTime(), undated()], PROMISED)).toMatchObject({ status: "undated", atRisk: false, estimatedDeliveryDate: null });
   });
 
   it("at risk on Halvfabrikat sent alone", () => {
     const o = orderOutlook([row([alloc("manufacturing_order", 10, "2030-03-08", SHIP, { componentLate: true })])], PROMISED);
-    expect(o).toMatchObject({ status: "on_time", atRisk: true, counts: { late: 0, uncovered: 0, undated: 0, componentLate: 1 } });
+    expect(o).toMatchObject({
+      status: "on_time",
+      atRisk: true,
+      riskCause: "component_late",
+      counts: { late: 0, uncovered: 0, undated: 0, componentLate: 1, materialLate: 0, materialMissing: 0 },
+    });
+  });
+
+  it("at risk on Material sent or Material saknas below a row — the worst cause names it", () => {
+    const covered = (extra: Parameters<typeof alloc>[4]) => row([alloc("manufacturing_order", 10, "2030-03-08", SHIP, extra)]);
+    expect(covered({ materialLate: true })).toMatchObject({ status: "on_time", materialLate: true, atRisk: true });
+    expect(orderOutlook([covered({ materialLate: true })], PROMISED)).toMatchObject({ atRisk: true, riskCause: "material_late" });
+    expect(orderOutlook([covered({ materialLate: true }), covered({ componentLate: true })], PROMISED).riskCause).toBe("component_late");
+    expect(orderOutlook([covered({ componentLate: true, materialMissing: true })], PROMISED)).toMatchObject({
+      riskCause: "material_missing",
+      counts: { componentLate: 1, materialLate: 0, materialMissing: 1 },
+    });
+    // Sen or Saknar täckning on the order's own rows say it themselves.
+    expect(orderOutlook([covered({ materialLate: true }), late("2030-03-15")], PROMISED)).toMatchObject({ status: "late", riskCause: null });
   });
 });
 
@@ -288,6 +314,8 @@ describe("configuredRowCoverage (S19)", () => {
     received,
     readyDate,
     componentLate,
+    materialLate: false,
+    materialMissing: false,
   });
   const coverage = (quantityOrdered: number, quantityDelivered: number, linkedOrders: OutlookLinkedOrder[], shipDate: string | null = SHIP) =>
     configuredRowCoverage({ today: TODAY, promisedShipDate: shipDate, quantityOrdered, quantityDelivered, linkedOrders, offDays: NO_HOLIDAYS });

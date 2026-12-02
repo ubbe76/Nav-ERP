@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { articleSuppliers, db, manufacturingOrders, permissionGroups, purchaseOrderRows, purchaseOrders, suppliers } from "@navet/db";
-import { createArticleSchema, createWorkCenterSchema } from "@navet/shared";
+import { createArticleSchema, createWorkCenterSchema, type AlertsResponse } from "@navet/shared";
 import { buildApp } from "../src/app.js";
 import { createAuthRepository } from "../src/modules/auth/repository/auth.repository.js";
 import { createAuthService } from "../src/modules/auth/service/auth.service.js";
@@ -224,6 +224,17 @@ describe("Till på inköpsordern — GET /purchase-orders/:id/coverage", () => {
       expect(row.targets.every((t) => t.late && t.daysLate > 0)).toBe(true);
     }
     expect(await filtered()).toEqual({ ids: [w.plateIo.id], total: 1 });
+    // The alert Inköp som kommer för sent för behovet: the same order (KO → TO → inköp etapp 4).
+    const alerts = await inject(w.admin.cookie, "GET", "/api/v1/alerts?kinds=purchase_order_need_late");
+    expect(alerts.statusCode).toBe(200);
+    const [group] = (alerts.json() as AlertsResponse).groups;
+    expect([group!.kind, group!.area, group!.listHref, group!.count]).toEqual(["purchase_order_need_late", "inkop", "/inkop/ordrar?status=need_late", 1]);
+    expect(group!.items[0]).toMatchObject({
+      key: w.plateIo.id,
+      href: `/inkop/ordrar/${w.plateIo.id}`,
+      primary: `${w.plateIo.orderNumber} Plåtgrossisten AB`,
+      secondary: expect.stringMatching(/^3 rader · upp till \d+ arbetsdagar för sent · behövs från \d{4}-\d{2}-\d{2}$/),
+    });
     // With another status in the same filter, both apply.
     const draftOnly = await inject(w.admin.cookie, "GET", "/api/v1/purchase-orders?status=need_late,confirmed");
     expect(draftOnly.json().total).toBe(0);

@@ -118,7 +118,13 @@ describe("GET /alerts", () => {
     const res = await app.inject({ url: "/api/v1/alerts", headers: { cookie: await userCookie(["inkop"]) } });
     expect(res.statusCode).toBe(200);
     const body = res.json() as AlertsResponse;
-    expect(body.groups.map((g) => g.kind)).toEqual(["supplier_invoice_due", "purchase_order_late", "purchase_needed", "invoice_scans_pending"]);
+    expect(body.groups.map((g) => g.kind)).toEqual([
+      "supplier_invoice_due",
+      "purchase_order_late",
+      "purchase_order_need_late",
+      "purchase_needed",
+      "invoice_scans_pending",
+    ]);
   });
 
   it("lets a read-only account read it", async () => {
@@ -132,6 +138,7 @@ describe("GET /alerts", () => {
       "sales_order_late",
       "sales_order_delivery_risk",
       "purchase_order_late",
+      "purchase_order_need_late",
       "purchase_needed",
       "invoice_scans_pending",
     ]);

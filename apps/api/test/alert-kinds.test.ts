@@ -37,6 +37,7 @@ describe("the catalog", () => {
       "sales_order_late",
       "sales_order_delivery_risk",
       "purchase_order_late",
+      "purchase_order_need_late",
       "manufacturing_order_late",
       "purchase_needed",
       "invoice_scans_pending",
@@ -79,7 +80,13 @@ describe("visibleKinds", () => {
   });
 
   it("Inköp alone gives the purchase kinds only", () => {
-    expect(visibleKinds(user(["inkop"]))).toEqual(["supplier_invoice_due", "purchase_order_late", "purchase_needed", "invoice_scans_pending"]);
+    expect(visibleKinds(user(["inkop"]))).toEqual([
+      "supplier_invoice_due",
+      "purchase_order_late",
+      "purchase_order_need_late",
+      "purchase_needed",
+      "invoice_scans_pending",
+    ]);
   });
 
   it("Försäljning gives the customer kinds, Tillverkning the TO kinds, Lager the stock kind", () => {
@@ -115,6 +122,7 @@ describe("visibleKinds", () => {
     expect(visibleKinds({ role: "supervisor", permissions: effectivePermissions("supervisor", ["inkop"]) })).toEqual([
       "supplier_invoice_due",
       "purchase_order_late",
+      "purchase_order_need_late",
       "purchase_needed",
       "invoice_scans_pending",
     ]);

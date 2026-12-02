@@ -735,6 +735,8 @@ describe("buildStructureTree — a kundorder at the top", () => {
     daysLate: 0,
     isDraft: false,
     componentLate: false,
+    materialLate: false,
+    materialMissing: false,
     ...extra,
   });
   const deliver = (ship: string) => ship;

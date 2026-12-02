@@ -45,6 +45,7 @@ import type {
   ProductionGroup,
   ResourceSuggestionRow,
 } from "../../lib/types";
+import { MaterialMarks } from "../manufacturing/MaterialMarks";
 import styles from "./BelaggningPageClient.module.css";
 
 // Byt till X: who may switch (Tillverkning, like Flytta/Planera) and what to do
@@ -997,6 +998,7 @@ function ExpansionRow({
                     <StatusPill status="delayed" label="Halvfabrikat sent" compact />
                   </span>
                 )}
+                <MaterialMarks materialLate={o.materialLate} materialMissing={o.materialMissing} />
                 {o.planLocked && (
                   <span className={styles.lockedBadge}>
                     <Lock size={12} aria-hidden="true" />

@@ -134,7 +134,18 @@ export interface SalesOrderListOutlook {
   status: SalesOrderOutlookStatus;
   daysLate: number; // working days, the largest among the rows; 0 unless late
   atRisk: boolean;
+  // Why an order that is neither Sen nor Saknar täckning is at risk — the
+  // worst cause below its rows (KO → TO → inköp etapp 4); null otherwise.
+  riskCause: SalesOrderRiskCause | null;
 }
+// Worst first: material nothing covers, a halvfabrikat late, an inköp late.
+export const SALES_ORDER_RISK_CAUSES = ["material_missing", "component_late", "material_late"] as const;
+export type SalesOrderRiskCause = (typeof SALES_ORDER_RISK_CAUSES)[number];
+export const SALES_ORDER_RISK_CAUSE_LABELS: Record<SalesOrderRiskCause, string> = {
+  material_missing: "Material saknas",
+  component_late: "Halvfabrikat sent",
+  material_late: "Material sent",
+};
 
 // The mark as text — the list's CSV column Leveransläge. The web's pill uses
 // the same words (apps/web/lib/deliveryRisk.ts, web-delivery-risk.test.ts).
@@ -146,9 +157,10 @@ export function salesOrderOutlookText(outlook: SalesOrderListOutlook | null): st
     case "late":
       return outlook.daysLate > 0 ? `Sen ${outlook.daysLate} ${outlook.daysLate === 1 ? "dag" : "dagar"}` : "Sen";
     default:
-      // Halvfabrikat sent is the one way an order that is not late itself is
-      // at risk.
-      return outlook.atRisk ? "Halvfabrikat sent" : outlook.status === "undated" ? "Tillgång utan datum" : "I tid";
+      // An order that is not late itself is at risk through what is below
+      // its rows: Material saknas, Halvfabrikat sent or Material sent.
+      if (outlook.atRisk) return SALES_ORDER_RISK_CAUSE_LABELS[outlook.riskCause ?? "component_late"];
+      return outlook.status === "undated" ? "Tillgång utan datum" : "I tid";
   }
 }
 

@@ -12,6 +12,7 @@ export const ALERT_KINDS = [
   "sales_order_late",
   "sales_order_delivery_risk",
   "purchase_order_late",
+  "purchase_order_need_late",
   "manufacturing_order_late",
   "purchase_needed",
   "manufacture_needed",

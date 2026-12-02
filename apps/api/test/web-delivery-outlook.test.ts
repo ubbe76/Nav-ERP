@@ -5,6 +5,7 @@ import {
   OUTLOOK_ORDER_STATUSES,
   allocationHref,
   allocationText,
+  belowMarks,
   headLine,
   outlookDate,
   outlookLabel,
@@ -22,9 +23,10 @@ const outlook = (over: Partial<OrderOutlook> = {}): OrderOutlook => ({
   status: "on_time",
   daysLate: 0,
   atRisk: false,
+  riskCause: null,
   promisedDate: "2026-12-04",
   estimatedDeliveryDate: "2026-12-04",
-  counts: { late: 0, uncovered: 0, undated: 0, componentLate: 0 },
+  counts: { late: 0, uncovered: 0, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 },
   ...over,
 });
 const allocation = (over: Partial<OutlookAllocation> = {}): OutlookAllocation => ({
@@ -38,6 +40,8 @@ const allocation = (over: Partial<OutlookAllocation> = {}): OutlookAllocation =>
   daysLate: 0,
   isDraft: false,
   componentLate: false,
+  materialLate: false,
+  materialMissing: false,
   ...over,
 });
 
@@ -84,11 +88,11 @@ describe("headLine", () => {
   it("in time, uncovered, undated — and nothing for an order without an outlook", () => {
     expect(headLine(outlook(), TODAY)).toEqual({ text: "Leverans i tid (lovat 4 dec)", tone: "draft" });
     expect(headLine(outlook({ promisedDate: null, estimatedDeliveryDate: null }), TODAY)!.text).toBe("Leverans i tid");
-    expect(headLine(outlook({ status: "uncovered", counts: { late: 0, uncovered: 1, undated: 0, componentLate: 0 } }), TODAY)).toEqual({
+    expect(headLine(outlook({ status: "uncovered", counts: { late: 0, uncovered: 1, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 } }), TODAY)).toEqual({
       text: "Saknar täckning på 1 rad",
       tone: "stopped",
     });
-    expect(headLine(outlook({ status: "uncovered", counts: { late: 1, uncovered: 2, undated: 0, componentLate: 0 } }), TODAY)!.text).toBe("Saknar täckning på 2 rader");
+    expect(headLine(outlook({ status: "uncovered", counts: { late: 1, uncovered: 2, undated: 0, componentLate: 0, materialLate: 0, materialMissing: 0 } }), TODAY)!.text).toBe("Saknar täckning på 2 rader");
     expect(headLine(outlook({ status: "undated" }), TODAY)).toEqual({ text: "Kan inte beräknas — tillgång utan datum", tone: "delayed" });
     expect(headLine(outlook({ status: "none" }), TODAY)).toBeNull();
   });
@@ -108,6 +112,10 @@ describe("allocationText", () => {
     });
     expect(allocationText(allocation({ kind: "purchase_order", documentNumber: "IO-89", readyDate: null, undated: true }), "3 st", TODAY).detail).toBe("3 st · saknar datum");
     expect(allocationText(allocation({ componentLate: true }), "5 st", TODAY).detail).toBe("5 st · klar 3 dec · halvfabrikat sent");
+    // Below the TO (KO → TO → inköp etapp 4), worst first.
+    expect(allocationText(allocation({ materialLate: true, materialMissing: true }), "5 st", TODAY).detail).toBe(
+      "5 st · klar 3 dec · material saknas · material sent"
+    );
     expect(uncoveredText("4 st")).toBe("Saknas 4 st");
   });
 
@@ -115,6 +123,27 @@ describe("allocationText", () => {
     expect(allocationHref({ kind: "manufacturing_order", documentId: "m" })).toBe("/tillverkning/ordrar/m");
     expect(allocationHref({ kind: "purchase_order", documentId: "p" })).toBe("/inkop/ordrar/p");
     expect(allocationHref({ kind: "stock", documentId: null })).toBeNull();
+  });
+});
+
+describe("the marks below a row", () => {
+  it("worst first: Material saknas, Halvfabrikat sent, Material sent — from a row's flags or an order's counts", () => {
+    expect(belowMarks({ componentLate: false, materialLate: false, materialMissing: false })).toEqual([]);
+    expect(belowMarks({ componentLate: true, materialLate: true, materialMissing: true })).toEqual(["Material saknas", "Halvfabrikat sent", "Material sent"]);
+    expect(belowMarks({ componentLate: 0, materialLate: 2, materialMissing: 0 })).toEqual(["Material sent"]);
+  });
+
+  it("the TO list, Beläggning and the TO card show Material sent / Material saknas beside Halvfabrikat sent", () => {
+    const read = (path: string) => readFileSync(fileURLToPath(new URL(`../../web/${path}`, import.meta.url)), "utf8");
+    expect(read("components/manufacturing/ManufacturingOrdersPageClient.tsx")).toContain(
+      "<MaterialMarks materialLate={order.materialLate} materialMissing={order.materialMissing} />"
+    );
+    expect(read("components/planning/BelaggningPageClient.tsx")).toContain("<MaterialMarks materialLate={o.materialLate} materialMissing={o.materialMissing} />");
+    expect(read("components/manufacturing/ManufacturingOrderDetail.tsx")).toContain(
+      "<MaterialMarks materialLate={materialLate} materialMissing={materialMissing} compact={false} />"
+    );
+    expect(read("components/sales/DeliveryOutlook.tsx")).toContain("belowMarks(state.outlook.counts)");
+    expect(read("components/sales/DeliveryOutlook.tsx")).toContain("belowMarks(outlookRow)");
   });
 });
 

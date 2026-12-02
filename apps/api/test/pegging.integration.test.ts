@@ -304,6 +304,8 @@ describe("the chain product → halvfabrikat → raw material", () => {
       goesTo: [],
       surplus: 0,
       componentLate: false,
+      materialLate: false,
+      materialMissing: false,
       moves: [],
     });
     expect((await mfgService.getManufacturingOrder(parent.id))?.componentLate).toBe(false);
@@ -340,6 +342,8 @@ describe("the chain product → halvfabrikat → raw material", () => {
       goesTo: [],
       surplus: 0,
       componentLate: false,
+      materialLate: false,
+      materialMissing: false,
       moves: [],
     });
     expect((await mfgService.getManufacturingOrder(parent.id))?.componentLate).toBe(false);

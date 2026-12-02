@@ -32,6 +32,7 @@ import { plannedDateLabel } from "../../lib/planning";
 import { useCan, useCanOpen } from "../PermissionsProvider";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { useNewFromQuery } from "../../lib/useNewFromQuery";
+import { MaterialMarks } from "./MaterialMarks";
 
 const BULK_ACTIONS: OrderAction[] = ["release", "close", "cancel"];
 
@@ -323,6 +324,7 @@ export function ManufacturingOrdersPageClient({
                       <StatusPill status="delayed" label="Halvfabrikat sent" compact />
                     </span>
                   )}
+                  <MaterialMarks materialLate={order.materialLate} materialMissing={order.materialMissing} />
                 </span>
               );
             }
