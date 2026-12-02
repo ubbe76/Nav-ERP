@@ -78,15 +78,17 @@ export function statusListParam<T extends readonly [string, ...string[]]>(values
 // takes "late" — Sen, derived when the list is read by the same rule as
 // Aviseringarna, never a stored status. The TO list also takes
 // "component_late" — Halvfabrikat sent (pegging #9) — and the kundorder list
-// "delivery_risk" — Leverans i fara (leveransläget), both derived the same
-// way. splitLateFilter separates the pseudo statuses from the real ones;
+// "delivery_risk" — Leverans i fara (leveransläget), and the inköpsorder list
+// "need_late" — Kommer för sent för behovet (Till på IO:n, KO → TO → inköp
+// etapp 3), all derived the same way. splitLateFilter separates the pseudo statuses from the real ones;
 // given together, all apply. A list that does not take a pseudo status never
 // sees it (its schema refuses the value) and ignores the flag.
 export const LATE_FILTER = "late";
 export const COMPONENT_LATE_FILTER = "component_late";
 export const DELIVERY_RISK_FILTER = "delivery_risk";
-type PseudoStatus = typeof LATE_FILTER | typeof COMPONENT_LATE_FILTER | typeof DELIVERY_RISK_FILTER;
-const PSEUDO_STATUSES: ReadonlySet<string> = new Set([LATE_FILTER, COMPONENT_LATE_FILTER, DELIVERY_RISK_FILTER]);
+export const NEED_LATE_FILTER = "need_late";
+type PseudoStatus = typeof LATE_FILTER | typeof COMPONENT_LATE_FILTER | typeof DELIVERY_RISK_FILTER | typeof NEED_LATE_FILTER;
+const PSEUDO_STATUSES: ReadonlySet<string> = new Set([LATE_FILTER, COMPONENT_LATE_FILTER, DELIVERY_RISK_FILTER, NEED_LATE_FILTER]);
 export function orderStatusListParam<T extends readonly [string, ...string[]]>(values: T) {
   return statusListParam([...values, LATE_FILTER] as unknown as readonly [T[number] | typeof LATE_FILTER, ...(T[number] | typeof LATE_FILTER)[]]);
 }
@@ -100,15 +102,21 @@ export function salesOrderStatusListParam<T extends readonly [string, ...string[
   type Value = T[number] | typeof LATE_FILTER | typeof DELIVERY_RISK_FILTER;
   return statusListParam([...values, LATE_FILTER, DELIVERY_RISK_FILTER] as unknown as readonly [Value, ...Value[]]);
 }
+// The inköpsorder list: the real statuses plus Sen and Kommer för sent för behovet.
+export function purchaseOrderStatusListParam<T extends readonly [string, ...string[]]>(values: T) {
+  type Value = T[number] | typeof LATE_FILTER | typeof NEED_LATE_FILTER;
+  return statusListParam([...values, LATE_FILTER, NEED_LATE_FILTER] as unknown as readonly [Value, ...Value[]]);
+}
 export function splitLateFilter<S extends string>(
   status: readonly (S | PseudoStatus)[] | undefined
-): { statuses: S[] | undefined; late: boolean; componentLate: boolean; deliveryRisk: boolean } {
-  if (!status) return { statuses: undefined, late: false, componentLate: false, deliveryRisk: false };
+): { statuses: S[] | undefined; late: boolean; componentLate: boolean; deliveryRisk: boolean; needLate: boolean } {
+  if (!status) return { statuses: undefined, late: false, componentLate: false, deliveryRisk: false, needLate: false };
   const statuses = status.filter((s): s is S => !PSEUDO_STATUSES.has(s));
   return {
     statuses: statuses.length > 0 ? statuses : undefined,
     late: status.includes(LATE_FILTER),
     componentLate: status.includes(COMPONENT_LATE_FILTER),
     deliveryRisk: status.includes(DELIVERY_RISK_FILTER),
+    needLate: status.includes(NEED_LATE_FILTER),
   };
 }

@@ -9,6 +9,7 @@ import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { GatedLink } from "../ui/GatedLink";
 import { Form, FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
+import { PurchaseNeedWarnings } from "./PurchaseCoverage";
 import { useCan } from "../PermissionsProvider";
 import { API_URL, apiFetch } from "../../lib/api";
 import { confirmDelete } from "../../lib/confirm";
@@ -180,6 +181,9 @@ function AppliedView({ detail }: { detail: OrderConfirmationDetail }) {
         )}
         . Filen ligger på inköpsorderns flik Dokument.
       </FormNotice>
+      {/* Till (KO → TO → inköp, etapp 3): the order's rows that now come
+          after what they cover needs them — as they stand, never blocks. */}
+      {order && <PurchaseNeedWarnings orderId={order.id} rows={detail.purchaseOrderRows} />}
       {order && (
         <dl className={styles.readonlyList} style={{ marginTop: 16 }}>
           <dt>Filnamn</dt>

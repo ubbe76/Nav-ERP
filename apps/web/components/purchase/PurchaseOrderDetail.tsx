@@ -56,6 +56,8 @@ import { CardTabs, type CardTab } from "../documents/CardTabs";
 import { HeaderCell, HeaderEditor, HeaderValue } from "../documents/HeaderEditor";
 import { DocumentTotals } from "../documents/DocumentTotals";
 import { usePurchaseRowEntry } from "./PurchaseRowEntry";
+import { fetchNeedWarnings, NeedWarnings, PurchaseRowTill, usePurchaseCoverage } from "./PurchaseCoverage";
+import { coverageOfRow } from "../../lib/purchaseCoverage";
 import { SEK } from "../../lib/currency";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { stockholmToday } from "../../lib/date";
@@ -328,6 +330,15 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
     router.refresh();
   }
 
+  // Till (KO → TO → inköp, etapp 3): what each open row covers, read again
+  // when the rows change. After Bekräfta and Bekräfta rader the rows that now
+  // come after their need are listed (never blocks).
+  const coverage = usePurchaseCoverage(order.id, order.status, rows);
+  const [needWarnings, setNeedWarnings] = useState<string[]>([]);
+  async function afterDatesConfirmed() {
+    setNeedWarnings(await fetchNeedWarnings(order.id, rows));
+  }
+
   async function startEditRow(row: PurchaseOrderRow) {
     // Switching rows dropped the first row's changes without a word.
     if (rowEditDirty && !(await confirmDialog("Raden du ändrar har osparade ändringar. Släppa dem?"))) return;
@@ -440,6 +451,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
     setActionPending(action);
     try {
       await apiFetch(`/api/v1/purchase-orders/${order.id}/${ACTION_ENDPOINTS[action]}`, { method: "POST" });
+      if (action === "confirm") await afterDatesConfirmed();
       router.refresh();
     } catch (err) {
       setActionError(apiErrorMessage(err, "Åtgärden misslyckades"));
@@ -533,6 +545,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
           </Button>
         )}
       </DocumentActionBar>
+      <NeedWarnings lines={needWarnings} />
 
       <DocumentIdentity
         pageTitle={pageTitle}
@@ -711,7 +724,9 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
                 // cleared). Plain purchase rows never get the field.
                 const showSetupPrice = row.moOperationId !== null || row.setupPrice != null;
                 return (
-                  <>
+                  // ONE block: the phone's card stack lays a cell's children out in a
+                  // row, so the name, Lego för, Önskat and Till stay stacked.
+                  <div>
                     {row.articleName}
                     {row.moOperationId !== null && row.moOrderNumber !== null && (
                       // Lego row: which TO operation it buys. Receiving the
@@ -788,7 +803,10 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
                         </span>
                       </div>
                     )}
-                  </>
+                    {editingRowId !== row.id && (
+                      <PurchaseRowTill covered={coverageOfRow(coverage, row.id)} unitFactor={row.unitFactor} unitCode={row.unitCode} />
+                    )}
+                  </div>
                 );
               }
               case "confirmedDeliveryDate": {
@@ -837,6 +855,12 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
         />
       ) : (
         <p>Inga rader tillagda än.</p>
+      )}
+      {coverage?.rows.some((r) => r.targets.length > 0) && (
+        <FormHint>
+          Till visar vad raden täcker: behoven i datumordning, som Täcks av på tillverkningsordern. Kopplingen är härledd och kan ändras när ett
+          tidigare behov kommer in.
+        </FormHint>
       )}
       {/* Under the table, next to the rows' Spara and Ta bort. */}
       <FormError>{rowError}</FormError>
@@ -913,7 +937,17 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
       </Modal>
 
       <Modal open={modal === "confirmRows"} onClose={() => setModal(null)} title="Bekräfta rader">
-        {modal === "confirmRows" && <ConfirmRowsForm order={order} rows={rows} onDone={refresh} onCancel={() => setModal(null)} />}
+        {modal === "confirmRows" && (
+          <ConfirmRowsForm
+            order={order}
+            rows={rows}
+            onDone={() => {
+              void afterDatesConfirmed();
+              refresh();
+            }}
+            onCancel={() => setModal(null)}
+          />
+        )}
       </Modal>
 
       <Modal open={modal === "receive"} onClose={() => setModal(null)} title="Ta emot leverans">

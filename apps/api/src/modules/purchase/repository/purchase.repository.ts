@@ -1277,7 +1277,10 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
     },
 
     // `today` (Stockholm) dates the status filter Sen (late-orders.ts).
-    async listPurchaseOrders(query: ListPurchaseOrdersQuery, today: string) {
+    // `onlyIds`: the status filter Kommer för sent för behovet, resolved by
+    // the service from the planning module's pegging (like the TO list's
+    // Halvfabrikat sent) — so `total` follows the filter.
+    async listPurchaseOrders(query: ListPurchaseOrdersQuery, today: string, onlyIds?: string[]) {
       // Nästa leveransdatum: the earliest effective arrival date among rows
       // not fully received (a confirmation always wins over a requested
       // date), else the order's own — so one early row shows the order late.
@@ -1333,6 +1336,7 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
       const { statuses, late } = splitLateFilter(query.status);
       if (statuses) conditions.push(inArray(purchaseOrders.status, statuses));
       if (late) conditions.push(purchaseOrderLate(today));
+      if (onlyIds) conditions.push(onlyIds.length > 0 ? inArray(purchaseOrders.id, onlyIds) : sql`false`);
       if (query.supplierId) conditions.push(eq(purchaseOrders.supplierId, query.supplierId));
       if (query.kind) {
         const hasLegoRow = exists(

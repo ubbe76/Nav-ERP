@@ -38,6 +38,7 @@ import {
   ForecastMonthOutsideHorizonError,
   InvalidStatusTransitionError,
   ManufacturingOrderNotFoundError,
+  PurchaseOrderNotFoundError,
   MissingComponentsChangedError,
   NothingToCreateError,
   ConfigurationNotAllowedError,
@@ -264,6 +265,17 @@ export async function planningRoutes(app: FastifyInstance, opts: { service: Plan
       }
     }
   );
+
+  // Till på inköpsordern (KO → TO → inköp, etapp 3): what each open IO row
+  // covers. The module's read (office) — the same as the IO card's.
+  app.get<{ Params: { id: string } }>("/purchase-orders/:id/coverage", async (req, reply) => {
+    try {
+      return await service.getPurchaseOrderCoverage(req.params.id);
+    } catch (err) {
+      if (err instanceof PurchaseOrderNotFoundError) return reply.code(404).send(errorBody(err));
+      throw err;
+    }
+  });
 
   // Pegging (#9): the TO card's Täcks av / Går till. MO_READ like the TO
   // card itself (the workshop profile sees it; no prices in the answer).

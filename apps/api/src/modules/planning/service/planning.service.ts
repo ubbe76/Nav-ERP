@@ -202,6 +202,15 @@ import {
 } from "./due-date-suggestion.js";
 import { uncoveredConfiguredQuantity } from "./configured-coverage.js";
 import {
+  endsStep,
+  legoRowCoverage,
+  purchaseRowCoverage,
+  uniqueEnds,
+  type EndsWalkNode,
+  type PurchaseCoverageEnd,
+  type PurchaseCoverageRow,
+} from "./purchase-coverage.js";
+import {
   configuredRowCoverage,
   orderOutlook,
   outlookRow,
@@ -283,6 +292,25 @@ export class ManufacturingOrderNotFoundError extends Error {
     super(`Manufacturing order ${id} not found`);
     this.name = "ManufacturingOrderNotFoundError";
   }
+}
+
+// Till på inköpsordern: same code as the purchase module's (own copy, like
+// ManufacturingOrderNotFoundError above).
+export class PurchaseOrderNotFoundError extends Error {
+  constructor(id: string) {
+    super(`Purchase order ${id} not found`);
+    this.name = "PurchaseOrderNotFoundError";
+  }
+}
+
+// Till på inköpsordern (KO → TO → inköp, etapp 3): GET
+// /purchase-orders/:id/coverage — per open row what it covers
+// (purchase-coverage.ts). A received, closed or cancelled order has no rows.
+export interface PurchaseOrderCoverage {
+  purchaseOrderId: string;
+  orderNumber: string;
+  status: string;
+  rows: PurchaseCoverageRow[];
 }
 
 // Flytta halvfabrikaten: a TO in the request is not open (same code as the
@@ -2173,6 +2201,116 @@ export function createPlanningService(
       };
     });
     return { goesTo, surplus: supply?.surplus ?? 0 };
+  }
+
+  // --- Till på inköpsordern (KO → TO → inköp, etapp 3) ------------------
+  // What each open IO row covers (purchase-coverage.ts) in a fixed number of
+  // loads: the purchase rows' articles in ONE pegArticles (the TO card's Täcks
+  // av is the same pegging seen from the demand), the lego rows' need dates
+  // from ONE legoReturnDates (pending operations on open TOs — Skapa ordrars
+  // lego dating), the holidays over the lego dates for daysLate. Without the
+  // walk up to the kundordrar: the IO list's filter needs only Late, the card
+  // adds the walk (coverageEnds).
+  type CoverageRowLoad = Awaited<ReturnType<PlanningRepository["purchaseCoverageRows"]>>[number];
+  async function coverPurchaseRows(rows: CoverageRowLoad[], dbc?: Tx): Promise<Map<string, PurchaseCoverageRow>> {
+    const today = todayFn();
+    const purchase = rows.filter((r) => r.moOperationId === null);
+    const lego = rows.filter((r) => r.moOperationId !== null && r.manufacturingOrderId !== null);
+    const pegged = purchase.length > 0 ? await pegArticles([...new Set(purchase.map((r) => r.articleId))], dbc) : null;
+    const pending = lego.filter(
+      (r) => r.operationStatus === "pending" && r.moStatus !== null && OPEN_MO_STATUSES.has(r.moStatus) && r.workCenterId !== null
+    );
+    const returns =
+      pending.length > 0
+        ? await legoReturnDates(
+            pending.map((r) => ({
+              moOperationId: r.moOperationId!,
+              manufacturingOrderId: r.manufacturingOrderId!,
+              articleId: r.articleId,
+              orderQuantity: r.moQuantity ?? 0,
+              workCenterId: r.workCenterId!,
+              dueDate: r.moDueDate,
+            })),
+            dbc
+          )
+        : new Map<string, LegoReturn>();
+    const needOf = (r: CoverageRowLoad) => returns.get(r.moOperationId!)?.finishDate ?? null;
+    const dates = lego.flatMap((r) => [r.arrivalDate, needOf(r)]).filter((d): d is string => d !== null);
+    const offDays =
+      dates.length > 0
+        ? new Set(
+            await repo.fullDayHolidaysBetween(
+              [today, ...dates].reduce((a, b) => (a < b ? a : b)),
+              [today, ...dates].reduce((a, b) => (a > b ? a : b)),
+              dbc
+            )
+          )
+        : new Set<string>();
+    const out = new Map<string, PurchaseCoverageRow>();
+    for (const r of purchase) {
+      out.set(r.rowId, purchaseRowCoverage(pegged!.peggings.get(r.articleId), { rowId: r.rowId, arrivalDate: r.arrivalDate, quantity: r.rest }));
+    }
+    for (const r of lego) {
+      out.set(
+        r.rowId,
+        legoRowCoverage(
+          {
+            rowId: r.rowId,
+            arrivalDate: r.arrivalDate,
+            quantity: r.rest,
+            manufacturingOrderId: r.manufacturingOrderId!,
+            orderNumber: r.moOrderNumber ?? "",
+            articleId: r.articleId,
+            articleLabel: `${r.articleNumber} — ${r.articleName}`,
+            sequenceNo: r.sequenceNo ?? 0,
+          },
+          needOf(r),
+          today,
+          offDays
+        )
+      );
+    }
+    return out;
+  }
+
+  // The kundordrar (or stock) the given TOs' output ends in, every level of
+  // halvfabrikat walked up: the reachable TOs are expanded once each, one
+  // pegArticles per level (endsStep), then each start collects the ends of
+  // everything it reaches in memory — so a TO reached from two starts, or at
+  // two depths, counts for both. A TO deeper than ENDS_MAX_DEPTH adds nothing.
+  const ENDS_MAX_DEPTH = 10;
+  async function coverageEnds(starts: EndsWalkNode[], dbc?: Tx): Promise<Map<string, PurchaseCoverageEnd[]>> {
+    const graph = new Map<string, { ends: PurchaseCoverageEnd[]; parents: EndsWalkNode[] }>();
+    let level = new Map(starts.map((s) => [s.manufacturingOrderId, s]));
+    for (let depth = 0; level.size > 0 && depth < ENDS_MAX_DEPTH; depth++) {
+      const nodes = [...level.values()];
+      const { peggings } = await pegArticles([...new Set(nodes.map((n) => n.articleId))], dbc);
+      const next = new Map<string, EndsWalkNode>();
+      for (const [id, step] of endsStep(nodes, peggings)) {
+        graph.set(id, step);
+        for (const parent of step.parents) {
+          if (!graph.has(parent.manufacturingOrderId) && !level.has(parent.manufacturingOrderId)) next.set(parent.manufacturingOrderId, parent);
+        }
+      }
+      level = next;
+    }
+    const out = new Map<string, PurchaseCoverageEnd[]>();
+    for (const start of new Set(starts.map((s) => s.manufacturingOrderId))) {
+      const ends: PurchaseCoverageEnd[] = [];
+      const visited = new Set<string>();
+      const stack = [start];
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        if (visited.has(id)) continue;
+        visited.add(id);
+        const step = graph.get(id);
+        if (!step) continue;
+        ends.push(...step.ends);
+        for (const parent of step.parents) stack.push(parent.manufacturingOrderId);
+      }
+      out.set(start, uniqueEnds(ends));
+    }
+    return out;
   }
 
   // --- Körplanens och dagplanens extras ----------------------------------
@@ -4919,6 +5057,55 @@ export function createPlanningService(
         componentLate: isComponentLate(world, parent.id),
         moves: await componentMoves(world, parent),
       };
+    },
+
+    // Till på inköpsordern (KO → TO → inköp, etapp 3): per open row what it
+    // covers, the TOs among it walked up to their kundordrar, each kundorder
+    // with what was promised (its row's Leveransdatum). A received, closed or
+    // cancelled order has no rows; 404 without the order.
+    async getPurchaseOrderCoverage(purchaseOrderId: string): Promise<PurchaseOrderCoverage> {
+      const head = await repo.purchaseOrderHead(purchaseOrderId);
+      if (!head) throw new PurchaseOrderNotFoundError(purchaseOrderId);
+      const loaded = await repo.purchaseCoverageRows({ purchaseOrderId });
+      const covered = await coverPurchaseRows(loaded);
+      const rows = loaded.map((r) => covered.get(r.rowId)!);
+      const targets = rows.flatMap((r) => r.targets);
+      const ends = await coverageEnds(
+        targets.flatMap((t) =>
+          t.kind === "manufacturing_order" && t.documentId && t.articleId ? [{ manufacturingOrderId: t.documentId, articleId: t.articleId }] : []
+        )
+      );
+      const salesRowIds = new Set<string>();
+      for (const t of targets) {
+        if (t.salesOrderRowId) salesRowIds.add(t.salesOrderRowId);
+        for (const e of (t.documentId && ends.get(t.documentId)) || []) if (e.salesOrderRowId) salesRowIds.add(e.salesOrderRowId);
+      }
+      const promised = await repo.salesRowDeliveryDates([...salesRowIds]);
+      const promisedOf = (rowId: string | null) => (rowId ? (promised.get(rowId) ?? null) : null);
+      return {
+        purchaseOrderId,
+        orderNumber: head.orderNumber,
+        status: head.status,
+        rows: rows.map((r) => ({
+          ...r,
+          targets: r.targets.map((t) => ({
+            ...t,
+            promisedDate: promisedOf(t.salesOrderRowId),
+            ends:
+              t.kind === "manufacturing_order" && t.documentId
+                ? (ends.get(t.documentId) ?? []).map((e) => ({ ...e, promisedDate: promisedOf(e.salesOrderRowId) }))
+                : [],
+          })),
+        })),
+      };
+    },
+
+    // Kommer för sent för behovet — the IO list's filter: every open order
+    // with a row late for what it covers (the card's rule, without the walk).
+    async needLatePurchaseOrderIds(): Promise<Set<string>> {
+      const loaded = await repo.purchaseCoverageRows({});
+      const covered = await coverPurchaseRows(loaded);
+      return new Set(loaded.filter((r) => covered.get(r.rowId)?.late).map((r) => r.purchaseOrderId));
     },
 
     // Flytta halvfabrikaten: the chosen TOs' due dates, all or nothing, in

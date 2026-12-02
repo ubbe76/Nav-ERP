@@ -199,9 +199,9 @@ describe("GET /sales-orders?status=delivery_risk", () => {
     for (const url of ["/api/v1/purchase-orders?status=delivery_risk", "/api/v1/manufacturing-orders?status=delivery_risk"]) {
       expect((await app.inject({ url, headers: { cookie } })).statusCode).toBe(400);
     }
-    expect(splitLateFilter(["confirmed", "delivery_risk"])).toEqual({ statuses: ["confirmed"], late: false, componentLate: false, deliveryRisk: true });
-    expect(splitLateFilter(["late"])).toEqual({ statuses: undefined, late: true, componentLate: false, deliveryRisk: false });
-    expect(splitLateFilter(undefined)).toEqual({ statuses: undefined, late: false, componentLate: false, deliveryRisk: false });
+    expect(splitLateFilter(["confirmed", "delivery_risk"])).toEqual({ statuses: ["confirmed"], late: false, componentLate: false, deliveryRisk: true, needLate: false });
+    expect(splitLateFilter(["late"])).toEqual({ statuses: undefined, late: true, componentLate: false, deliveryRisk: false, needLate: false });
+    expect(splitLateFilter(undefined)).toEqual({ statuses: undefined, late: false, componentLate: false, deliveryRisk: false, needLate: false });
   });
 });
 
