@@ -14,6 +14,9 @@ import { MoveComponentsDialog } from "../manufacturing/MoveComponentsDialog";
 import { ManufacturingSupplyDialog } from "../manufacturing/ManufacturingSupplyDialog";
 import { MoveOperationDialog, type MoveTarget } from "./MoveOperationDialog";
 import { ReplanStructureDialog, type ReplanStructureTarget } from "./ReplanStructureDialog";
+import { SupplyDialog } from "../sales/SupplyDialog";
+import { PurchaseOrderMailModal, type PurchaseOrderMailTarget } from "../supply/PurchaseOrderMail";
+import { SUPPLY_TODO_EMPTY, supplyTodo, type SupplyTodoItem } from "../../lib/supplyTodo";
 import { useCan } from "../PermissionsProvider";
 import { apiFetch } from "../../lib/api";
 import { confirmDialog } from "../../lib/confirm";
@@ -167,8 +170,17 @@ type Row = { kind: "node"; node: StructureNode } | { kind: "operation"; node: St
 
 const domId = (nodeId: string) => `structure-${nodeId}`;
 
-function StructureView({ query }: { query: string }) {
+// `embedded`: inside the kundorder card's Försörjning tab (KO → TO → inköp
+// etapp 6) — the order's own number is the card's, so the title is left out.
+export function StructureView({ query, embedded = false, refreshKey }: { query: string; embedded?: boolean; refreshKey?: string }) {
   const canWrite = useCan()(["tillverkning"]);
+  const can = useCan();
+  // Att göra: Skapa det som saknas on the kundorder (its dialog decides per
+  // part), Maila on an Utkast inköpsorder (Inköp's).
+  const canSupply = can(["forsaljning", "tillverkning", "inkop"]);
+  const canMail = can(["inkop"]);
+  const [supplyOpen, setSupplyOpen] = useState(false);
+  const [mailTarget, setMailTarget] = useState<PurchaseOrderMailTarget | null>(null);
   const [data, setData] = useState<StructureResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -217,7 +229,7 @@ function StructureView({ query }: { query: string }) {
       .finally(() => {
         if (seq === sequence.current) setLoading(false);
       });
-  }, [query, reloadTick]);
+  }, [query, reloadTick, refreshKey]);
 
   const reload = useCallback(() => setReloadTick((n) => n + 1), []);
 
@@ -371,12 +383,51 @@ function StructureView({ query }: { query: string }) {
   const todayIndex = markerIndex(today, axis);
   const gridStyle = { "--days": axis.days.length } as CSSProperties;
   const headLineOf = data.root.kind === "sales_order" ? headLine(data.root.outlook, today) : null;
+  const todo = supplyTodo(data);
+  const orderNodeOf = (id: string) => nodes.find((n): n is StructureOrderNode => n.kind === "order" && n.manufacturingOrderId === id && n.repeatOf === null);
+  // The action a to-do item offers, when the user may take it.
+  const todoActions = (item: SupplyTodoItem) => {
+    const a = item.action;
+    if (a.kind === "supply") {
+      return canSupply ? (
+        <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => setSupplyOpen(true)}>
+          Skapa det som saknas…
+        </Button>
+      ) : null;
+    }
+    if (a.kind === "mo_supply") {
+      const node = orderNodeOf(a.manufacturingOrderId);
+      return canWrite && node ? (
+        <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => openMissing(node)}>
+          Skapa det som saknas…
+        </Button>
+      ) : null;
+    }
+    if (a.kind === "replan") {
+      const node = orderNodeOf(a.manufacturingOrderId);
+      return canWrite && node && replannable(node) ? (
+        <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => openReplan(node)}>
+          Planera om strukturen…
+        </Button>
+      ) : null;
+    }
+    return (
+      <>
+        <GatedLink href={`/inkop/ordrar/${a.purchaseOrderId}`}>Öppna {a.orderNumber}</GatedLink>
+        {a.mail && canMail && (
+          <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => setMailTarget({ id: a.purchaseOrderId, orderNumber: a.orderNumber })}>
+            Maila
+          </Button>
+        )}
+      </>
+    );
+  };
   const rootOrder = data.root.kind === "manufacturing_order" ? nodes.find((n): n is StructureOrderNode => n.kind === "order" && n.parentId === null) : null;
 
   return (
     <div className={styles.page} data-loading={loading || undefined}>
       <header className={styles.head}>
-        <div className={styles.headTitle}>
+        {!embedded && <div className={styles.headTitle}>
           {data.root.kind === "sales_order" ? (
             <>
               <GatedLink href={`/forsaljning/ordrar/${data.root.salesOrderId}`} className={styles.rootLink}>
@@ -396,7 +447,7 @@ function StructureView({ query }: { query: string }) {
               )}
             </>
           )}
-        </div>
+        </div>}
         {headLineOf && (
           <div className={styles.outlook} data-tone={headLineOf.tone}>
             <span className={styles.muted}>Leveransläge:</span> <span className={styles.outlookText}>{headLineOf.text}</span>
@@ -404,6 +455,24 @@ function StructureView({ query }: { query: string }) {
         )}
         <div className={styles.totals}>{totalsText(data.totals)}</div>
         <p className={styles.note}>{OUTLOOK_DERIVED_NOTE}</p>
+
+        {data.root.kind === "sales_order" && (
+          <section className={styles.todo} aria-label="Att göra">
+            <h2 className={styles.todoTitle}>Att göra</h2>
+            {todo.length === 0 ? (
+              <p className={styles.note}>{SUPPLY_TODO_EMPTY}</p>
+            ) : (
+              <ul className={styles.todoList}>
+                {todo.map((item) => (
+                  <li key={item.key} className={styles.todoItem} data-tone={item.tone}>
+                    <span className={styles.todoText}>{item.text}</span>
+                    <span className={styles.todoActions}>{todoActions(item)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         {data.root.kind === "manufacturing_order" && data.goesTo.length > 0 && (
           <div className={styles.goesTo}>
@@ -603,6 +672,19 @@ function StructureView({ query }: { query: string }) {
       )}
       {canWrite && (
         <ReplanStructureDialog target={replanFor} onClose={() => setReplanFor(null)} onChanged={reload} />
+      )}
+      {canSupply && data.root.kind === "sales_order" && (
+        <SupplyDialog open={supplyOpen} onClose={() => setSupplyOpen(false)} salesOrderId={data.root.salesOrderId} onCreated={reload} />
+      )}
+      {canMail && (
+        <PurchaseOrderMailModal
+          target={mailTarget}
+          onClose={() => setMailTarget(null)}
+          onSent={() => {
+            setMailTarget(null);
+            reload();
+          }}
+        />
       )}
     </div>
   );

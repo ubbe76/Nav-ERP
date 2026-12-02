@@ -56,6 +56,12 @@ export interface StructureAllocation {
   undated: boolean;
   daysLate: number;
   isDraft: boolean;
+  // The supplying document's status (an inköpsorder's draft/sent/confirmed/
+  // partially_received, a TO's) and an inköpsorder's supplier — the
+  // overview row's, for Försörjning (KO → TO → inköp etapp 6). Left out by
+  // the fixtures.
+  documentStatus?: string | null;
+  partner?: string | null;
   // A TO supply whose whole allocated quantity goes to this parent
   // (moveCandidates' rule); false for stock and inköpsorder.
   exclusive: boolean;
@@ -214,6 +220,9 @@ export type StructureNode =
       undated: boolean;
       daysLate: number;
       isDraft: boolean;
+      // The inköpsorder's status and supplier (etapp 6); absent for stock.
+      documentStatus?: string | null;
+      partner?: string | null;
     }
   | { kind: "missing"; id: string; parentId: string; level: number; quantity: number; manufacturable: boolean };
 
@@ -308,6 +317,8 @@ export function structureDemands(parentId: string, sources: readonly StructureDe
           undated: a.undated,
           daysLate: a.daysLate,
           isDraft: supply.row?.isDraft ?? false,
+          documentStatus: supply.row?.status ?? null,
+          partner: supply.row?.partner ?? null,
           exclusive: supply.kind === "manufacturing_order" && documentId !== null && exclusive.has(documentId),
         };
       }),
@@ -554,6 +565,8 @@ export function buildStructureTree(input: StructureInput): StructureResult {
         undated: a.undated,
         daysLate: a.daysLate,
         isDraft: a.isDraft,
+        documentStatus: stock ? undefined : a.documentStatus,
+        partner: stock ? undefined : a.partner,
       });
       if (!stock) dates.push(a.readyDate);
     });

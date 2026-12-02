@@ -7525,6 +7525,11 @@ export interface CoverageAllocation {
   undated: boolean;
   daysLate: number;
   isDraft: boolean;
+  // The supplying document's status and an inköpsorder's supplier — on the
+  // Leveransläge's and Strukturvy's allocations (KO → TO → inköp etapp 6);
+  // absent on the TO card's coverage.
+  documentStatus?: string | null;
+  partner?: string | null;
 }
 
 export interface CoverageMaterial {
@@ -8017,6 +8022,9 @@ export type StructureNode =
       undated: boolean;
       daysLate: number;
       isDraft: boolean;
+      // The inköpsorder's status and supplier (etapp 6); absent for stock.
+      documentStatus?: string | null;
+      partner?: string | null;
     }
   | { kind: "missing"; id: string; parentId: string; level: number; quantity: number; manufacturable: boolean };
 

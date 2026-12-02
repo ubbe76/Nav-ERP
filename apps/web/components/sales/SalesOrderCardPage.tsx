@@ -24,6 +24,7 @@ import type {
 import { HelpLink } from "../ui/HelpLink";
 import { documentLanguageOf } from "../../lib/documentLanguage";
 import { DeviationsSection } from "../quality/DeviationsSection";
+import { SupplyTab } from "./SupplyTab";
 import { formatStockholmDate, formatStockholmDateTime } from "../../lib/date";
 import { round2 } from "../../lib/format";
 
@@ -41,6 +42,9 @@ export async function SalesOrderCardPage({ id, route }: { id: string; route: Sal
 
   const order = await apiGet<SalesOrder>(`/api/v1/sales-orders/${params.id}`, cookieHeader).catch(() => null);
   if (!order) notFound();
+  // When this render read the order — Försörjning reads its tree again on
+  // every refresh of the card (router.refresh() renders this again).
+  const cardReadAt = String(Date.now());
   const kind = order.documentKind ?? salesDocumentKind(order);
   if (kind !== route) redirect(salesDocumentPath(kind, order.id));
   // Offertnumret (OF-…) is the document number of a quote; after Bekräfta the
@@ -226,6 +230,11 @@ export async function SalesOrderCardPage({ id, route }: { id: string; route: Sal
                       ),
                   },
                 ]
+              : []),
+            // Försörjning (KO → TO → inköp etapp 6): Att göra and the
+            // Strukturvy for an order something can be made or bought for.
+            ...(kind === "order" && (order.status === "confirmed" || order.status === "in_production")
+              ? [{ key: "forsorjning", label: "Försörjning", node: <SupplyTab salesOrderId={order.id} refreshKey={cardReadAt} /> }]
               : []),
             {
               key: "dokument",

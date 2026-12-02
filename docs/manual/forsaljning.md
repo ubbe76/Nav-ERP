@@ -531,6 +531,20 @@ Allt skapas i ett svep och allt eller inget: tillverkningsordrarna, inköpsrader
 
 Bara orderns eget behov skapas: lager och öppna ordrar som andra order redan räknar med tas inte, och efteråt har Behovsberäkningen inget förslag för det ordern behöver. Material till tillverkningsordrar som redan finns köps från tillverkningsorderns kort, med [Skapa det som saknas](/hjalp/tillverkning#skapa-det-som-saknas) där. **Behörighet:** tillverkningsordrar kräver Försäljning eller Tillverkning och inköp Inköp eller Tillverkning — dialogen säger till när du saknar något av det.
 
+## Försörjning
+
+Fliken **Försörjning** på kundorderkortet (en order i **Bekräftad** eller **Under tillverkning**) samlar allt som ska till för att ordern ska kunna levereras: vad som fattas, vad som är sent och vad som inte är skickat, med åtgärden bredvid. Under listan står samma träd som på sidan [Struktur](/hjalp/tillverkning#struktur) — orderns rader, tillverkningsordrarna och halvfabrikaten, deras material och vad som täcker det, med inköpsordrarnas leverantör och status. **Öppna i Strukturvyn** öppnar trädet på en egen sida. Fliken räknas fram när den öppnas och när kortet läses om; ingenting sparas.
+
+Rutan **Att göra** listar, värst först:
+
+- **Saknar täckning: …** — orderns rader som ingenting täcker, med **Skapa det som saknas…** (se [Skapa det som saknas](#skapa-det-som-saknas)).
+- **TO-… saknar material: …** — en tillverkningsorders material som ingenting täcker, med **Skapa det som saknas…** för tillverkningsordern (behörighet Tillverkning).
+- **TO-… blir klar N dagar för sent för behovet** eller **planerad klar … efter färdigdatumet** — med **Planera om strukturen…** (behörighet Tillverkning).
+- **IO-… kommer … — N dagar för sent för behovet** och **IO-… saknar leveransdatum** — med en länk till inköpsordern, där du ser vad raden täcker och vad leverantören bekräftat.
+- **IO-… är inte skickad** — en inköpsorder i **Utkast**, med **Maila** (behörighet Inköp) och länken.
+
+Är allt täckt, beställt och i tid står *Inget att göra — allt är täckt, beställt och i tid.* Listan använder samma märken som Leveransläget och Strukturvyn; den har inga egna regler.
+
 ## När kundordern ändras
 
 Det som tillverkas och köps för en kundorder följer inte med av sig självt när ordern ändras. Nav föreslår vad som bör hända med tillverkningsordrarna och inköpen, och du bestämmer — ingenting ändras förrän du klickar. Det gäller order i **Bekräftad** och **Under tillverkning**.

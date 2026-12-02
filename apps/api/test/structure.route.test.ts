@@ -233,7 +233,16 @@ describe("GET /planning/structure with a tillverkningsorder at the top", () => {
     ]);
     // The whole TO goes to its parent ⇒ exclusive (moveCandidates' rule).
     expect(orderNode(tree, w.h.id).link).toMatchObject({ quantity: 2, exclusive: true });
-    expect(tree.nodes[tree.nodes.length - 1]).toMatchObject({ kind: "supply", supply: "purchase_order", documentId: w.io.id, documentNumber: w.io.orderNumber, quantity: 2 });
+    // The inköpsorder's status and supplier ride on the leaf (Försörjning, etapp 6).
+    expect(tree.nodes[tree.nodes.length - 1]).toMatchObject({
+      kind: "supply",
+      supply: "purchase_order",
+      documentId: w.io.id,
+      documentNumber: w.io.orderNumber,
+      quantity: 2,
+      documentStatus: "confirmed",
+      partner: "Leverantör AB",
+    });
 
     // Every TO's material rows are the TO card's Täcks av for the same TO.
     for (const mo of [w.p, w.g, w.h, w.s]) {
@@ -384,7 +393,7 @@ describe("GET /planning/structure with a kundorder at the top", () => {
     // Row 2: 3 st on the shelf, 1 st on an inköpsorder, 1 st missing.
     expect(childrenOf(tree, lockRow!.id)).toEqual([
       expect.objectContaining({ kind: "supply", supply: "stock", quantity: 3, level: 1, late: false }),
-      expect.objectContaining({ kind: "supply", supply: "purchase_order", documentId: lockIo.id, documentNumber: lockIo.orderNumber, quantity: 1, readyDate: addDays(today, 5) }),
+      expect.objectContaining({ kind: "supply", supply: "purchase_order", documentId: lockIo.id, documentNumber: lockIo.orderNumber, quantity: 1, readyDate: addDays(today, 5), documentStatus: "confirmed", partner: "Leverantör AB" }),
       { kind: "missing", id: `${lockRow!.id}/missing`, parentId: lockRow!.id, level: 1, quantity: 1, manufacturable: false },
     ]);
     expect(tree.totals).toMatchObject({ orders: 4, missing: 1 });
