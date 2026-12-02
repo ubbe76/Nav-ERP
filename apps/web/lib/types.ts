@@ -1,3 +1,4 @@
+import type { ArticleProfile } from "./weight";
 import type { EInvoiceAutoSendOutcome } from "./einvoice";
 import type { ManufacturingOrderConfiguration, OrderRowConfiguration, VariantOf } from "./configurator";
 import type { ArticleSearchMatch } from "./articleSearchMatch";
@@ -83,6 +84,12 @@ export interface Article {
   weight: string | null;
   // kg/m — the catalogue's weight for beams and standard profiles.
   weightPerMeter: string | null;
+  // Material och form (0242): the material (name/number joined) and the form
+  // with its dimensions in mm — the weights are computed with lib/weight.ts.
+  materialId: string | null;
+  materialName: string | null;
+  materialNumber: string | null;
+  profile: ArticleProfile | null;
   length: string | null;
   width: string | null;
   height: string | null;
@@ -8158,6 +8165,8 @@ export interface Material {
   editedFields: MaterialEditableField[];
   active: boolean;
   supplierCount: number;
+  // Articles made of the material — a delete moves them to another first.
+  articleCount: number;
 }
 
 export interface MaterialSupplierDensity {

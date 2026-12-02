@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -20,9 +21,16 @@ import {
 import { articleCodes, packageTypes, parcelKindEnum, units } from "./register";
 import { users } from "./auth";
 import { numberSeries } from "./system";
+import { materials } from "./material";
 // Last on purpose: dimensions.ts reaches sales.ts, which cycles back here —
 // everything above must be evaluated before that chain starts.
 import { costCenters } from "./dimensions";
+
+// Material och form på artikeln (migration 0242): the shape and its
+// dimensions in mm as { shape, ...dimensions, length? } — validated by
+// articleProfileSchema in @navet/shared (the one definition; packages/db
+// does not depend on shared, so the column type is kept loose here).
+export type ArticleProfileColumn = { shape: string } & Record<string, string | number>;
 
 // Same pattern as the company logo in system.ts — no built-in bytea helper
 // in drizzle-orm/pg-core.
@@ -125,6 +133,14 @@ export const articles = pgTable("articles", {
   // Vikt per meter (kg/m): beams and standard profiles carry the
   // catalogue's figure instead of being computed from a density.
   weightPerMeter: numeric("weight_per_meter", { precision: 12, scale: 4 }),
+  // Material och form (migration 0242): the material the article is made of
+  // (densities in the materials register; restrict — deleting a material
+  // moves its articles to a replacement first) and its form (plåt, stång,
+  // rör, balk …) with the dimensions in mm. Together they give the weights
+  // shown on Allmänt (weight.ts, articleProfileWeights) — derived when read,
+  // never stored; only Vikt (kg) is, when the user takes it over.
+  materialId: uuid("material_id").references(() => materials.id, { onDelete: "restrict" }),
+  profile: jsonb("profile").$type<ArticleProfileColumn>(),
   // Standard packaging: how many base units fit in one kolli, and the kolli
   // type (e.g. EUR-pall). For volume/transport booking later.
   quantityPerPackage: numeric("quantity_per_package", { precision: 14, scale: 4 }),
@@ -223,6 +239,9 @@ export const articles = pgTable("articles", {
     // The check digit is the application's (gtin.ts); the database pins the shape.
     check("articles_barcode_format", sql`${table.barcode} ~ '^([0-9]{8}|[0-9]{12,14})$'`),
     check("articles_shelf_life_days_range", sql`${table.shelfLifeDays} IS NULL OR ${table.shelfLifeDays} BETWEEN 1 AND 36500`),
+    check("articles_profile_object", sql`${table.profile} IS NULL OR jsonb_typeof(${table.profile}) = 'object'`),
+    // The material's delete counts and moves its articles.
+    index("idx_articles_material").on(table.materialId),
   ]
 );
 

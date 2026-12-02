@@ -54,3 +54,42 @@
 .historyAction {
   margin-top: 8px;
 }
+
+/* Material och form: the weights the form gives, label beside value. */
+.weights {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 12px 0 0;
+}
+
+.weightRow {
+  display: contents;
+}
+
+.weightRow dt {
+  color: var(--color-text-secondary);
+}
+
+.weightRow dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.weightUse {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .weights {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .weightRow dd {
+    margin-bottom: 8px;
+  }
+}

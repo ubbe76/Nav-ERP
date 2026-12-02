@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import {
   createMaterialSchema,
+  deleteMaterialSchema,
   listMaterialsQuerySchema,
   materialDensityQuerySchema,
   supplierDensitySchema,
@@ -10,7 +11,9 @@ import { requireRole } from "../../auth/middleware/auth.middleware.js";
 import { MATERIAL_SUPPLIER_DENSITY_WRITE } from "../../auth/middleware/access-rules.js";
 import { errorBody } from "../../system/service/error-body.js";
 import {
+  MaterialInUseError,
   MaterialNotFoundError,
+  MaterialReplacementInvalidError,
   MaterialSupplierDensityNotFoundError,
   SupplierNotFoundError,
   type MaterialService,
@@ -30,6 +33,9 @@ export async function materialRoutes(app: FastifyInstance, opts: { service: Mate
     if (err instanceof MaterialNotFoundError || err instanceof SupplierNotFoundError || err instanceof MaterialSupplierDensityNotFoundError) {
       return reply.code(404).send(errorBody(err));
     }
+    // The 409 carries the count so the web can say how many articles move.
+    if (err instanceof MaterialInUseError) return reply.code(409).send({ ...errorBody(err), articleCount: err.articleCount });
+    if (err instanceof MaterialReplacementInvalidError) return reply.code(400).send(errorBody(err));
     throw err;
   }
 
@@ -60,9 +66,12 @@ export async function materialRoutes(app: FastifyInstance, opts: { service: Mate
     }
   });
 
+  // Body { replacementId } once articles are made of the material (409
+  // material-in-use with articleCount without it).
   app.delete<{ Params: { id: string } }>("/materials/:id", { preHandler: requireRole("admin") }, async (req, reply) => {
+    const input = deleteMaterialSchema.parse(req.body ?? {});
     try {
-      await service.remove(req.params.id, req.user?.id ?? null);
+      await service.remove(req.params.id, input.replacementId ?? null, req.user?.id ?? null);
       return reply.code(204).send();
     } catch (err) {
       return materialError(err, reply);

@@ -950,6 +950,14 @@ const MESSAGES: Record<string, MessageEntry> = {
   "cost-center-code-taken": "Koden används redan av ett annat kostnadsställe — välj en annan kod.",
   "material-not-found": "Materialet finns inte längre — ladda om sidan.",
   "material-supplier-density-not-found": "Leverantören har ingen egen handelsdensitet för materialet längre — ladda om sidan.",
+  // Material och form på artikeln (0242)
+  "material-in-use": (err) => {
+    const count = Number((err.body as { articleCount?: unknown } | undefined)?.articleCount);
+    const used = Number.isFinite(count) && count > 0 ? `${count} ${count === 1 ? "artikel" : "artiklar"}` : "artiklar";
+    return `Materialet används på ${used} — välj ett material att flytta dem till, eller avmarkera Aktivt i stället.`;
+  },
+  "material-replacement-invalid": serverMessage("Välj ett annat material att flytta artiklarna till."),
+  "article-material-inactive": serverMessage("Materialet är inaktivt och kan inte väljas."),
   "project-code-taken": "Koden används redan av ett annat projekt — välj en annan kod.",
   "project-closed": "Projektet är stängt och kan inte väljas på nya rader — öppna projektet igen eller välj ett annat.",
   "cost-center-inactive": serverMessage("Kostnadsstället är inaktivt och kan inte väljas på nya rader — välj ett annat."),

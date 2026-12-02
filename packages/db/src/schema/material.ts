@@ -1,6 +1,9 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, numeric, pgTable, primaryKey, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
-import { suppliers } from "./purchase";
+import { boolean, check, index, numeric, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+
+// No imports from the other schema modules: articles.material_id references
+// this table, so material.ts must not reach article.ts back (the supplier
+// densities, which need suppliers, live in material-supplier-density.ts).
 
 // Material och densitet (2026-12-02): the materials register with two
 // densities in kg/dm³ — physical_density (fysisk densitet, the real one) and
@@ -33,27 +36,5 @@ export const materials = pgTable(
     check("materials_physical_density_positive", sql`${table.physicalDensity} IS NULL OR ${table.physicalDensity} > 0`),
     check("materials_trade_density_positive", sql`${table.tradeDensity} IS NULL OR ${table.tradeDensity} > 0`),
     index("idx_materials_name").on(table.name),
-  ]
-);
-
-// Leverantörens handelsdensitet: the supplier's invoice weighs by its own
-// figure, which wins over the material's trade_density for that supplier.
-export const materialSupplierDensities = pgTable(
-  "material_supplier_densities",
-  {
-    materialId: uuid("material_id")
-      .notNull()
-      .references(() => materials.id, { onDelete: "cascade" }),
-    supplierId: uuid("supplier_id")
-      .notNull()
-      .references(() => suppliers.id, { onDelete: "cascade" }),
-    tradeDensity: numeric("trade_density", { precision: 8, scale: 4 }).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.materialId, table.supplierId] }),
-    index("idx_material_supplier_densities_supplier").on(table.supplierId),
-    check("material_supplier_densities_positive", sql`${table.tradeDensity} > 0`),
   ]
 );

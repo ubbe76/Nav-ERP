@@ -40,7 +40,7 @@ import type { Db, Tx } from "@navet/db";
 import type { ArticleRepository } from "../repository/article.repository.js";
 import type { DrawingFileRef, DrawingFileWithData } from "../repository/drawing-files.js";
 import type { AuditWriter } from "../../system/repository/audit.repository.js";
-import { isUniqueViolation } from "../../system/service/db-errors.js";
+import { isForeignKeyViolation, isUniqueViolation } from "../../system/service/db-errors.js";
 import { DEFAULT_ARTICLE_SERIES_KEY, SeriesExhaustedError, formatSeriesNumber } from "../../system/service/number-series.js";
 import { DEFAULT_SERIAL_SERIES_KEY } from "../../stock/service/serial-numbers.js";
 import { COPIED_ARTICLES_MAX, ERROR_CODES, type ImportExportArticleSelection } from "@navet/shared";
@@ -121,6 +121,13 @@ function throwIfBarcodeTaken(err: unknown, barcode: string | null | undefined) {
   if (isUniqueViolation(err, ARTICLE_BARCODE_UNIQUE)) throw new DuplicateArticleBarcodeError(barcode ?? "");
 }
 
+// Material och form: the material was deleted between the check and the
+// write (the delete locks it FOR UPDATE; the FK fails after it) — the same
+// 400 as an unknown material.
+function throwIfMaterialGone(err: unknown) {
+  if (isForeignKeyViolation(err, "articles_material_id_materials_id_fk")) throw new InvalidReferenceError("Unknown material");
+}
+
 export class DuplicateArticleNumberError extends Error {
   constructor(articleNumber: string) {
     super(`An article with number "${articleNumber}" already exists`);
@@ -134,6 +141,15 @@ export class InvalidReferenceError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "InvalidReferenceError";
+  }
+}
+
+// Material och form: a material that is not active cannot be newly chosen
+// (one deactivated after it was chosen may stay, like a blocked location).
+export class ArticleMaterialInactiveError extends Error {
+  constructor() {
+    super("Materialet är inaktivt och kan inte väljas.");
+    this.name = "ArticleMaterialInactiveError";
   }
 }
 
@@ -440,6 +456,14 @@ export function createArticleService(
     if (place.blocked) throw new DefaultLocationBlockedError();
   }
 
+  // Material och form: an unknown material is the same 400 as the other
+  // registers (the FK violation would be a 500), an inactive one 400 of its own.
+  async function assertChoosableMaterial(materialId: string) {
+    const active = await repo.materialActive(materialId);
+    if (active === null) throw new InvalidReferenceError("Unknown material");
+    if (!active) throw new ArticleMaterialInactiveError();
+  }
+
   // A default purchase/sales unit must be the base unit or one of the
   // article's alternative units — anything else would have no factor.
   async function assertUsableDefaultUnit(articleId: string, baseUnitId: string, unitId: string) {
@@ -502,6 +526,7 @@ export function createArticleService(
       if (input.packageTypeId && !(await repo.packageTypeExists(input.packageTypeId))) {
         throw new InvalidReferenceError("Unknown package type");
       }
+      if (input.materialId) await assertChoosableMaterial(input.materialId);
       // "Lagerplats sätts *** automatiskt" — an article always carries a
       // default location from birth; *** is created on first use. The base
       // unit falls back the same way, to the register's "st" unit.
@@ -539,6 +564,7 @@ export function createArticleService(
         try {
           return await insert(articleNumber);
         } catch (err) {
+          throwIfMaterialGone(err);
           // Same mapping updateArticle already has — a duplicate number on
           // POST was a raw 500 until the importer needed the 409.
           throwIfBarcodeTaken(err, input.barcode);
@@ -739,6 +765,8 @@ export function createArticleService(
       if (input.packageTypeId && input.packageTypeId !== article.packageTypeId && !(await repo.packageTypeExists(input.packageTypeId))) {
         throw new InvalidReferenceError("Unknown package type");
       }
+      // Only a changed material is tried, like the Lagerplats below.
+      if (input.materialId && input.materialId !== article.materialId) await assertChoosableMaterial(input.materialId);
       // Only a changed Lagerplats is tried: the kept one exists (FK), and a
       // place blocked after it was chosen may stay.
       if (input.defaultLocationId && input.defaultLocationId !== article.defaultLocationId) {
@@ -763,6 +791,7 @@ export function createArticleService(
         try {
           await repo.update(id, effective, ex);
         } catch (err) {
+          throwIfMaterialGone(err);
           throwIfBarcodeTaken(err, input.barcode);
           if (isUniqueViolation(err)) throw new DuplicateArticleNumberError(input.articleNumber ?? "");
           throw err;

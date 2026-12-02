@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  articleProfileSchema,
+  articleProfileWeights,
   crossSectionArea,
   densityOf,
   profileWeight,
@@ -9,6 +11,7 @@ import {
   weightFromKgPerMeter,
   weightFromVolume,
   weightPerMeter,
+  weightPerUnit,
   type DensitySource,
 } from "@navet/shared";
 
@@ -123,5 +126,82 @@ describe("artikelvikt from a CAD volume, and the catalogue's kg/m", () => {
   it("roundWeight keeps the article's three decimals, half away from zero", () => {
     expect(roundWeight(4.5065)).toBe(4.507);
     expect(roundWeight(156.99999999999997)).toBe(157);
+  });
+});
+
+describe("Material och form på artikeln (articleProfileWeights, weightPerUnit)", () => {
+  it("plåt: kg/m² = t × ρ, the sheet per piece, and a meter of it at its width", () => {
+    const sheet = { shape: "sheet" as const, thickness: 0.5, width: 2000, length: 1000 };
+    const trade = articleProfileWeights(sheet, STAINLESS, "trade")!;
+    expect(trade.perSquareMeter).toBeCloseTo(4, 9);
+    expect(roundWeight(trade.perPiece!)).toBe(8);
+    expect(trade.perMeter).toBeCloseTo(8, 9);
+    const carbon = articleProfileWeights({ shape: "sheet", thickness: 10, width: 2000, length: 1000 }, CARBON, "trade")!;
+    expect(roundWeight(carbon.perPiece!)).toBe(157);
+    expect(carbon.perSquareMeter).toBeCloseTo(78.5, 9);
+  });
+
+  it("rör per meter and per styck; the real weight with the physical density", () => {
+    const tube = { shape: "round_tube" as const, outerDiameter: 60.3, wall: 3.2, length: 6000 };
+    const trade = articleProfileWeights(tube, CARBON, "trade")!;
+    expect(roundWeight(trade.perMeter!)).toBe(4.506);
+    expect(roundWeight(trade.perPiece!)).toBe(27.037);
+    expect(trade.perSquareMeter).toBeNull();
+    const real = articleProfileWeights(tube, CARBON, "physical")!;
+    expect(roundWeight(real.perMeter!)).toBe(4.477);
+    // Without a length there is no piece.
+    expect(articleProfileWeights({ ...tube, length: undefined }, CARBON, "trade")!.perPiece).toBeNull();
+  });
+
+  it("balk/standardprofil: the article's Vikt per meter, whatever the density", () => {
+    const beam = { shape: "standard_profile" as const, length: 12000 };
+    const weights = articleProfileWeights(beam, { physicalDensity: null, tradeDensity: null }, "trade", 42.3)!;
+    expect(weights).toMatchObject({ perMeter: 42.3, perSquareMeter: null });
+    expect(roundWeight(weights.perPiece!)).toBe(507.6);
+    expect(articleProfileWeights(beam, CARBON, "physical", null)).toBeNull();
+    expect(articleProfileWeights(beam, CARBON, "physical", 0)).toBeNull();
+  });
+
+  it("null without a density; WeightInputError for dimensions that are no cross section", () => {
+    expect(articleProfileWeights({ shape: "round_bar", diameter: 20 }, { physicalDensity: null, tradeDensity: null }, "trade")).toBeNull();
+    expect(() => articleProfileWeights({ shape: "round_tube", outerDiameter: 20, wall: 11 }, CARBON, "trade")).toThrow(WeightInputError);
+  });
+
+  it("one base unit's weight follows the unit's code", () => {
+    const weights = { perMeter: 4.5, perSquareMeter: null, perPiece: 27 };
+    expect(weightPerUnit(weights, "m")).toBe(4.5);
+    expect(weightPerUnit(weights, "mm")).toBeCloseTo(0.0045, 12);
+    expect(weightPerUnit(weights, "st")).toBe(27);
+    expect(weightPerUnit(weights, " ST ")).toBe(27);
+    expect(weightPerUnit(weights, "kg")).toBe(1);
+    expect(weightPerUnit(weights, "g")).toBe(0.001);
+    // m² only for plåt, and units that say nothing about the weight.
+    expect(weightPerUnit(weights, "m2")).toBeNull();
+    expect(weightPerUnit({ perMeter: 8, perSquareMeter: 4, perPiece: null }, "m2")).toBe(4);
+    expect(weightPerUnit({ perMeter: 8, perSquareMeter: 4, perPiece: null }, "st")).toBeNull();
+    for (const code of ["förp", "l", "tim", "KOLLI", ""]) expect(weightPerUnit(weights, code)).toBeNull();
+  });
+
+  it("the stored form: the shape's own dimensions, blanks dropped, a cross section required", () => {
+    expect(articleProfileSchema.parse({ shape: "round_tube", outerDiameter: "60.3", wall: 3.2, length: null, diameter: 5 })).toEqual({
+      shape: "round_tube",
+      outerDiameter: 60.3,
+      wall: 3.2,
+    });
+    expect(articleProfileSchema.parse({ shape: "rect_tube", width: 50, height: 30, wall: 3, outerRadius: null, innerRadius: 0 })).toEqual({
+      shape: "rect_tube",
+      width: 50,
+      height: 30,
+      wall: 3,
+      innerRadius: 0,
+    });
+    expect(articleProfileSchema.parse({ shape: "standard_profile", length: 6000 })).toEqual({ shape: "standard_profile", length: 6000 });
+    const tooThick = articleProfileSchema.safeParse({ shape: "round_tube", outerDiameter: 20, wall: 11 });
+    expect(tooThick.success).toBe(false);
+    expect(tooThick.error!.issues[0]!.message).toMatch(/Godstjockleken/);
+    expect(articleProfileSchema.safeParse({ shape: "sheet", thickness: 0, width: 1000 }).success).toBe(false);
+    expect(articleProfileSchema.safeParse({ shape: "sheet", thickness: "", width: 1000 }).success).toBe(false);
+    expect(articleProfileSchema.safeParse({ shape: "cone", diameter: 10 }).success).toBe(false);
+    expect(articleProfileSchema.safeParse({ shape: "round_bar", diameter: 1_000_000 }).success).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { blankSafe, numericMax, numericStep, optionalText } from "./coerce.js";
 import { listQuerySchema, sortParam } from "./list.js";
-import { DENSITY_KINDS } from "./weight.js";
+import { crossSectionArea, DENSITY_KINDS, WeightInputError, type ArticleProfile, type Profile } from "./weight.js";
 
 // Material och densitet (2026-12-02). Every material has two densities in
 // kg/dm³ (numeric(8,4)):
@@ -86,6 +86,9 @@ export interface MaterialView {
   editedFields: MaterialEditableField[];
   active: boolean;
   supplierCount: number;
+  // Articles made of the material (articles.material_id) — a delete moves
+  // them to a replacement first.
+  articleCount: number;
 }
 
 export interface MaterialSupplierDensityView {
@@ -119,3 +122,58 @@ export interface FreecadImportResult {
   keptEdited: number;
   source: { commit: string; date: string };
 }
+
+// DELETE /materials/:id — once articles are made of the material, a
+// replacement is required and they are moved to it in the same transaction
+// (409 material-in-use without one).
+export const deleteMaterialSchema = z.object({ replacementId: z.string().uuid().optional() });
+export type DeleteMaterialInput = z.infer<typeof deleteMaterialSchema>;
+
+// --- Material och form på artikeln (migration 0242) ---
+
+// Dimensions in mm, three decimals (0,125 mm folie); jsonb has no column
+// bound, so the bound is ours.
+const profileDimension = blankSafe(z.coerce.number().min(numericStep(3)).max(numericMax(9, 3)));
+const pieceLength = { length: profileDimension.nullable().optional() };
+// Fyrkantrörets hörnradier: empty = EN 10219-2's 2t outside and t inside.
+const cornerRadius = blankSafe(z.coerce.number().nonnegative().max(numericMax(9, 3))).nullable().optional();
+
+function withoutBlanks<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== undefined)) as T;
+}
+
+// The article's form, stored as articles.profile: the shape and the
+// dimensions it needs (weight.ts's Profile) plus the piece's length. The
+// dimensions must make a cross section (crossSectionArea's WeightInputError
+// becomes the issue's Swedish message); empty optional fields are dropped,
+// so the stored object only holds what was given.
+export const articleProfileSchema = z
+  .discriminatedUnion("shape", [
+    z.object({ shape: z.literal("sheet"), thickness: profileDimension, width: profileDimension, ...pieceLength }),
+    z.object({ shape: z.literal("flat_bar"), width: profileDimension, thickness: profileDimension, ...pieceLength }),
+    z.object({ shape: z.literal("round_bar"), diameter: profileDimension, ...pieceLength }),
+    z.object({ shape: z.literal("square_bar"), side: profileDimension, ...pieceLength }),
+    z.object({ shape: z.literal("hex_bar"), acrossFlats: profileDimension, ...pieceLength }),
+    z.object({ shape: z.literal("round_tube"), outerDiameter: profileDimension, wall: profileDimension, ...pieceLength }),
+    z.object({
+      shape: z.literal("rect_tube"),
+      width: profileDimension,
+      height: profileDimension,
+      wall: profileDimension,
+      outerRadius: cornerRadius,
+      innerRadius: cornerRadius,
+      ...pieceLength,
+    }),
+    // Balk/standardprofil: the weight is the article's Vikt per meter.
+    z.object({ shape: z.literal("standard_profile"), ...pieceLength }),
+  ])
+  .transform((profile) => withoutBlanks(profile) as ArticleProfile)
+  .superRefine((profile, ctx) => {
+    if (profile.shape === "standard_profile") return;
+    try {
+      crossSectionArea(profile as Profile);
+    } catch (err) {
+      if (!(err instanceof WeightInputError)) throw err;
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: err.message });
+    }
+  });
