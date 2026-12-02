@@ -200,7 +200,7 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
             <div>
               <div className={styles.label}>Beställningspunkt</div>
               <div className={`${styles.value} num`}>
-                {data.article.reorderPoint === null ? "—" : num(data.article.reorderPoint)}
+                {data.article.reorderPoint === null ? "—" : <>{num(data.article.reorderPoint)} <span className={styles.unit}>{unit}</span></>}
               </div>
               {!data.article.stockControlled && (data.article.reorderPoint ?? 0) > 0 && (
                 <div className={styles.unit}>används inte (orderstyrd)</div>
@@ -209,7 +209,7 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
             <div>
               <div className={styles.label}>Säkerhetslager</div>
               <div className={`${styles.value} num`}>
-                {data.article.safetyStock == null ? "—" : num(data.article.safetyStock)}
+                {data.article.safetyStock == null ? "—" : <>{num(data.article.safetyStock)} <span className={styles.unit}>{unit}</span></>}
               </div>
               {!data.article.stockControlled && (data.article.safetyStock ?? 0) > 0 && (
                 <div className={styles.unit}>används inte (orderstyrd)</div>
@@ -218,13 +218,13 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
             <div>
               <div className={styles.label}>Orderkvantitet</div>
               <div className={`${styles.value} num`}>
-                {data.article.orderQuantity === null ? "—" : num(data.article.orderQuantity)}
+                {data.article.orderQuantity === null ? "—" : <>{num(data.article.orderQuantity)} <span className={styles.unit}>{unit}</span></>}
               </div>
             </div>
             <div>
               <div className={styles.label}>Avrundning</div>
               <div className={`${styles.value} num`}>
-                {data.article.rounding === null ? "—" : num(data.article.rounding)}
+                {data.article.rounding === null ? "—" : <>{num(data.article.rounding)} <span className={styles.unit}>{unit}</span></>}
               </div>
             </div>
             <div>
