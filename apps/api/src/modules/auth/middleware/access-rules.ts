@@ -65,6 +65,11 @@ export const PLANNING_ORDERS: AccessRule = ["inkop", "tillverkning"];
 // is refused per part (a TO needs DELIVERY_CHECK, an IO PLANNING_ORDERS).
 export const SUPPLY_READ: AccessRule = ["forsaljning", "tillverkning", "inkop"];
 export const MO_PROPOSAL_WRITE: AccessRule = ["tillverkning"];
+// Kundorderns ändringar följer med (KO → TO → inköp etapp 5): removing the
+// kundorder row or cancelling the order is the seller's (the sales module's
+// write). The POST is refused per part like Skapa det som saknas: cancelling
+// a TO needs MO_PROPOSAL_WRITE, removing an IO row PLANNING_ORDERS.
+export const SALES_FOLLOW_UP_WRITE: AccessRule = ["forsaljning"];
 // Etiketter (#4): printing article or lagerplats labels writes nothing, so
 // anyone who may read the registers may print them — not only the menu that
 // edits them (the warehouse staff print article labels).

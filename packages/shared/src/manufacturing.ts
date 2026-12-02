@@ -395,6 +395,19 @@ export const updateManufacturingOrderSchema = z.object({
 });
 export type UpdateManufacturingOrderInput = z.infer<typeof updateManufacturingOrderSchema>;
 
+// Minska tillverkningsordern (KO → TO → inköp etapp 5, the kundorder's
+// följdändring): POST /manufacturing-orders/:id/reduce-quantity. The new
+// quantity is rounded up to the article's Avrundning in the service and must
+// stay below the order's; expectedQuantity is the quantity the dialog showed
+// (another one ⇒ 409 mo-quantity-changed, nothing written). Base unit.
+export const reduceManufacturingOrderQuantitySchema = z
+  .object({
+    quantity: blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(14, 4))),
+    expectedQuantity: blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(14, 4))),
+  })
+  .strict();
+export type ReduceManufacturingOrderQuantityInput = z.infer<typeof reduceManufacturingOrderQuantitySchema>;
+
 // E3: POST /sales-orders/:id/rows/:rowId/manufacturing-order — quantity is
 // optional, defaulting to the row's remaining (uncovered) balance in the
 // service. dueDate is the dialog's Planerat färdigdatum (prefilled from

@@ -16,6 +16,7 @@ import type {
   ExtraDescriptionDocument,
   ListManufacturingOrdersQuery,
   ListWorkCentersQuery,
+  ReduceManufacturingOrderQuantityInput,
   SetProductionGroupWorkCentersInput,
   UpdateProductionGroupInput,
   UpdateRoutingOperationInput,
@@ -56,6 +57,7 @@ import { extraDescriptionFor, formatBatchLabel, formatSerialInfo } from "../../m
 import { appendFilesToPdf, mergePdfs } from "../../mail/service/pdf-merge.js";
 import { ArticleNotFoundError, assertOrderableArticle, type ArticleFileReader, type ArticleUnitReader } from "../../article/service/article.service.js";
 import type { MaterialRow, OperationRowView } from "../repository/order-edit.js";
+import { cancelOrderInTx, unlinkSalesRowsInTx } from "../repository/order-follow-up.js";
 import { revisionLine } from "../repository/drawing-snapshot.js";
 import { isForeignKeyViolation, isUniqueViolation } from "../../system/service/db-errors.js";
 import type { Tx } from "@navet/db";
@@ -418,6 +420,37 @@ export class ManufacturingOrderStampedInError extends Error {
   constructor() {
     super("Someone is stamped in on the order");
     this.name = "ManufacturingOrderStampedInError";
+  }
+}
+
+// Minska antal (KO → TO → inköp etapp 5): the quantity the dialog showed is
+// no longer the order's — nothing written, the dialog reads again.
+export class MoQuantityChangedError extends Error {
+  constructor(public readonly currentQuantity: string) {
+    super("The order's quantity has changed since it was read");
+    this.name = "MoQuantityChangedError";
+  }
+}
+
+// Minska antal: the new quantity (after the article's Avrundning) is not
+// below the order's.
+export class MoQuantityNotReducedError extends Error {
+  constructor(public readonly quantity: number) {
+    super("The new quantity is not below the order's");
+    this.name = "MoQuantityNotReducedError";
+  }
+}
+
+// Minska antal: below what an operation has reported OK, or not above what
+// is already received (an order with everything received is finished with
+// Slutför order).
+export class MoQuantityBelowReportedError extends Error {
+  constructor(
+    public readonly minimum: number,
+    public readonly aboveReceived: boolean
+  ) {
+    super(`The quantity cannot go below what is already reported (${minimum})`);
+    this.name = "MoQuantityBelowReportedError";
   }
 }
 
@@ -1976,6 +2009,76 @@ export function createManufacturingService(
       }
       await audit.log({ entityType: "manufacturing_order", entityId: result.order.orderNumber, action: "cancelled", userId });
       return result.order;
+    },
+
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): Makulera
+    // inside the planning transaction (the kundorder's row removed or the
+    // order cancelled). The same rule as cancel (order-follow-up.ts); the
+    // caller logs the entry after its commit.
+    async cancelInTx(tx: Tx, moId: string, context: { forOrder: string }, userId: string | null) {
+      const result = await cancelOrderInTx(tx, moId);
+      if (!result.ok) return result;
+      const entry: AuditEntry = {
+        entityType: "manufacturing_order",
+        entityId: result.order.orderNumber,
+        action: "cancelled",
+        detail: { forOrder: context.forOrder },
+        userId,
+      };
+      return { ok: true as const, order: result.order, audit: entry };
+    },
+
+    // Behåll till lager: the TOs leave their kundorder row (removed or the
+    // order cancelled) — `sales_order_unlinked` per TO, logged by the caller.
+    async unlinkSalesRowsInTx(tx: Tx, moIds: readonly string[], context: { forOrder: string; rowLabels: ReadonlyMap<string, string> }, userId: string | null) {
+      const unlinked = await unlinkSalesRowsInTx(tx, moIds);
+      return unlinked.map(
+        (o): AuditEntry => ({
+          entityType: "manufacturing_order",
+          entityId: o.orderNumber,
+          action: "sales_order_unlinked",
+          detail: { forOrder: context.forOrder, row: context.rowLabels.get(o.salesOrderRowId) ?? null },
+          userId,
+        })
+      );
+    },
+
+    // Minska antal (the kundorder's följdändring, also callable on its own):
+    // the quantity rounded up to the article's Avrundning like every TO
+    // quantity, then repo.reduceQuantity — the order row FOR UPDATE, the
+    // floor under the lock, the material scaled (order-follow-up.ts).
+    async reduceQuantity(moId: string, input: ReduceManufacturingOrderQuantityInput, userId: string | null = null) {
+      const order = await repo.findManufacturingOrderById(moId);
+      if (!order) throw new ManufacturingOrderNotFoundError(moId);
+      const article = await articleFiles.getArticle(order.articleId);
+      const quantity = roundUpToMultiple(input.quantity, article?.rounding ?? null);
+      const result = await repo.reduceQuantity(moId, quantity, input.expectedQuantity);
+      if (!result.ok) {
+        switch (result.reason) {
+          case "order_not_found":
+            throw new ManufacturingOrderNotFoundError(moId);
+          case "invalid_status":
+            throw new InvalidStatusTransitionError("Only a planned, released or in-progress order can be reduced");
+          case "quantity_changed":
+            throw new MoQuantityChangedError(result.currentQuantity);
+          case "not_reduced":
+            throw new MoQuantityNotReducedError(quantity);
+          case "below_reported":
+            throw new MoQuantityBelowReportedError(result.minimum, result.aboveReceived);
+        }
+      }
+      const warnings = result.legoOverOrdered.map(
+        (l) =>
+          `Operation ${l.sequenceNo} är beställd för ${l.orderedQuantity.toLocaleString("sv-SE")} st${l.purchaseOrderNumbers.length > 0 ? ` (${l.purchaseOrderNumbers.join(", ")})` : ""} — ändra antalet hos leverantören.`
+      );
+      await audit.log({
+        entityType: "manufacturing_order",
+        entityId: result.order.orderNumber,
+        action: "quantity_reduced",
+        detail: { before: { quantity: result.before }, after: { quantity: result.order.quantity }, ...auditWarnings(warnings) },
+        userId,
+      });
+      return { order: result.order, warnings };
     },
 
     async listReports(moId: string) {

@@ -1,5 +1,8 @@
 import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, sql, type SQL } from "drizzle-orm";
 import { legoOneOffSql, legoOrderedQuantitySql } from "../../manufacturing/repository/lego-one-off.js";
+// Leaf: Makulera's rule and Minska antal's floor, shared with the
+// kundorder's follow-ups (KO → TO → inköp etapp 5) — no module cycle.
+import { cancelBlocks, maxOperationOk } from "../../manufacturing/repository/order-follow-up.js";
 // Leaf: the rörd rule shared with Ändra operationer (#15) — no module cycle.
 import {
   operationTouchedSql,
@@ -28,6 +31,8 @@ import {
   moOperationResources,
   moOperations,
   productionGroups,
+  purchaseOrderDispatches,
+  purchaseOrderDispatchRows,
   purchaseOrderRows,
   purchaseOrders,
   routingOperations,
@@ -2001,6 +2006,71 @@ export function createPlanningRepository(db: Db) {
     // The TOs linked to a set of kundorder rows, per row, in order number
     // order — the Leveranstidskontroll's and Leveransläget's configured
     // rows share it. Cancelled ones count for nothing, as everywhere.
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): every TO
+    // linked to the rows — cancelled and done too, since a removed row
+    // must let go of them all (the restrict FK).
+    async followUpLinkedOrders(rowIds: string[], dbc: Db | Tx = db) {
+      if (rowIds.length === 0) return [];
+      const rows = await dbc
+        .select({
+          id: manufacturingOrders.id,
+          orderNumber: manufacturingOrders.orderNumber,
+          status: manufacturingOrders.status,
+          quantity: manufacturingOrders.quantity,
+          received: manufacturingOrders.quantityReceived,
+          dueDate: manufacturingOrders.dueDate,
+          salesOrderRowId: manufacturingOrders.salesOrderRowId,
+          articleNumber: articles.articleNumber,
+          articleName: articles.name,
+        })
+        .from(manufacturingOrders)
+        .innerJoin(articles, eq(articles.id, manufacturingOrders.articleId))
+        .where(inArray(manufacturingOrders.salesOrderRowId, rowIds))
+        .orderBy(manufacturingOrders.orderNumber);
+      return rows.map((r) => ({ ...r, salesOrderRowId: r.salesOrderRowId!, quantity: Number(r.quantity), received: Number(r.received) }));
+    },
+
+    // The follow-up's IO rows: status, quantities, the arrival date and
+    // whether a dispatch that is not undone stands on the row.
+    async followUpPurchaseRows(rowIds: string[], dbc: Db | Tx = db) {
+      if (rowIds.length === 0) return [];
+      const rows = await dbc
+        .select({
+          rowId: purchaseOrderRows.id,
+          purchaseOrderId: purchaseOrders.id,
+          orderNumber: purchaseOrders.orderNumber,
+          status: purchaseOrders.status,
+          articleNumber: articles.articleNumber,
+          articleName: articles.name,
+          quantityOrdered: purchaseOrderRows.quantityOrdered,
+          quantityReceived: purchaseOrderRows.quantityReceived,
+          arrivalDate: purchaseRowArrivalDate,
+          moOperationId: purchaseOrderRows.moOperationId,
+          liveDispatch: sql<boolean>`exists (select 1 from ${purchaseOrderDispatchRows} dr join ${purchaseOrderDispatches} d on d.id = dr.dispatch_id where dr.purchase_order_row_id = ${purchaseOrderRows.id} and d.undone_at is null)`,
+        })
+        .from(purchaseOrderRows)
+        .innerJoin(purchaseOrders, eq(purchaseOrders.id, purchaseOrderRows.purchaseOrderId))
+        .innerJoin(articles, eq(articles.id, purchaseOrderRows.articleId))
+        .where(and(inArray(purchaseOrderRows.id, rowIds), inArray(purchaseOrders.status, OPEN_PO)))
+        .orderBy(purchaseOrders.orderNumber, purchaseOrderRows.createdAt, purchaseOrderRows.id);
+      return rows.map((r) => ({ ...r, quantityOrdered: Number(r.quantityOrdered), quantityReceived: Number(r.quantityReceived) }));
+    },
+
+    // The lego rows bought for the TOs' operations, on open IOs.
+    async legoRowsOfOrders(moIds: string[], dbc: Db | Tx = db) {
+      if (moIds.length === 0) return [];
+      return dbc
+        .select({ rowId: purchaseOrderRows.id, manufacturingOrderId: moOperations.manufacturingOrderId })
+        .from(purchaseOrderRows)
+        .innerJoin(purchaseOrders, eq(purchaseOrders.id, purchaseOrderRows.purchaseOrderId))
+        .innerJoin(moOperations, eq(moOperations.id, purchaseOrderRows.moOperationId))
+        .where(and(inArray(moOperations.manufacturingOrderId, moIds), inArray(purchaseOrders.status, OPEN_PO)));
+    },
+
+    // Makulera's rule and Minska antal's floor (order-follow-up.ts).
+    cancelBlocks: (orders: { id: string; quantityReceived: string | number }[], dbc: Db | Tx = db) => cancelBlocks(dbc, orders),
+    maxOperationOk: (moIds: string[], dbc: Db | Tx = db) => maxOperationOk(dbc, moIds),
+
     async linkedOrdersForRows(rowIds: string[], dbc: Db | Tx = db): Promise<Map<string, LinkedRowOrder[]>> {
       const byRow = new Map<string, LinkedRowOrder[]>();
       if (rowIds.length === 0) return byRow;

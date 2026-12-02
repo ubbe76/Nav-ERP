@@ -645,6 +645,135 @@ function overDeliveryUpdate(
 
 import { listSortOrder } from "../../system/repository/list-sort.js";
 
+// Every status write — Bekräfta, Förlorad, Avbryt, manual — under the
+// order's lock; see updateStatus.
+async function updateStatusInTx(
+  tx: Tx,
+  id: string,
+  status: SalesOrderStatus,
+  lostBy: string | null = null,
+  fromStatus?: SalesOrderStatus,
+  opts: { nothingDelivered?: boolean } = {}
+) {
+  const [current] = await tx
+    .select({ status: salesOrders.status, orderNumber: salesOrders.orderNumber, quoteNumber: salesOrders.quoteNumber })
+    .from(salesOrders)
+    .where(eq(salesOrders.id, id))
+    .for("update");
+  if (!current || (fromStatus && current.status !== fromStatus)) return null;
+  if (opts.nothingDelivered) {
+    const [delivered] = await tx
+      .select({ id: salesOrderRows.id })
+      .from(salesOrderRows)
+      .where(and(eq(salesOrderRows.salesOrderId, id), sql`${salesOrderRows.quantityDelivered} > 0`))
+      .limit(1);
+    if (delivered) throw new SalesOrderCancelHasDeliveriesError(current.orderNumber);
+  }
+  // Skapa kundorder från offert: Order (ordered) is final and only
+  // createOrderFromQuote writes it — never left and never entered
+  // through here, whatever the caller checked before the lock.
+  if (current.status === "ordered" || status === "ordered") return null;
+  const numberedAsQuote = current.quoteNumber !== null && current.orderNumber === current.quoteNumber;
+  // A quote that ends as Förlorad/Makulerad goes back to its OF- number
+  // — it may hold a KO- number reserved by a confirmation send that
+  // failed (reserveOrderNumber), which is then left unused.
+  const endsAsQuote =
+    (status === "lost" || status === "cancelled") &&
+    (current.status === "quote" || current.status === "lost") &&
+    current.quoteNumber !== null &&
+    !numberedAsQuote;
+  const orderNumber =
+    ORDER_STATUSES.includes(status) && numberedAsQuote
+      ? await getNextOrderNumber(tx, "sales_order")
+      : endsAsQuote
+        ? current.quoteNumber!
+        : undefined;
+  const [row] = await tx
+    .update(salesOrders)
+    .set(
+      status === "lost"
+        ? {
+            status,
+            orderNumber,
+            lostAt: sql`coalesce(${salesOrders.lostAt}, now())`,
+            lostBy: sql`coalesce(${salesOrders.lostBy}, ${lostBy}::uuid)`,
+            updatedAt: new Date(),
+          }
+        : { status, orderNumber, lostReasonId: null, lostNote: null, lostAt: null, lostBy: null, updatedAt: new Date() }
+    )
+    .where(eq(salesOrders.id, id))
+    .returning();
+  // Tillägg: every way from an offert to an order status runs through
+  // here (Bekräfta, the order confirmation mail, a manual status — also
+  // from Förlorad or a cancelled offert), and so does every
+  // cancellation. The document kind before the change decides
+  // (salesDocumentKind): an offert reaching an order status is
+  // confirmed; only an ORDER being cancelled is a cancelled order —
+  // a cancelled offert is not, and an order already cancelled sends
+  // nothing again.
+  const kindBefore = salesDocumentKind(current);
+  if (row && kindBefore === "quote" && ORDER_STATUSES.includes(status)) {
+    await pluginEvents.emit(tx, { type: "sales_order.confirmed", entityId: row.id, entityNumber: row.orderNumber });
+  }
+  if (row && status === "cancelled" && current.status !== "cancelled" && kindBefore === "order") {
+    await pluginEvents.emit(tx, { type: "sales_order.cancelled", entityId: row.id, entityNumber: row.orderNumber });
+  }
+  return row ? withDocumentKind(row) : null;
+}
+
+// One row's removal inside a transaction — the row lock, the header, the
+// history checks, its Ställkostnad, the DELETE and the delivered status.
+async function deleteRowInTx(tx: Tx, orderId: string, rowId: string, bump: boolean): Promise<SalesRowMutationResult> {
+  const [row] = await tx
+    .select()
+    .from(salesOrderRows)
+    .where(and(eq(salesOrderRows.id, rowId), eq(salesOrderRows.salesOrderId, orderId)))
+    .for("update");
+  if (!row) return { ok: false, reason: "row_not_found" };
+  await lockOrderHeaderForRowWrite(tx, orderId);
+  if (Number(row.quantityDelivered) > 0) return { ok: false, reason: "row_has_deliveries" };
+  // History the delivered quantity no longer shows: an undone delivery
+  // keeps its delivery_rows (undone_at), a cancelled draft or a credited
+  // invoice keeps its invoice_rows — both restrict FKs, so the DELETE
+  // below would fail with a bare 23503. Checked under the row lock (a
+  // delivery or an invoice row takes the row lock too).
+  const history = await rowHistory(tx, [rowId]);
+  if (history.delivered.has(rowId)) return { ok: false, reason: "row_has_deliveries" };
+  if (history.invoiced.has(rowId)) return { ok: false, reason: "row_has_invoice_rows" };
+  // The row's own Ställkostnad goes with it while undelivered and
+  // without history; otherwise it stays as a plain row (setup_for_row_id
+  // set null by the FK).
+  const setupRows = await tx
+    .select({ id: salesOrderRows.id })
+    .from(salesOrderRows)
+    .where(and(eq(salesOrderRows.setupForRowId, rowId), eq(salesOrderRows.quantityDelivered, "0")));
+  if (setupRows.length > 0) {
+    const setupHistory = await rowHistory(tx, setupRows.map((r) => r.id));
+    const removable = setupRows
+      .map((r) => r.id)
+      .filter((id) => !setupHistory.delivered.has(id) && !setupHistory.invoiced.has(id));
+    if (removable.length > 0) await tx.delete(salesOrderRows).where(inArray(salesOrderRows.id, removable));
+  }
+
+  // E3: a linked (non-deleted) manufacturing_orders row blocks this
+  // DELETE via its restrict FK — caught right here where it's thrown,
+  // rather than left to bubble out of db.transaction uncaught. The two
+  // other restrict FKs (delivery_rows, invoice_rows) are ruled out by
+  // rowHistory above.
+  try {
+    await tx.delete(salesOrderRows).where(eq(salesOrderRows.id, rowId));
+  } catch (err) {
+    if (isForeignKeyViolation(err, "manufacturing_orders_sales_order_row_id_sales_order_rows_id_fk")) {
+      throw new RowHasManufacturingOrdersError();
+    }
+    throw err;
+  }
+
+  if (bump) await bumpRevision(tx, orderId);
+  const orderStatus = await recomputeDeliveredStatus(tx, orderId);
+  return { ok: true, row: null, orderStatus };
+}
+
 export function createSalesRepository(db: Db) {
   return {
     // The customer number comes from the "customer" number series unless the
@@ -1480,73 +1609,19 @@ export function createSalesRepository(db: Db) {
       fromStatus?: SalesOrderStatus,
       opts: { nothingDelivered?: boolean } = {}
     ) {
-      return db.transaction(async (tx) => {
-        const [current] = await tx
-          .select({ status: salesOrders.status, orderNumber: salesOrders.orderNumber, quoteNumber: salesOrders.quoteNumber })
-          .from(salesOrders)
-          .where(eq(salesOrders.id, id))
-          .for("update");
-        if (!current || (fromStatus && current.status !== fromStatus)) return null;
-        if (opts.nothingDelivered) {
-          const [delivered] = await tx
-            .select({ id: salesOrderRows.id })
-            .from(salesOrderRows)
-            .where(and(eq(salesOrderRows.salesOrderId, id), sql`${salesOrderRows.quantityDelivered} > 0`))
-            .limit(1);
-          if (delivered) throw new SalesOrderCancelHasDeliveriesError(current.orderNumber);
-        }
-        // Skapa kundorder från offert: Order (ordered) is final and only
-        // createOrderFromQuote writes it — never left and never entered
-        // through here, whatever the caller checked before the lock.
-        if (current.status === "ordered" || status === "ordered") return null;
-        const numberedAsQuote = current.quoteNumber !== null && current.orderNumber === current.quoteNumber;
-        // A quote that ends as Förlorad/Makulerad goes back to its OF- number
-        // — it may hold a KO- number reserved by a confirmation send that
-        // failed (reserveOrderNumber), which is then left unused.
-        const endsAsQuote =
-          (status === "lost" || status === "cancelled") &&
-          (current.status === "quote" || current.status === "lost") &&
-          current.quoteNumber !== null &&
-          !numberedAsQuote;
-        const orderNumber =
-          ORDER_STATUSES.includes(status) && numberedAsQuote
-            ? await getNextOrderNumber(tx, "sales_order")
-            : endsAsQuote
-              ? current.quoteNumber!
-              : undefined;
-        const [row] = await tx
-          .update(salesOrders)
-          .set(
-            status === "lost"
-              ? {
-                  status,
-                  orderNumber,
-                  lostAt: sql`coalesce(${salesOrders.lostAt}, now())`,
-                  lostBy: sql`coalesce(${salesOrders.lostBy}, ${lostBy}::uuid)`,
-                  updatedAt: new Date(),
-                }
-              : { status, orderNumber, lostReasonId: null, lostNote: null, lostAt: null, lostBy: null, updatedAt: new Date() }
-          )
-          .where(eq(salesOrders.id, id))
-          .returning();
-        // Tillägg: every way from an offert to an order status runs through
-        // here (Bekräfta, the order confirmation mail, a manual status — also
-        // from Förlorad or a cancelled offert), and so does every
-        // cancellation. The document kind before the change decides
-        // (salesDocumentKind): an offert reaching an order status is
-        // confirmed; only an ORDER being cancelled is a cancelled order —
-        // a cancelled offert is not, and an order already cancelled sends
-        // nothing again.
-        const kindBefore = salesDocumentKind(current);
-        if (row && kindBefore === "quote" && ORDER_STATUSES.includes(status)) {
-          await pluginEvents.emit(tx, { type: "sales_order.confirmed", entityId: row.id, entityNumber: row.orderNumber });
-        }
-        if (row && status === "cancelled" && current.status !== "cancelled" && kindBefore === "order") {
-          await pluginEvents.emit(tx, { type: "sales_order.cancelled", entityId: row.id, entityNumber: row.orderNumber });
-        }
-        return row ? withDocumentKind(row) : null;
-      });
+      return db.transaction((tx) => updateStatusInTx(tx, id, status, lostBy, fromStatus, opts));
     },
+
+    // Avbryt order inside the planning transaction (KO → TO → inköp etapp
+    // 5: the kundorder cancelled with its follow-ups) — the same write.
+    updateStatusInTx: (
+      tx: Tx,
+      id: string,
+      status: SalesOrderStatus,
+      lostBy: string | null = null,
+      fromStatus?: SalesOrderStatus,
+      opts: { nothingDelivered?: boolean } = {}
+    ) => updateStatusInTx(tx, id, status, lostBy, fromStatus, opts),
 
     // The order confirmation mail confirms the quote only AFTER the send
     // succeeded, yet the attached confirmation must already carry the KO-
@@ -2078,57 +2153,13 @@ export function createSalesRepository(db: Db) {
     },
 
     async deleteRow(orderId: string, rowId: string, bump = true): Promise<SalesRowMutationResult> {
-      return db.transaction(async (tx) => {
-        const [row] = await tx
-          .select()
-          .from(salesOrderRows)
-          .where(and(eq(salesOrderRows.id, rowId), eq(salesOrderRows.salesOrderId, orderId)))
-          .for("update");
-        if (!row) return { ok: false, reason: "row_not_found" };
-        await lockOrderHeaderForRowWrite(tx, orderId);
-        if (Number(row.quantityDelivered) > 0) return { ok: false, reason: "row_has_deliveries" };
-        // History the delivered quantity no longer shows: an undone delivery
-        // keeps its delivery_rows (undone_at), a cancelled draft or a credited
-        // invoice keeps its invoice_rows — both restrict FKs, so the DELETE
-        // below would fail with a bare 23503. Checked under the row lock (a
-        // delivery or an invoice row takes the row lock too).
-        const history = await rowHistory(tx, [rowId]);
-        if (history.delivered.has(rowId)) return { ok: false, reason: "row_has_deliveries" };
-        if (history.invoiced.has(rowId)) return { ok: false, reason: "row_has_invoice_rows" };
-        // The row's own Ställkostnad goes with it while undelivered and
-        // without history; otherwise it stays as a plain row (setup_for_row_id
-        // set null by the FK).
-        const setupRows = await tx
-          .select({ id: salesOrderRows.id })
-          .from(salesOrderRows)
-          .where(and(eq(salesOrderRows.setupForRowId, rowId), eq(salesOrderRows.quantityDelivered, "0")));
-        if (setupRows.length > 0) {
-          const setupHistory = await rowHistory(tx, setupRows.map((r) => r.id));
-          const removable = setupRows
-            .map((r) => r.id)
-            .filter((id) => !setupHistory.delivered.has(id) && !setupHistory.invoiced.has(id));
-          if (removable.length > 0) await tx.delete(salesOrderRows).where(inArray(salesOrderRows.id, removable));
-        }
-
-        // E3: a linked (non-deleted) manufacturing_orders row blocks this
-        // DELETE via its restrict FK — caught right here where it's thrown,
-        // rather than left to bubble out of db.transaction uncaught. The two
-        // other restrict FKs (delivery_rows, invoice_rows) are ruled out by
-        // rowHistory above.
-        try {
-          await tx.delete(salesOrderRows).where(eq(salesOrderRows.id, rowId));
-        } catch (err) {
-          if (isForeignKeyViolation(err, "manufacturing_orders_sales_order_row_id_sales_order_rows_id_fk")) {
-            throw new RowHasManufacturingOrdersError();
-          }
-          throw err;
-        }
-
-        if (bump) await bumpRevision(tx, orderId);
-        const orderStatus = await recomputeDeliveredStatus(tx, orderId);
-        return { ok: true, row: null, orderStatus };
-      });
+      return db.transaction((tx) => deleteRowInTx(tx, orderId, rowId, bump));
     },
+
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): the same
+    // removal inside the planning transaction, after the linked TOs were
+    // cancelled or unlinked under the same lock.
+    deleteRowInTx: (tx: Tx, orderId: string, rowId: string, bump = true) => deleteRowInTx(tx, orderId, rowId, bump),
 
     // Frakt etapp 2: the shipment (if any) that already bills this order's
     // freight through an invoice row — reached over a LIVE följesedel link

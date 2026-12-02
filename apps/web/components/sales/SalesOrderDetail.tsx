@@ -8,6 +8,10 @@ import { QuoteExpiredBadge, isQuoteExpired } from "./QuoteExpiredBadge";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DeliveryTimeCheckDialog } from "./DeliveryTimeCheckDialog";
 import { SupplyDialog, SupplyHint } from "./SupplyDialog";
+import { SalesFollowUpDialog, type SalesFollowUpTarget } from "./SalesFollowUpDialog";
+import { RowChangeFollowUpDialog, type RowChangeFollowUp } from "./RowChangeFollowUpDialog";
+import { ReplanStructureDialog, type ReplanStructureTarget } from "../planning/ReplanStructureDialog";
+import { FOLLOW_UP_ORDER_STATUSES, hasMadeForIt, type SalesFollowUp } from "../../lib/salesFollowUp";
 import { SUPPLY_ORDER_STATUSES } from "../../lib/supply";
 import { DeliveryTimeBox } from "./DeliveryTimeBox";
 import { DeliveryOutlookCell, DeliveryOutlookHead, deliveryOutlookDetail, useDeliveryOutlook } from "./DeliveryOutlook";
@@ -193,6 +197,25 @@ export function SalesOrderDetail({
   // purchaser read it; the dialog says what the user may not create.
   const canSupply = useCan()(["forsaljning", "tillverkning", "inkop"]) && (SUPPLY_ORDER_STATUSES as readonly string[]).includes(order.status);
   const [supplyOpen, setSupplyOpen] = useState(false);
+  // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): what was
+  // made for a row or the order, asked for when a row goes, the order is
+  // cancelled, a quantity goes down or a date moves.
+  const followUpOpen = FOLLOW_UP_ORDER_STATUSES.has(order.status);
+  const [followUpTarget, setFollowUpTarget] = useState<SalesFollowUpTarget | null>(null);
+  const [rowChange, setRowChange] = useState<RowChangeFollowUp | null>(null);
+  const [replanTarget, setReplanTarget] = useState<ReplanStructureTarget | null>(null);
+  const fetchFollowUp = (rowId?: string) =>
+    apiFetch<SalesFollowUp>(`/api/v1/sales-orders/${order.id}/follow-up${rowId ? `?rowId=${rowId}` : ""}`);
+  // After a change that moved what the row asks for: the reductions (Antal
+  // ner) and the replans (a new date) — only for the planner, who may act.
+  async function askRowChange(rowId: string | undefined, asks: { quantityDown: boolean; dateChanged: boolean }) {
+    if (!canCreateMo || !followUpOpen || (!asks.quantityDown && !asks.dateChanged)) return;
+    const followUp = await fetchFollowUp(rowId).catch(() => null);
+    if (!followUp) return;
+    const reductions = asks.quantityDown ? followUp.reductions : [];
+    const replans = asks.dateChanged ? followUp.replans : [];
+    if (reductions.length > 0 || replans.length > 0) setRowChange({ followUp, reductions, replans });
+  }
   const [dtcBusy, setDtcBusy] = useState(false);
   const [dtcError, setDtcError] = useState<string | null>(null);
   const dtcInFlight = useRef(false);
@@ -547,6 +570,10 @@ export function SalesOrderDetail({
       quote: editQuote,
     });
     const dateChanged = editDeliveryDate !== editStart.date;
+    // Antal ner: the stored base quantity against the entered one.
+    const quantityDown =
+      quantityTouched && enteredBaseQuantity(Number(editQuantity), editFactor, Number(row.quantityOrdered)) < Number(row.quantityOrdered);
+    const hasOrders = row.manufacturingOrders.length > 0;
     if (!quantityTouched && !sendPrice && !dateChanged) {
       setEditingRowId(null);
       setEditStart(null);
@@ -569,6 +596,7 @@ export function SalesOrderDetail({
       setEditingRowId(null);
       setEditStart(null);
       router.refresh();
+      if (hasOrders) void askRowChange(row.id, { quantityDown, dateChanged });
     } catch (err) {
       setRowError(apiErrorMessage(err, "Kunde inte spara raden"));
       // The order's påslag changed meanwhile: the header shows the new ones
@@ -580,6 +608,17 @@ export function SalesOrderDetail({
   }
 
   async function removeRow(row: SalesOrderRow) {
+    // What was made for the row goes with it — or stays — in one go: the
+    // dialog is the confirmation then (a TO linked to the row, even a
+    // cancelled one, would otherwise refuse the delete).
+    if (followUpOpen) {
+      const followUp = await fetchFollowUp(row.id).catch(() => null);
+      if (followUp && hasMadeForIt(followUp)) {
+        const bumpRevision = await askBumpRevision(order.revision);
+        setFollowUpTarget({ action: { action: "remove_row", rowId: row.id }, followUp, articleNumber: row.articleNumber, bumpRevision });
+        return;
+      }
+    }
     const hasChargeRow = rows.some(
       (r) => r.setupForRowId === row.id && Number(r.quantityDelivered) === 0
     );
@@ -620,6 +659,9 @@ export function SalesOrderDetail({
       });
       setDtcOpen(false);
       router.refresh();
+      if (date !== order.expectedDeliveryDate && rows.some((r) => r.manufacturingOrders.length > 0)) {
+        void askRowChange(undefined, { quantityDown: false, dateChanged: true });
+      }
     } catch (err) {
       setDtcError(apiErrorMessage(err, "Kunde inte sätta leveransdatumet"));
     } finally {
@@ -660,6 +702,15 @@ export function SalesOrderDetail({
   }
 
   async function runAction(action: SalesAction) {
+    // Avbryt order with what was made for it (the handelsvara's Utkast IO
+    // rows, a linked TO): the follow-up dialog is the confirmation then.
+    if (action === "cancel" && followUpOpen) {
+      const followUp = await fetchFollowUp().catch(() => null);
+      if (followUp && hasMadeForIt(followUp)) {
+        setFollowUpTarget({ action: { action: "cancel_order" }, followUp, bumpRevision: false });
+        return;
+      }
+    }
     if (action === "cancel") {
       const what = order.status === "quote" ? "offerten" : "ordern";
       if (!(await confirmDialog(`Avbryta ${what} ${order.orderNumber}? En avbruten ${what === "offerten" ? "offert" : "order"} kan inte öppnas igen.`, { confirmLabel: order.status === "quote" ? "Avbryt offert" : "Avbryt order", danger: true }))) return;
@@ -1341,6 +1392,25 @@ export function SalesOrderDetail({
       />
 
       <SupplyDialog open={supplyOpen} onClose={() => setSupplyOpen(false)} salesOrderId={order.id} onCreated={() => router.refresh()} />
+      <SalesFollowUpDialog
+        target={followUpTarget}
+        onClose={() => setFollowUpTarget(null)}
+        onDone={() => {
+          setFollowUpTarget(null);
+          router.refresh();
+        }}
+      />
+      {canCreateMo && (
+        <>
+          <RowChangeFollowUpDialog
+            target={rowChange}
+            onClose={() => setRowChange(null)}
+            onReplan={setReplanTarget}
+            onChanged={() => router.refresh()}
+          />
+          <ReplanStructureDialog target={replanTarget} onClose={() => setReplanTarget(null)} onChanged={() => router.refresh()} />
+        </>
+      )}
 
       <DeliveryTimeCheckDialog
         open={dtcOpen}

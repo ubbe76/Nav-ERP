@@ -531,6 +531,39 @@ Allt skapas i ett svep och allt eller inget: tillverkningsordrarna, inköpsrader
 
 Bara orderns eget behov skapas: lager och öppna ordrar som andra order redan räknar med tas inte, och efteråt har Behovsberäkningen inget förslag för det ordern behöver. Material till tillverkningsordrar som redan finns köps från tillverkningsorderns kort, med [Skapa det som saknas](/hjalp/tillverkning#skapa-det-som-saknas) där. **Behörighet:** tillverkningsordrar kräver Försäljning eller Tillverkning och inköp Inköp eller Tillverkning — dialogen säger till när du saknar något av det.
 
+## När kundordern ändras
+
+Det som tillverkas och köps för en kundorder följer inte med av sig självt när ordern ändras. Nav föreslår vad som bör hända med tillverkningsordrarna och inköpen, och du bestämmer — ingenting ändras förrän du klickar. Det gäller order i **Bekräftad** och **Under tillverkning**.
+
+### Ta bort en rad med tillverkning eller inköp
+
+**Ta bort** på en rad som har tillverkningsordrar eller inköp gjorda för sig öppnar dialogen **Ta bort raden** i stället för den vanliga frågan:
+
+- **Tillverkningsordrar** — radens tillverkningsordrar, med halvfabrikaten indragna under. Kryssa i **Makulera** för de som ska makuleras. En tillverkningsorder som inte är ikryssad behålls och tillverkas till lager; dess koppling till raden tas bort. Ett halvfabrikat kan bara makuleras tillsammans med tillverkningsordern ovanför, och bara när det görs helt till den (*görs också till annat behov — står kvar* annars). En tillverkningsorder med rapporteringar eller en instämplad operatör behålls — ångra rapporteringarna på ordern först om den ska makuleras (se [Makulera order](/hjalp/tillverkning#makulera-order)). En redan makulerad tillverkningsorder står också i listan: den släpper raden.
+- **Inköp** — inköpsrader som köpts till raden (en handelsvara) eller till tillverkningsordrarnas material och legooperationer. En rad på en inköpsorder i **Utkast** kan tas bort (**Ta bort**) när allt den köps till också försvinner. En rad på en skickad eller bekräftad inköpsorder visas bara — kontakta leverantören. En rad som också köps till annat behov står kvar.
+
+Allt som kan tas bort är ikryssat från början. Texten under listan säger vad som händer, och **Ta bort raden** gör allt på en gång — eller ingenting, om något har ändrats sedan dialogen öppnades: då visas det nya läget med texten *Läget har ändrats sedan dialogen öppnades*. Att makulera kräver Tillverkning och att ta bort inköpsrader Inköp eller Tillverkning; saknar du det kan du ändå ta bort raden, och det står kvar.
+
+### Avbryt en order med inköp
+
+**Avbryt order** på en **Bekräftad** order med inköp gjorda för den — till exempel en handelsvara som köpts med [Skapa det som saknas](#skapa-det-som-saknas) — öppnar dialogen **Avbryt order** med samma val som när en rad tas bort. En order **Under tillverkning** kan inte avbrytas.
+
+### Minska antalet på en rad
+
+Sänker du **Antal** på en rad och gör radens tillverkningsordrar mer än raden nu behöver, öppnas dialogen **När raden ändras** efter sparningen (med behörigheten Tillverkning). Under **Minska tillverkningen** står vilken tillverkningsorder som kan minskas och till vad, den nyaste först. Ändra antalet om du vill och klicka **Minska**:
+
+- Antalet avrundas uppåt till artikelns **Avrundning**. Det kan inte bli lägre än det som redan rapporterats som godkänt på någon operation. Är allt redan inlevererat avslutar du ordern med **Slutför order** i stället.
+- Materialraderna minskas i samma proportion som antalet.
+- Behövs ingen del av en tillverkningsorder längre föreslås **Makulera** i stället.
+- Halvfabrikat och inköp under ordern ändras inte. Det som blir över går till lager och syns som **Till lager** på inköpsordern.
+- Är en legooperation redan beställd för fler än det nya antalet säger Nav det. Ändra antalet hos leverantören.
+
+Ökar du antalet visar raden *Saknar order* resten under Leveransläge, med [Skapa det som saknas](#skapa-det-som-saknas).
+
+### Nytt leveransdatum
+
+Ändrar du **Leveransdatum** på en rad, eller orderns datum med **Använd datumet** i [Leveranstidskontroll](#leveranstidskontroll), öppnas **När raden ändras** när en kopplad tillverkningsorder har ett annat färdigdatum än dagen raden ska lämna er. Under **Planera om tillverkningen** står de tillverkningsordrarna, och **Planera om strukturen…** öppnar [Planera om strukturen](/hjalp/tillverkning#planera-om-strukturen) med det nya datumet ifyllt som färdigdatum.
+
 ## Leveransläge
 
 På kundorderkortet visas **Leveransläge** för en order i status **Bekräftad** eller **Under tillverkning**: kommer raderna att kunna lämna oss den dag som är lovad? Leveransläget syns för den som har behörigheten Försäljning eller Tillverkning. En offert har inget leveransläge — använd **Leveranstidskontroll** för att se när en offert kan levereras.

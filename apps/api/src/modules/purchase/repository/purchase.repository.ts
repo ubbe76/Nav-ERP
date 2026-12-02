@@ -425,6 +425,49 @@ export type UndoReceiptResult =
 // `periods` (#19): whether a backdated inleverans's day may still be written
 // to — app.ts binds economy's postingPeriodLockOn; tests that never backdate
 // into a locked period leave it out.
+// One IO row's removal inside a transaction — row → order, the status
+// under the order lock, receipts and dispatches, the DELETE and the status.
+async function deletePurchaseRowInTx(tx: Tx, orderId: string, rowId: string, bump: boolean): Promise<PurchaseRowMutationResult> {
+  const [row] = await tx
+    .select()
+    .from(purchaseOrderRows)
+    .where(and(eq(purchaseOrderRows.id, rowId), eq(purchaseOrderRows.purchaseOrderId, orderId)))
+    .for("update");
+  if (!row) return { ok: false, reason: "row_not_found" };
+  // The status again, under the order lock (row → order).
+  const status = await lockOrderStatus(tx, orderId);
+  if (status === null || !ROW_EDITABLE_STATUSES.includes(status)) {
+    return { ok: false, reason: "invalid_status", status: status ?? "cancelled" };
+  }
+  if (Number(row.quantityReceived) > 0) return { ok: false, reason: "row_has_receipts" };
+  // Avsändning lego: a row with a live dispatch stays (undo the
+  // dispatch first). Undone dispatches are history only — their rows
+  // go with the IO row, and a dispatch left without rows goes too (the
+  // FK is restrict as a safety net).
+  const dispatchRows = await tx
+    .select({ id: purchaseOrderDispatchRows.id, dispatchId: purchaseOrderDispatchRows.dispatchId, undoneAt: purchaseOrderDispatches.undoneAt })
+    .from(purchaseOrderDispatchRows)
+    .innerJoin(purchaseOrderDispatches, eq(purchaseOrderDispatches.id, purchaseOrderDispatchRows.dispatchId))
+    .where(eq(purchaseOrderDispatchRows.purchaseOrderRowId, rowId));
+  if (dispatchRows.some((d) => d.undoneAt === null)) return { ok: false, reason: "row_has_dispatches" };
+  if (dispatchRows.length > 0) {
+    await tx.delete(purchaseOrderDispatchRows).where(eq(purchaseOrderDispatchRows.purchaseOrderRowId, rowId));
+    const dispatchIds = [...new Set(dispatchRows.map((d) => d.dispatchId))];
+    await tx.delete(purchaseOrderDispatches).where(
+      and(
+        inArray(purchaseOrderDispatches.id, dispatchIds),
+        not(exists(tx.select({ one: sql`1` }).from(purchaseOrderDispatchRows).where(eq(purchaseOrderDispatchRows.dispatchId, purchaseOrderDispatches.id))))
+      )
+    );
+  }
+
+  await tx.delete(purchaseOrderRows).where(eq(purchaseOrderRows.id, rowId));
+
+  if (bump) await bumpRevision(tx, orderId);
+  const orderStatus = await recomputePartiallyReceived(tx, orderId);
+  return { ok: true, row: null, orderStatus };
+}
+
 export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = noPostingPeriodLocks) {
   // The dispatch rows of one order, joined with their IO row, article, unit
   // and lego reference — listDispatches and the pallet card share it.
@@ -1737,47 +1780,13 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
     },
 
     async deleteRow(orderId: string, rowId: string, bump = true): Promise<PurchaseRowMutationResult> {
-      return db.transaction(async (tx) => {
-        const [row] = await tx
-          .select()
-          .from(purchaseOrderRows)
-          .where(and(eq(purchaseOrderRows.id, rowId), eq(purchaseOrderRows.purchaseOrderId, orderId)))
-          .for("update");
-        if (!row) return { ok: false, reason: "row_not_found" };
-        // The status again, under the order lock (row → order).
-        const status = await lockOrderStatus(tx, orderId);
-        if (status === null || !ROW_EDITABLE_STATUSES.includes(status)) {
-          return { ok: false, reason: "invalid_status", status: status ?? "cancelled" };
-        }
-        if (Number(row.quantityReceived) > 0) return { ok: false, reason: "row_has_receipts" };
-        // Avsändning lego: a row with a live dispatch stays (undo the
-        // dispatch first). Undone dispatches are history only — their rows
-        // go with the IO row, and a dispatch left without rows goes too (the
-        // FK is restrict as a safety net).
-        const dispatchRows = await tx
-          .select({ id: purchaseOrderDispatchRows.id, dispatchId: purchaseOrderDispatchRows.dispatchId, undoneAt: purchaseOrderDispatches.undoneAt })
-          .from(purchaseOrderDispatchRows)
-          .innerJoin(purchaseOrderDispatches, eq(purchaseOrderDispatches.id, purchaseOrderDispatchRows.dispatchId))
-          .where(eq(purchaseOrderDispatchRows.purchaseOrderRowId, rowId));
-        if (dispatchRows.some((d) => d.undoneAt === null)) return { ok: false, reason: "row_has_dispatches" };
-        if (dispatchRows.length > 0) {
-          await tx.delete(purchaseOrderDispatchRows).where(eq(purchaseOrderDispatchRows.purchaseOrderRowId, rowId));
-          const dispatchIds = [...new Set(dispatchRows.map((d) => d.dispatchId))];
-          await tx.delete(purchaseOrderDispatches).where(
-            and(
-              inArray(purchaseOrderDispatches.id, dispatchIds),
-              not(exists(tx.select({ one: sql`1` }).from(purchaseOrderDispatchRows).where(eq(purchaseOrderDispatchRows.dispatchId, purchaseOrderDispatches.id))))
-            )
-          );
-        }
-
-        await tx.delete(purchaseOrderRows).where(eq(purchaseOrderRows.id, rowId));
-
-        if (bump) await bumpRevision(tx, orderId);
-        const orderStatus = await recomputePartiallyReceived(tx, orderId);
-        return { ok: true, row: null, orderStatus };
-      });
+      return db.transaction((tx) => deletePurchaseRowInTx(tx, orderId, rowId, bump));
     },
+
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): an Utkast
+    // row bought for the removed row or cancelled TO, inside the planning
+    // transaction — the same checks and write.
+    deleteRowInTx: (tx: Tx, orderId: string, rowId: string, bump = true) => deletePurchaseRowInTx(tx, orderId, rowId, bump),
 
     async listRowsByOrder(purchaseOrderId: string) {
       const rowUnits = alias(units, "row_units");
