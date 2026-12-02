@@ -47,6 +47,9 @@ const MAX_INDENT = 4;
 export interface ReplanStructureTarget {
   manufacturingOrderId: string;
   orderNumber: string;
+  // Kundorderns nya leveransdatum (KO → TO → inköp etapp 5): the date the
+  // field starts on, as if typed — the kundorder row's new ship date.
+  initialDueDate?: string;
 }
 
 export function ReplanStructureDialog({
@@ -74,7 +77,7 @@ interface Shown {
 
 function ReplanForm({ target, onClose, onChanged }: { target: ReplanStructureTarget; onClose: () => void; onChanged: () => void }) {
   const topId = target.manufacturingOrderId;
-  const [form, setForm] = useState<ReplanForm>({ dueDate: "", moveComponentDueDates: true, chosen: null });
+  const [form, setForm] = useState<ReplanForm>({ dueDate: target.initialDueDate ?? "", moveComponentDueDates: true, chosen: null });
   const [shown, setShown] = useState<Shown | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(true);
@@ -98,7 +101,7 @@ function ReplanForm({ target, onClose, onChanged }: { target: ReplanStructureTar
   // vinner" — a date the user typed meanwhile is never replaced.
   const formNow = useRef(form);
   formNow.current = form;
-  const dueTouched = useRef(false);
+  const dueTouched = useRef(target.initialDueDate !== undefined);
 
   const currentDue = shown ? currentDueDate(shown.result) : null;
   const today = shown?.result.today ?? null;

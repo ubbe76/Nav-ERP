@@ -459,3 +459,51 @@ export const replanStructureSchema = replanStructureBase.extend({
     }),
 });
 export type ReplanStructureInput = z.infer<typeof replanStructureSchema>;
+
+// Kundorderns ändringar följer med (KO → TO → inköp etapp 5).
+// GET /sales-orders/:id/follow-up[?rowId=] — what was made for one row (or
+// the whole order: a cancellation, a changed date). POST — the row removed
+// or the order cancelled in ONE transaction with the TOs the user chose to
+// cancel and the Utkast IO rows to remove; the other linked TOs are kept
+// for stock (unlinked). `expected` = the TO and IO row ids the preview
+// listed, unchanged.
+export const salesFollowUpQuerySchema = z.object({
+  rowId: z.string().uuid().optional(),
+});
+export type SalesFollowUpQuery = z.infer<typeof salesFollowUpQuerySchema>;
+
+const uniqueUuids = (max: number, what: string) =>
+  z
+    .array(z.string().uuid())
+    .max(max)
+    .refine((ids) => new Set(ids).size === ids.length, { message: `${what} must be unique` });
+
+const followUpChoiceFields = {
+  cancelOrderIds: uniqueUuids(600, "cancelOrderIds"),
+  removePurchaseRowIds: uniqueUuids(600, "removePurchaseRowIds"),
+  expected: z
+    .object({
+      orderIds: uniqueUuids(600, "orderIds"),
+      purchaseRowIds: uniqueUuids(600, "purchaseRowIds"),
+    })
+    .strict(),
+};
+
+export const applySalesFollowUpSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("remove_row"),
+      rowId: z.string().uuid(),
+      // The row PATCH's revision question (askBumpRevision).
+      bumpRevision: z.boolean().default(true),
+      ...followUpChoiceFields,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("cancel_order"),
+      ...followUpChoiceFields,
+    })
+    .strict(),
+]);
+export type ApplySalesFollowUpInput = z.infer<typeof applySalesFollowUpSchema>;

@@ -303,6 +303,8 @@ En ångrad rad ligger kvar i listan, överstruken och märkt **Ångrad** med tid
 
 **Makulera order** finns på detaljsidan och i listan så länge ordern är Planerad, Frisläppt eller Pågår. Den går bara att makulera när inget är bokfört på den: finns det rapporteringar med antal, material eller inleverans ångrar du dem först under [Rapporteringar](#rapporteringar-och-angra), och är någon instämplad måste den stämplas ut. Utstämplingar utan antal hindrar inte — tiden har ju lagts ned. En makulerad order kan inte återöppnas.
 
+En tillverkningsorder som gjordes för en kundorderrad följer med när raden tas bort eller antalet sänks: kundorderkortet föreslår att makulera den eller minska antalet (**Antal minskat** i historiken), och en tillverkningsorder som behålls när raden tas bort tillverkas till lager (**Kopplingen till kundordern borttagen**). Se [När kundordern ändras](/hjalp/forsaljning#nar-kundordern-andras).
+
 | Status | Betydelse |
 |---|---|
 | Planerad | Skapad men inte frisläppt; material/operationer ännu inte snapshotade. Nya ordrar frisläpps när de skapas, så statusen gäller bara äldre ordrar |

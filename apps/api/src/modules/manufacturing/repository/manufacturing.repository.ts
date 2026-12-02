@@ -74,6 +74,7 @@ import { expiryFromShelfLife, stockholmToday } from "../../system/service/delive
 import { batchCellQuantity } from "../../stock/repository/batch-balances.js";
 import { getNextOrderNumber } from "../../system/service/number-series.js";
 import { listLegoPurchases } from "./lego-purchases.js";
+import { cancelOrderInTx, reduceQuantityInTx } from "./order-follow-up.js";
 import { legoOneOffSql } from "./lego-one-off.js";
 // Produktionsplanering: a leaf with only the lock SQL — no module cycle.
 import { lockProductionPlan } from "../../planning/repository/plan-lock.js";
@@ -2764,50 +2765,15 @@ export function createManufacturingRepository(db: Db) {
     // Makulera order: only an order nothing is booked against — no live
     // report that moved quantities, material or goods (time-only stamps are
     // work that was done and stay), no material drawn outside the log, and
-    // nobody stamped in on it.
+    // nobody stamped in on it. ONE rule with the kundorder's follow-ups
+    // (order-follow-up.ts — cancelBlocks, cancelOrderInTx).
     async cancel(moId: string): Promise<CancelResult> {
-      return db.transaction(async (tx) => {
-        const [order] = await tx.select().from(manufacturingOrders).where(eq(manufacturingOrders.id, moId)).for("update");
-        if (!order) return { ok: false, reason: "order_not_found" };
-        if (order.status !== "planned" && order.status !== "released" && order.status !== "in_progress") {
-          return { ok: false, reason: "invalid_status" };
-        }
-        const [live] = await tx
-          .select({ id: moReports.id })
-          .from(moReports)
-          .where(
-            and(
-              eq(moReports.manufacturingOrderId, moId),
-              isNull(moReports.undoneAt),
-              or(
-                ne(moReports.quantityOk, "0"),
-                ne(moReports.quantityScrapped, "0"),
-                ne(moReports.quantityReceived, "0"),
-                ne(moReports.kind, "operation")
-              )
-            )
-          )
-          .limit(1);
-        const [drawn] = await tx
-          .select({ id: moMaterialConsumptions.id })
-          .from(moMaterialConsumptions)
-          .where(and(eq(moMaterialConsumptions.manufacturingOrderId, moId), ne(moMaterialConsumptions.quantityConsumed, "0")))
-          .limit(1);
-        if (live || drawn || Number(order.quantityReceived) > 0) return { ok: false, reason: "has_reports" };
-        const [stamped] = await tx
-          .select({ id: stampSessions.id })
-          .from(stampSessions)
-          .innerJoin(moOperations, eq(moOperations.id, stampSessions.moOperationId))
-          .where(and(eq(moOperations.manufacturingOrderId, moId), isNull(stampSessions.stoppedAt)))
-          .limit(1);
-        if (stamped) return { ok: false, reason: "open_stamps" };
-        const [updated] = await tx
-          .update(manufacturingOrders)
-          .set({ status: "cancelled", updatedAt: new Date() })
-          .where(eq(manufacturingOrders.id, moId))
-          .returning();
-        return { ok: true, order: updated! };
-      });
+      return db.transaction((tx) => cancelOrderInTx(tx, moId));
+    },
+
+    // Minska antal (KO → TO → inköp etapp 5) — order-follow-up.ts.
+    async reduceQuantity(moId: string, quantity: number, expectedQuantity: number) {
+      return db.transaction((tx) => reduceQuantityInTx(tx, moId, quantity, expectedQuantity));
     },
 
     // Kassationsorsaken (Kvalitet): does the register have an active scrap

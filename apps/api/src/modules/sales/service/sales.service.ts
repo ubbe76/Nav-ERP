@@ -137,7 +137,7 @@ import type { RowConfigurationEvaluation } from "../../configurator/service/conf
 // a no-op default so the dozens of pre-existing test call sites that build
 // this service without an audit writer keep compiling; app.ts wires the real
 // one.
-import type { AuditWriter } from "../../system/repository/audit.repository.js";
+import type { AuditEntry, AuditWriter } from "../../system/repository/audit.repository.js";
 import {
   ConfigurationNotAllowedError,
   RowConfigurationOutdatedError,
@@ -2565,6 +2565,61 @@ export function createSalesService(
         case "row_has_invoice_rows":
           throw new RowHasInvoiceRowsError();
       }
+    },
+
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): the row
+    // removed inside the planning transaction, after its TOs were cancelled
+    // or unlinked under the same lock. The same checks and write as
+    // deleteRow; the entry is logged by the caller after its commit.
+    async deleteRowInTx(tx: Tx, salesOrderId: string, rowId: string, bumpRevision: boolean, userId: string | null): Promise<AuditEntry> {
+      const order = await repo.findSalesOrderById(salesOrderId);
+      if (!order) throw new SalesOrderNotFoundError(salesOrderId);
+      if (!isSalesOrderEditableStatus(order.status)) {
+        throw new InvalidStatusTransitionError(`Cannot change rows on an order in status "${order.status}"`);
+      }
+      const existing = await repo.findRowById(rowId);
+      const result = await repo.deleteRowInTx(tx, salesOrderId, rowId, bumpRevision);
+      if (!result.ok) {
+        switch (result.reason) {
+          case "row_not_found":
+            throw new SalesOrderRowNotFoundError(rowId);
+          case "quantity_below_delivered":
+            throw new OverDeliveryError();
+          case "row_has_deliveries":
+            throw new RowHasDeliveriesError();
+          case "row_has_invoice_rows":
+            throw new RowHasInvoiceRowsError();
+        }
+      }
+      const article = existing ? await articleFiles.getArticle(existing.articleId) : null;
+      return {
+        entityType: "sales_order_row",
+        entityId: order.orderNumber,
+        action: "row_deleted",
+        detail: existing
+          ? {
+              articleNumber: article?.articleNumber ?? null,
+              quantity: existing.quantityOrdered,
+              unitPrice: existing.unitPrice,
+              discountPercent: existing.discountPercent,
+            }
+          : null,
+        userId,
+      };
+    },
+
+    // Avbryt order inside the planning transaction (etapp 5) — cancel's
+    // rules: only from Offert or Bekräftad, never with anything delivered.
+    async cancelInTx(tx: Tx, orderId: string, userId: string | null): Promise<AuditEntry> {
+      const order = await repo.findSalesOrderById(orderId);
+      if (!order) throw new SalesOrderNotFoundError(orderId);
+      if (order.status === "ordered") throw new QuoteAlreadyOrderedError(order.orderNumber);
+      if (order.status !== "quote" && order.status !== "confirmed") {
+        throw new InvalidStatusTransitionError(`Cannot cancel an order in status "${order.status}" — production has already started`);
+      }
+      const updated = await repo.updateStatusInTx(tx, orderId, "cancelled", null, order.status, { nothingDelivered: true });
+      if (!updated) throw new InvalidStatusTransitionError(`Cannot cancel an order whose status changed meanwhile`);
+      return { entityType: "sales_order", entityId: order.orderNumber, action: "cancelled", userId };
     },
 
     async confirm(orderId: string, userId?: string | null) {

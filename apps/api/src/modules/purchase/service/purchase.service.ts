@@ -112,7 +112,7 @@ import { documentVatCode, supplierVatCode, vatCodeRef, type VatCodeBook } from "
 // G1: append-only audit trail — optional with a no-op default (see
 // sales.service.ts's identical comment) so the many pre-existing test call
 // sites keep compiling; app.ts wires the real one.
-import type { AuditWriter } from "../../system/repository/audit.repository.js";
+import type { AuditEntry, AuditWriter } from "../../system/repository/audit.repository.js";
 import { ExchangeRateUnavailableError, type ExchangeRateReader } from "../../system/service/exchange-rates.js";
 
 // Lego (subcontract): receiving an IO row that buys an MO operation
@@ -2009,6 +2009,51 @@ export function createPurchaseService(
         case "invalid_status":
           throw new InvalidStatusTransitionError(`Cannot change rows on an order in status "${result.status}"`);
       }
+    },
+
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): an Utkast
+    // row removed inside the planning transaction. The same write as
+    // deleteRow, never a revision bump (the IO was never sent); the entries
+    // are logged by the caller after its commit.
+    async deleteRowInTx(tx: Tx, purchaseOrderId: string, rowId: string, context: { forOrder: string }, userId: string | null): Promise<AuditEntry[]> {
+      const order = await repo.findPurchaseOrderById(purchaseOrderId);
+      if (!order) throw new PurchaseOrderNotFoundError(purchaseOrderId);
+      if (!PURCHASE_ORDER_OPEN_STATUSES.includes(order.status)) {
+        throw new InvalidStatusTransitionError(`Cannot change rows on an order in status "${order.status}"`);
+      }
+      const existing = await repo.findRowById(rowId);
+      const result = await repo.deleteRowInTx(tx, purchaseOrderId, rowId, false);
+      if (!result.ok) {
+        switch (result.reason) {
+          case "row_not_found":
+            throw new PurchaseOrderRowNotFoundError(rowId);
+          case "quantity_below_received":
+            throw new OverReceiptError();
+          case "row_has_receipts":
+            throw new RowHasReceiptsError();
+          case "row_has_dispatches":
+            throw new PurchaseOrderRowHasDispatchesError();
+          case "invalid_status":
+            throw new InvalidStatusTransitionError(`Cannot change rows on an order in status "${result.status}"`);
+        }
+      }
+      const article = existing ? await articleFiles.getArticle(existing.articleId) : null;
+      const entries: AuditEntry[] = [
+        {
+          entityType: "purchase_order_row",
+          entityId: order.orderNumber,
+          action: "row_deleted",
+          detail: {
+            ...(existing ? { articleNumber: article?.articleNumber ?? null, quantity: existing.quantityOrdered, unitPrice: existing.unitPrice } : {}),
+            forOrder: context.forOrder,
+          },
+          userId,
+        },
+      ];
+      if (result.orderStatus === "closed" && order.status !== "closed") {
+        entries.push({ entityType: "purchase_order", entityId: order.orderNumber, action: "closed_automatically", userId });
+      }
+      return entries;
     },
 
     async confirm(orderId: string, userId?: string | null) {

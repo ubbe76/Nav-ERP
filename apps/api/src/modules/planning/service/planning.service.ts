@@ -16,6 +16,7 @@ import type {
   ListRequirementsQuery,
   MoveOperationInput,
   Paged,
+  ApplySalesFollowUpInput,
   ReplanStructureInput,
   ReplanStructurePreviewInput,
   RunPlanOrderInput,
@@ -27,6 +28,24 @@ import type {
 import type { Tx } from "@navet/db";
 import { parseSort, round4, roundToDecimals, roundUpToMultiple, SALES_ORDER_EDITABLE_STATUSES } from "@navet/shared";
 import type { CoverageParentsLoad, PlanningRepository } from "../repository/planning.repository.js";
+// Minska antal's floor (manufacturing's rule, a pure leaf function).
+import { reduceMinimum } from "../../manufacturing/repository/order-follow-up.js";
+import {
+  FOLLOW_UP_OPEN_STATUSES,
+  followUpChoiceProblem,
+  followUpExpected,
+  followUpReductions,
+  followUpReplans,
+  purchaseRowOwners,
+  sameFollowUpExpected,
+  type FollowUpCancelBlock,
+  type FollowUpOrder,
+  type FollowUpPurchaseRow,
+  type FollowUpRow,
+  type LinkedOrderFacts,
+  type PurchaseCoverOwner,
+  type SalesFollowUp,
+} from "./sales-follow-up.js";
 import type { SupplyOrderGroup, SupplyOrdersWriteResult } from "../../purchase/repository/purchase.repository.js";
 import {
   buildManufacturingSupplyPreview,
@@ -402,6 +421,26 @@ export class SalesOrderNotFoundError extends Error {
   constructor(id: string) {
     super(`Sales order ${id} not found`);
     this.name = "SalesOrderNotFoundError";
+  }
+}
+
+// Kundorderns ändringar följer med (KO → TO → inköp etapp 5): what was made
+// for the row or order is no longer what the dialog listed (`expected`), or
+// a chosen TO can no longer be cancelled. Nothing written; `result` is the
+// fresh follow-up. 409.
+export class SalesFollowUpChangedError extends Error {
+  constructor(public result: SalesFollowUp) {
+    super("Läget har ändrats sedan förhandsvisningen — se den nya och försök igen");
+    this.name = "SalesFollowUpChangedError";
+  }
+}
+
+// The choice itself is not allowed (a halvfabrikat without its parent, an
+// IO row still needed, something not listed). 400.
+export class SalesFollowUpChoiceInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SalesFollowUpChoiceInvalidError";
   }
 }
 
@@ -919,6 +958,44 @@ export interface SalesOrderDateWriter {
   setExpectedDeliveryDateInTx(tx: Tx, salesOrderId: string, date: string): Promise<{ orderNumber: string; previous: string | null }>;
 }
 
+// Kundorderns ändringar följer med (etapp 5): the three modules' writes in
+// the planning transaction (app.ts passes salesService, manufacturingService
+// and purchaseService). Each returns its händelselogg entries; the planning
+// service logs them after the commit.
+export interface SalesFollowUpWriters {
+  sales: {
+    deleteRowInTx(tx: Tx, salesOrderId: string, rowId: string, bumpRevision: boolean, userId: string | null): Promise<AuditEntry>;
+    cancelInTx(tx: Tx, salesOrderId: string, userId: string | null): Promise<AuditEntry>;
+  };
+  manufacturing: {
+    cancelInTx(
+      tx: Tx,
+      moId: string,
+      context: { forOrder: string },
+      userId: string | null
+    ): Promise<{ ok: true; audit: AuditEntry } | { ok: false; reason: string }>;
+    unlinkSalesRowsInTx(
+      tx: Tx,
+      moIds: readonly string[],
+      context: { forOrder: string; rowLabels: ReadonlyMap<string, string> },
+      userId: string | null
+    ): Promise<AuditEntry[]>;
+  };
+  purchase: {
+    deleteRowInTx(tx: Tx, purchaseOrderId: string, rowId: string, context: { forOrder: string }, userId: string | null): Promise<AuditEntry[]>;
+  };
+}
+
+// What POST /sales-orders/:id/follow-up did.
+export interface ApplySalesFollowUpResult {
+  salesOrderId: string;
+  orderNumber: string;
+  action: "remove_row" | "cancel_order";
+  cancelledOrders: string[];
+  keptOrders: string[];
+  removedPurchaseRows: { orderNumber: string; articleNumber: string }[];
+}
+
 // The reservation's given plan for one operation of a new TO (the check's
 // batch): the days to write, keyed by sequence number, and the resource the
 // check placed it on. A resource other than the operation's own must be one
@@ -1144,6 +1221,9 @@ export function createPlanningService(
     // Skapa det som saknas: the purchase module's parts of the transaction
     // (app.ts passes purchaseService). Optional like salesOrderDates.
     supplyPurchase?: SupplyPurchaseWriter;
+    // Kundorderns ändringar följer med (etapp 5). Optional like the two
+    // above — the fixtures that never remove a row need not wire it.
+    followUp?: SalesFollowUpWriters;
   }
 ) {
   const cacheMs = deps.requirementsCacheMs ?? REQUIREMENTS_CACHE_MS;
@@ -3046,6 +3126,199 @@ export function createPlanningService(
   // The tree's TO levels as they are loaded — shared by Strukturvyn and
   // Planera om strukturen (the same peggings, the same material rows).
   // `onLevel` sees each pegged level with its world.
+  // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): what was
+  // made for the kundorder's rows — one row (Ändra, Ta bort) or every open
+  // row (Avbryt order, a new date on the order). The linked TOs by their
+  // stored link; under the released/in-progress ones the Strukturvy's
+  // levels (ONE pegParents per level) give the halvfabrikat (replanTree,
+  // its `exclusive`) and the IO rows on their material; the rows' own
+  // pegging gives the IO rows bought straight for a row (a handelsvara).
+  // What each IO row covers decides whether it can go (sales-follow-up.ts).
+  async function loadSalesFollowUp(salesOrderId: string, rowId: string | null, dbc?: Tx): Promise<SalesFollowUp> {
+    const lines = await repo.outlookRows([salesOrderId], dbc);
+    if (lines.length === 0) throw new SalesOrderNotFoundError(salesOrderId);
+    const head = lines[0]!.order;
+    const all = lines.flatMap((l) => (l.row ? [l.row] : []));
+    const scope = rowId === null ? all : all.filter((r) => r.rowId === rowId);
+    const scopeIds = scope.map((r) => r.rowId);
+    const base = { salesOrderId, orderNumber: head.orderNumber, orderStatus: head.orderStatus, rowId };
+    if (scope.length === 0) {
+      return { ...base, rows: [], reductions: [], replans: [], orders: [], purchaseRows: [], expected: followUpExpected([], []) };
+    }
+
+    const shipped = await toShipDates(
+      scope.map((r) => ({ rowId: r.rowId, expectedDeliveryDate: r.promisedDate, customerDelivery: head.customerDelivery })),
+      dbc
+    );
+    const shipDateOf = new Map(shipped.map((r) => [r.rowId, r.expectedDeliveryDate]));
+    const linked = await repo.followUpLinkedOrders(scopeIds, dbc);
+
+    // The tree under the released/in-progress linked TOs, and the IO rows
+    // on their material (`po:` supplies) as each level is pegged.
+    const tops = linked.filter((o) => OPEN_MO_STATUSES.has(o.status)).map((o) => o.id);
+    const poSupplies = new Map<string, Pegging>();
+    const heads = new Map<string, { quantity: number; received: number }>();
+    const recordPo = (pegging: Pegging, a: PegAllocation) => {
+      const supply = supplyOf(pegging, a);
+      if (supply.kind === "purchase_order" && !poSupplies.has(supply.id)) poSupplies.set(supply.id, pegging);
+    };
+    const levels = structureLevels((ids, world) => {
+      for (const h of world.heads) if (!heads.has(h.id)) heads.set(h.id, { quantity: h.quantity, received: h.received });
+      for (const parentId of ids) {
+        for (const { pegging, demand } of parentDemands(world, parentId)) for (const a of demand.allocations) recordPo(pegging, a);
+      }
+    });
+    if (tops.length > 0) await levels.descend(tops, 0, dbc);
+    const linkedIds = new Set(linked.map((o) => o.id));
+    const halfNodes = new Map<string, ReturnType<typeof replanTree>[number]>();
+    for (const top of tops) {
+      for (const node of replanTree(top, levels.orders, levels.demandsByOrder)) {
+        if (node.level === 0 || linkedIds.has(node.manufacturingOrderId) || halfNodes.has(node.manufacturingOrderId)) continue;
+        if (FOLLOW_UP_OPEN_STATUSES.has(node.orderStatus)) halfNodes.set(node.manufacturingOrderId, node);
+      }
+    }
+
+    // A handelsvara: the IO rows the row's own demand is pegged to.
+    const ordinary = scope.filter((r) => !r.configured);
+    if (ordinary.length > 0) {
+      const direct = await pegArticles([...new Set(ordinary.map((r) => r.articleId))], dbc);
+      for (const r of ordinary) {
+        const pegging = direct.peggings.get(r.articleId);
+        const demand = pegging?.demands.find((d) => d.id === `so:${r.rowId}`);
+        if (pegging && demand) for (const a of demand.allocations) recordPo(pegging, a);
+      }
+    }
+
+    const treeOrderIds = new Set<string>([...tops, ...halfNodes.keys()]);
+    const scopeRowSet = new Set(scopeIds);
+    const ownersByRow = new Map<string, PurchaseCoverOwner[]>();
+    for (const [supplyId, pegging] of poSupplies) {
+      const supply = pegging.supplies.find((s) => s.id === supplyId)!;
+      ownersByRow.set(
+        supplyId.slice("po:".length),
+        supply.allocations.map((a): PurchaseCoverOwner => {
+          const demand = pegging.demands.find((d) => d.id === a.demandId);
+          const row = demand?.row ?? null;
+          if (row && (row.kind === "mo_material" || row.kind === "mo_planned_material")) return { kind: "order", id: row.documentId };
+          if (demand && row?.kind === "sales_order") return { kind: "row", id: demand.id.slice("so:".length) };
+          return { kind: "other", id: null };
+        })
+      );
+    }
+    // The lego rows bought for the tree's operations.
+    for (const l of await repo.legoRowsOfOrders([...treeOrderIds], dbc)) {
+      ownersByRow.set(l.rowId, [...(ownersByRow.get(l.rowId) ?? []), { kind: "order", id: l.manufacturingOrderId }]);
+    }
+    const purchaseRows: FollowUpPurchaseRow[] = (await repo.followUpPurchaseRows([...ownersByRow.keys()], dbc)).map((r) => {
+      const owners = purchaseRowOwners(ownersByRow.get(r.rowId) ?? [], treeOrderIds, scopeRowSet);
+      return {
+        purchaseOrderId: r.purchaseOrderId,
+        orderNumber: r.orderNumber,
+        status: r.status,
+        rowId: r.rowId,
+        articleNumber: r.articleNumber,
+        articleName: r.articleName,
+        quantity: r.quantityOrdered,
+        received: r.quantityReceived,
+        arrivalDate: r.arrivalDate,
+        lego: r.moOperationId !== null,
+        ...owners,
+        removable:
+          r.status === "draft" &&
+          r.quantityReceived === 0 &&
+          !r.liveDispatch &&
+          !owners.shared &&
+          owners.forOrderIds.length + owners.forRowIds.length > 0,
+      };
+    });
+
+    // The TOs: Makulera's rule (cancelBlocks), Minska antal's floor.
+    const openLinked = linked.filter((o) => FOLLOW_UP_OPEN_STATUSES.has(o.status));
+    const blocks = await repo.cancelBlocks(
+      [
+        ...openLinked.map((o) => ({ id: o.id, quantityReceived: o.received })),
+        ...[...halfNodes.keys()].map((id) => ({ id, quantityReceived: heads.get(id)?.received ?? 0 })),
+      ],
+      dbc
+    );
+    const okByOrder = await repo.maxOperationOk(openLinked.map((o) => o.id), dbc);
+    const cancelState = (id: string, status: string) => {
+      const block: FollowUpCancelBlock | null = FOLLOW_UP_OPEN_STATUSES.has(status) ? (blocks.get(id) ?? null) : "status";
+      return { cancellable: block === null, cancelBlock: block };
+    };
+    const orders: FollowUpOrder[] = [
+      ...linked.map(
+        (o): FollowUpOrder => ({
+          manufacturingOrderId: o.id,
+          orderNumber: o.orderNumber,
+          articleNumber: o.articleNumber,
+          articleName: o.articleName,
+          status: o.status,
+          quantity: o.quantity,
+          received: o.received,
+          dueDate: o.dueDate,
+          level: 0,
+          parentOrderId: null,
+          salesOrderRowId: o.salesOrderRowId,
+          exclusive: true,
+          ...cancelState(o.id, o.status),
+        })
+      ),
+      ...[...halfNodes.values()].map(
+        (n): FollowUpOrder => ({
+          manufacturingOrderId: n.manufacturingOrderId,
+          orderNumber: n.orderNumber,
+          articleNumber: n.articleNumber,
+          articleName: n.articleName,
+          status: n.orderStatus,
+          quantity: heads.get(n.manufacturingOrderId)?.quantity ?? 0,
+          received: heads.get(n.manufacturingOrderId)?.received ?? 0,
+          dueDate: n.dueDate,
+          level: n.level,
+          parentOrderId: n.parentOrderId,
+          salesOrderRowId: null,
+          exclusive: n.exclusive,
+          ...cancelState(n.manufacturingOrderId, n.orderStatus),
+        })
+      ),
+    ];
+
+    const facts: LinkedOrderFacts[] = linked
+      .filter((o) => o.status !== "cancelled")
+      .map((o) => ({
+        manufacturingOrderId: o.id,
+        orderNumber: o.orderNumber,
+        articleNumber: o.articleNumber,
+        status: o.status,
+        quantity: o.quantity,
+        received: o.received,
+        dueDate: o.dueDate,
+        salesOrderRowId: o.salesOrderRowId,
+        ...reduceMinimum(okByOrder.get(o.id) ?? 0, o.received),
+        cancellable: cancelState(o.id, o.status).cancellable,
+      }));
+    const rows: FollowUpRow[] = scope.map((r) => ({
+      rowId: r.rowId,
+      articleId: r.articleId,
+      articleNumber: r.articleNumber,
+      articleName: r.articleName,
+      quantityOrdered: r.quantityOrdered,
+      quantityDelivered: r.quantityDelivered,
+      promisedDate: r.promisedDate,
+      shipDate: shipDateOf.get(r.rowId) ?? null,
+      linkedQuantity: round4(facts.filter((o) => o.salesOrderRowId === r.rowId).reduce((sum, o) => sum + o.quantity, 0)),
+    }));
+    return {
+      ...base,
+      rows,
+      reductions: followUpReductions(rows, facts),
+      replans: followUpReplans(rows, facts),
+      orders,
+      purchaseRows,
+      expected: followUpExpected(orders, purchaseRows),
+    };
+  }
+
   function structureLevels(onLevel?: (ids: string[], world: PeggedParents) => void) {
     const demandsByOrder = new Map<string, StructureDemand[]>();
     const orders = new Map<string, StructureOrderFacts>();
@@ -4494,6 +4767,95 @@ export function createPlanningService(
         purchaseOrders,
         warnings: done.made.warnings,
         refill,
+      };
+    },
+
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5).
+    async getSalesFollowUp(salesOrderId: string, rowId: string | null): Promise<SalesFollowUp> {
+      return loadSalesFollowUp(salesOrderId, rowId);
+    },
+
+    // Ta bort raden / Avbryt order with what was made for it — ONE
+    // transaction. Unlocked first: the dialog's picture (`expected`) and
+    // the choice. Then the production_plan lock (every TO and supply
+    // creation takes it first, so none runs beside this) → the kundorder
+    // rows (FOR UPDATE, sorted) → the follow-up again under the locks →
+    // the Utkast IO rows (row → IO) → the chosen TOs cancelled → the other
+    // linked TOs let go of the row (Behåll till lager) → the row removed or
+    // the order cancelled (its header last). The IO rows come before the
+    // TOs like a lego receipt (IO → TO operation → TO), the kundorder's
+    // header after everything like Skapa det som saknas. Anything refused
+    // rolls back all; the händelselogg is written after the commit.
+    async applySalesFollowUp(salesOrderId: string, input: ApplySalesFollowUpInput, userId: string | null): Promise<ApplySalesFollowUpResult> {
+      const writers = deps.followUp;
+      const rowLocks = deps.salesOrderDates;
+      if (!writers || !rowLocks) throw new Error("Kundorderns följdändringar is not wired");
+      const rowId = input.action === "remove_row" ? input.rowId : null;
+      const choiceOf = (followUp: SalesFollowUp) => ({
+        removedRowIds: input.action === "remove_row" ? [input.rowId] : followUp.rows.map((r) => r.rowId),
+        cancelOrderIds: input.cancelOrderIds,
+        removePurchaseRowIds: input.removePurchaseRowIds,
+      });
+      const before = await loadSalesFollowUp(salesOrderId, rowId);
+      if (!sameFollowUpExpected(before.expected, input.expected)) throw new SalesFollowUpChangedError(before);
+      const problem = followUpChoiceProblem(before, choiceOf(before));
+      if (problem) throw new SalesFollowUpChoiceInvalidError(problem);
+
+      const done = await repo.transaction(async (tx) => {
+        await lockProductionPlan(tx);
+        await rowLocks.lockRowsInTx(tx, [...choiceOf(before).removedRowIds].sort());
+        const locked = await loadSalesFollowUp(salesOrderId, rowId, tx);
+        if (!sameFollowUpExpected(locked.expected, input.expected) || followUpChoiceProblem(locked, choiceOf(locked))) {
+          throw new SalesFollowUpChangedError(locked);
+        }
+        const forOrder = locked.orderNumber;
+        const entries: AuditEntry[] = [];
+        const purchaseById = new Map(locked.purchaseRows.map((r) => [r.rowId, r]));
+        for (const id of [...input.removePurchaseRowIds].sort()) {
+          entries.push(...(await writers.purchase.deleteRowInTx(tx, purchaseById.get(id)!.purchaseOrderId, id, { forOrder }, userId)));
+        }
+        const cancelled = new Set(input.cancelOrderIds);
+        for (const id of [...input.cancelOrderIds].sort()) {
+          const result = await writers.manufacturing.cancelInTx(tx, id, { forOrder }, userId);
+          if (!result.ok) throw new SalesFollowUpChangedError(locked);
+          entries.push(result.audit);
+        }
+        // The linked TOs: a removed row lets go of every one (the restrict
+        // FK — cancelled and done ones too); a cancelled order keeps the
+        // link on what is cancelled or made (its history) and lets go of
+        // the open ones kept for stock.
+        const linked = locked.orders.filter((o) => o.level === 0);
+        const unlink = linked.filter((o) =>
+          input.action === "remove_row" ? true : FOLLOW_UP_OPEN_STATUSES.has(o.status) && !cancelled.has(o.manufacturingOrderId)
+        );
+        const rowLabels = new Map(locked.rows.map((r) => [r.rowId, r.articleNumber]));
+        const unlinked = await writers.manufacturing.unlinkSalesRowsInTx(tx, unlink.map((o) => o.manufacturingOrderId), { forOrder, rowLabels }, userId);
+        const cancelledNumbers = new Set(linked.filter((o) => cancelled.has(o.manufacturingOrderId)).map((o) => o.orderNumber));
+        entries.push(...unlinked.filter((e) => !cancelledNumbers.has(e.entityId ?? "")));
+        entries.push(
+          input.action === "remove_row"
+            ? await writers.sales.deleteRowInTx(tx, salesOrderId, input.rowId, input.bumpRevision, userId)
+            : await writers.sales.cancelInTx(tx, salesOrderId, userId)
+        );
+        return { locked, entries };
+      });
+      // The cancelled TOs and removed IO rows were supply in the proposals.
+      cache = null;
+      for (const entry of done.entries) await audit.log(entry);
+      const { locked } = done;
+      const cancelled = new Set(input.cancelOrderIds);
+      const removed = new Set(input.removePurchaseRowIds);
+      return {
+        salesOrderId,
+        orderNumber: locked.orderNumber,
+        action: input.action,
+        cancelledOrders: locked.orders.filter((o) => cancelled.has(o.manufacturingOrderId)).map((o) => o.orderNumber),
+        keptOrders: locked.orders
+          .filter((o) => o.level === 0 && FOLLOW_UP_OPEN_STATUSES.has(o.status) && !cancelled.has(o.manufacturingOrderId))
+          .map((o) => o.orderNumber),
+        removedPurchaseRows: locked.purchaseRows
+          .filter((r) => removed.has(r.rowId))
+          .map((r) => ({ orderNumber: r.orderNumber, articleNumber: r.articleNumber })),
       };
     },
 

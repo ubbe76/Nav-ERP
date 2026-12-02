@@ -950,6 +950,9 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     salesOrderDates: salesService,
     // Skapa det som saknas: the IO side of the transaction.
     supplyPurchase: purchaseService,
+    // Kundorderns ändringar följer med (KO → TO → inköp etapp 5): the row
+    // removed or the order cancelled with its TOs and IO rows, one transaction.
+    followUp: { sales: salesService, manufacturing: manufacturingService, purchase: purchaseService },
   });
   planReaderRef.current = planningService;
   abcClassRef.current = planningService;

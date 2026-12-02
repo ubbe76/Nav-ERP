@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   applyDeliveryTimeSchema,
+  applySalesFollowUpSchema,
+  salesFollowUpQuerySchema,
   createSupplySchema,
   createManufacturingSupplySchema,
   manufacturingSupplyQuerySchema,
@@ -58,6 +60,8 @@ import {
   ReplanStructureNotPlannableError,
   RunPlanOrderChangedError,
   RunPlanSubcontractResourceError,
+  SalesFollowUpChangedError,
+  SalesFollowUpChoiceInvalidError,
   SalesOrderNotFoundError,
   SalesOrderNotOpenError,
   type AbcList,
@@ -81,7 +85,23 @@ import {
   RowConfigurationChangedError,
 } from "../../sales/service/sales.errors.js";
 import { ConfiguratorInvalidConfigurationError, ConfiguratorModeChangedError, ConfiguratorNotToOrderModeError } from "../../configurator/service/configurator.errors.js";
-import { InvalidStatusTransitionError as SalesStatusError } from "../../sales/service/sales.service.js";
+import {
+  InvalidStatusTransitionError as SalesStatusError,
+  OverDeliveryError,
+  RowHasDeliveriesError,
+  RowHasInvoiceRowsError,
+  SalesOrderNotFoundError as SalesModuleOrderNotFoundError,
+  SalesOrderRowNotFoundError,
+} from "../../sales/service/sales.service.js";
+import { RowHasManufacturingOrdersError, SalesOrderCancelHasDeliveriesError } from "../../sales/service/sales.errors.js";
+import {
+  InvalidStatusTransitionError as PurchaseStatusError,
+  OverReceiptError,
+  PurchaseOrderNotFoundError as PurchaseModuleOrderNotFoundError,
+  PurchaseOrderRowHasDispatchesError,
+  PurchaseOrderRowNotFoundError,
+  RowHasReceiptsError,
+} from "../../purchase/service/purchase.service.js";
 import { errorBody } from "../../system/service/error-body.js";
 import { satisfiesRule } from "@navet/shared";
 import {
@@ -92,6 +112,7 @@ import {
   MO_READ,
   OVERVIEW_READ,
   PLANNING_ORDERS,
+  SALES_FOLLOW_UP_WRITE,
   SUPPLY_READ,
 } from "../../auth/middleware/access-rules.js";
 import { ForbiddenError } from "../../auth/middleware/permission.middleware.js";
@@ -486,6 +507,65 @@ export async function planningRoutes(app: FastifyInstance, opts: { service: Plan
       if (err instanceof PurchaseSupplierNotFoundError || err instanceof PurchaseArticleNotFoundError) return reply.code(404).send(errorBody(err));
       const mapped = reservationError(err);
       if (mapped) return reply.code(mapped.status).send(mapped.body);
+      throw err;
+    }
+  });
+
+  // Kundorderns ändringar följer med (KO → TO → inköp etapp 5). GET: what
+  // was made for one row (?rowId=) or the whole order — the linked TOs and
+  // the halvfabrikat and IO rows under them, the reductions after Antal
+  // ner, the replans after a new date (SUPPLY_READ, no prices). POST: the
+  // row removed or the order cancelled in ONE transaction with the chosen
+  // TOs cancelled and Utkast IO rows removed (SALES_FOLLOW_UP_WRITE; a TO
+  // to cancel also needs MO_PROPOSAL_WRITE, an IO row PLANNING_ORDERS — the
+  // whole call is refused with 403 otherwise). 409 sales-follow-up-changed
+  // carries the fresh follow-up in `result`.
+  app.get<{ Params: { id: string } }>("/sales-orders/:id/follow-up", { config: { access: SUPPLY_READ } }, async (req, reply) => {
+    const query = salesFollowUpQuerySchema.parse(req.query);
+    try {
+      return await service.getSalesFollowUp(req.params.id, query.rowId ?? null);
+    } catch (err) {
+      if (err instanceof SalesOrderNotFoundError) return reply.code(404).send(errorBody(err));
+      throw err;
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/sales-orders/:id/follow-up", { config: { access: SALES_FOLLOW_UP_WRITE } }, async (req, reply) => {
+    const input = applySalesFollowUpSchema.parse(req.body);
+    if (
+      (input.cancelOrderIds.length > 0 && !satisfiesRule(req.user!, MO_PROPOSAL_WRITE)) ||
+      (input.removePurchaseRowIds.length > 0 && !satisfiesRule(req.user!, PLANNING_ORDERS))
+    ) {
+      return reply.code(403).send(errorBody(new ForbiddenError()));
+    }
+    try {
+      return await service.applySalesFollowUp(req.params.id, input, req.user!.id);
+    } catch (err) {
+      if (err instanceof SalesFollowUpChangedError) return reply.code(409).send({ ...errorBody(err), result: err.result });
+      if (err instanceof SalesFollowUpChoiceInvalidError) return reply.code(400).send(errorBody(err));
+      if (
+        err instanceof SalesOrderNotFoundError ||
+        err instanceof SalesModuleOrderNotFoundError ||
+        err instanceof SalesOrderRowNotFoundError ||
+        err instanceof PurchaseModuleOrderNotFoundError ||
+        err instanceof PurchaseOrderRowNotFoundError
+      ) {
+        return reply.code(404).send(errorBody(err));
+      }
+      if (
+        err instanceof SalesStatusError ||
+        err instanceof OverDeliveryError ||
+        err instanceof RowHasDeliveriesError ||
+        err instanceof RowHasInvoiceRowsError ||
+        err instanceof RowHasManufacturingOrdersError ||
+        err instanceof SalesOrderCancelHasDeliveriesError ||
+        err instanceof PurchaseStatusError ||
+        err instanceof OverReceiptError ||
+        err instanceof RowHasReceiptsError ||
+        err instanceof PurchaseOrderRowHasDispatchesError
+      ) {
+        return reply.code(409).send(errorBody(err));
+      }
       throw err;
     }
   });

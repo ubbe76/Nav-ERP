@@ -21,6 +21,7 @@ import {
   setProductionGroupWorkCentersSchema,
   terminalOperationsQuerySchema,
   updateManufacturingOrderSchema,
+  reduceManufacturingOrderQuantitySchema,
   updateMoMaterialSchema,
   updateMoOperationSchema,
   updateProductionGroupSchema,
@@ -38,6 +39,9 @@ import {
   ManufacturingOrderNotEditableError,
   ManufacturingOrderFileNotFoundError,
   MoMaterialConsumedError,
+  MoQuantityBelowReportedError,
+  MoQuantityChangedError,
+  MoQuantityNotReducedError,
   MoMaterialDuplicateError,
   MoMaterialOwnArticleError,
   MoMaterialPhantomError,
@@ -643,6 +647,25 @@ export async function manufacturingRoutes(app: FastifyInstance, opts: { service:
       if (err instanceof InvalidStatusTransitionError) return reply.code(409).send(errorBody(err));
       if (err instanceof ManufacturingOrderHasReportsError) return reply.code(409).send(errorBody(err));
       if (err instanceof ManufacturingOrderStampedInError) return reply.code(409).send(errorBody(err));
+      throw err;
+    }
+  });
+
+  // Minska antal (KO → TO → inköp etapp 5 — the kundorder's följdändring):
+  // the module's write rule (Tillverkning). 409 carries what the dialog needs
+  // to say why: the order's current quantity, or the lowest allowed.
+  app.post<{ Params: { id: string } }>("/manufacturing-orders/:id/reduce-quantity", async (req, reply) => {
+    const input = reduceManufacturingOrderQuantitySchema.parse(req.body);
+    try {
+      return await service.reduceQuantity(req.params.id, input, req.user!.id);
+    } catch (err) {
+      if (err instanceof ManufacturingOrderNotFoundError) return reply.code(404).send(errorBody(err));
+      if (err instanceof InvalidStatusTransitionError) return reply.code(409).send(errorBody(err));
+      if (err instanceof MoQuantityChangedError) return reply.code(409).send({ ...errorBody(err), currentQuantity: err.currentQuantity });
+      if (err instanceof MoQuantityNotReducedError) return reply.code(409).send({ ...errorBody(err), quantity: err.quantity });
+      if (err instanceof MoQuantityBelowReportedError) {
+        return reply.code(409).send({ ...errorBody(err), minimum: err.minimum, aboveReceived: err.aboveReceived });
+      }
       throw err;
     }
   });

@@ -101,6 +101,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   component_orders_created: "Halvfabrikat skapade",
   // Skapa det som saknas (KO → TO → inköp, etapp 1) on the kundorder.
   supply_created: "Det som saknas skapat",
+  // Kundorderns ändringar följer med (KO → TO → inköp etapp 5) on the TO.
+  quantity_reduced: "Antal minskat",
+  sales_order_unlinked: "Kopplingen till kundordern borttagen",
   // Produktionsplanering: Flytta, Lås upp and the order within the day (#18).
   operation_moved: "Operation flyttad",
   operation_unlocked: "Operation upplåst",

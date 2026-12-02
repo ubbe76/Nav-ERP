@@ -833,6 +833,13 @@ const MESSAGES: Record<string, MessageEntry> = {
   // Ändra material och operationer på en skapad tillverkningsorder
   "manufacturing-order-not-editable": "Ordern kan bara ändras när den är frisläppt eller pågår.",
   "mo-material-consumed": "Materialet är redan förbrukat — det går inte att ta bort raden eller byta artikel. Ändra antalet i stället.",
+  // Minska tillverkningsordern (KO → TO → inköp etapp 5).
+  "mo-quantity-changed": "Orderns antal har ändrats sedan dialogen öppnades — läs om och försök igen.",
+  "mo-quantity-not-reduced": "Det nya antalet är inte lägre än orderns (artikelns Avrundning räknas in).",
+  "mo-quantity-below-reported": "Antalet kan inte bli lägre än det som redan rapporterats på ordern. Är allt inlevererat — avsluta ordern med Slutför order.",
+  // Kundorderns ändringar följer med: the 409 body carries the new follow-up.
+  "sales-follow-up-changed": "Läget har ändrats sedan dialogen öppnades — se det nya och försök igen.",
+  "sales-follow-up-choice-invalid": "Valet går inte att genomföra — ett halvfabrikat kan bara makuleras med ordern det görs till, och en inköpsrad bara tas bort när allt den köps till försvinner.",
   "mo-material-duplicate": "Komponenten finns redan på ordern för den operationen — ändra den raden i stället.",
   "mo-material-own-article": "Orderns egen artikel kan inte vara material på ordern.",
   "mo-material-phantom": "En fantomartikel lagerhålls aldrig — lägg till dess komponenter i stället.",
