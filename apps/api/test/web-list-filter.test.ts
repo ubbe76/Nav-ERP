@@ -170,5 +170,7 @@ describe("the lists' filters", () => {
     // No Sen on quotes; Halvfabrikat sent only on the TO list.
     expect(QUOTE_FILTER.narrow).toBeUndefined();
     expect(MANUFACTURING_ORDER_FILTER.narrow!.map((c) => c.value)).toEqual(["late", "component_late"]);
+    // Kommer för sent för behovet only on the IO list.
+    expect(PURCHASE_ORDER_FILTER.narrow!.map((c) => c.value)).toEqual(["late", "need_late"]);
   });
 });

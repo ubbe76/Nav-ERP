@@ -101,7 +101,7 @@ import { createPayrollService } from "./modules/payroll/service/payroll.service.
 import { createPeriodLockChecker } from "./modules/payroll/service/period-lock.js";
 import { payrollRoutes } from "./modules/payroll/routes/payroll.routes.js";
 import { createPurchaseRepository } from "./modules/purchase/repository/purchase.repository.js";
-import { createPurchaseService } from "./modules/purchase/service/purchase.service.js";
+import { createPurchaseService, type PurchaseNeedLateReader } from "./modules/purchase/service/purchase.service.js";
 import { purchaseRoutes } from "./modules/purchase/routes/purchase.routes.js";
 import { createSupplierInvoiceRepository } from "./modules/purchase/repository/supplier-invoice.repository.js";
 import { createSupplierInvoiceService } from "./modules/purchase/service/supplier-invoice.service.js";
@@ -574,6 +574,10 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     planReader
   );
   const purchaseRepository = createPurchaseRepository(database, { lockOn: postingPeriodLockOn });
+  // Till på inköpsordern (KO → TO → inköp, etapp 3): the IO list's filter
+  // Kommer för sent för behovet is the planning service's pegging, built
+  // after the purchase service (planning depends on it) — bound late.
+  const needLateRef: { current: PurchaseNeedLateReader | null } = { current: null };
   const purchaseService = createPurchaseService(
     purchaseRepository,
     registerService,
@@ -586,7 +590,8 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     // Valuta: today's rate for a new order in another currency.
     exchangeRateService,
     // Kopiera till leverantör: the customer card's data (sales repository).
-    { customerCopySource: (id) => salesRepository.customerCopySource(id) }
+    { customerCopySource: (id) => salesRepository.customerCopySource(id) },
+    { needLatePurchaseOrderIds: () => needLateRef.current!.needLatePurchaseOrderIds() }
   );
   // Leverantörsfaktura (AP) — its own service in the purchase module, coupled
   // to suppliers/POs/number-series. verificationPoster books the L
@@ -947,6 +952,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   });
   planReaderRef.current = planningService;
   abcClassRef.current = planningService;
+  needLateRef.current = planningService;
   const deliveryRiskReader = createDeliveryRiskReader(planningService);
   deliveryRiskRef.current = deliveryRiskReader;
   // Aviseringar — derived at every read. The behovsberäkning (through its

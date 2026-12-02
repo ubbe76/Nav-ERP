@@ -2,7 +2,7 @@ import { z } from "zod";
 import { dimensionFields } from "./dimensions.js";
 import { businessDateSchema } from "./business-date.js";
 import { materialShortageOverrideSchema } from "./manufacturing.js";
-import { listQuerySchema, orderStatusListParam, sortParam, statusListParam } from "./list.js";
+import { listQuerySchema, purchaseOrderStatusListParam, sortParam, statusListParam } from "./list.js";
 import { blankSafe, INT4_MAX, LEAD_TIME_DAYS_MAX, numericMax, numericStep } from "./coerce.js";
 import { batchDayInputSchema, batchNumberSchema, serialNumbersSchema } from "./stock.js";
 import { vatRateSchema } from "./vat.js";
@@ -39,8 +39,9 @@ export const PURCHASE_ORDER_RECEIVABLE_STATUSES: readonly PurchaseOrderStatus[] 
 export type SupplierConfirmation = "confirmed" | "partial" | "none";
 
 export const listPurchaseOrdersQuerySchema = listQuerySchema.extend({
-  // Also "late" (Sen) — see orderStatusListParam in list.ts.
-  status: orderStatusListParam(purchaseOrderStatusSchema.options),
+  // Also "late" (Sen) and "need_late" (Kommer för sent för behovet) — see
+  // purchaseOrderStatusListParam in list.ts.
+  status: purchaseOrderStatusListParam(purchaseOrderStatusSchema.options),
   // Restricts the list to one supplier's orders (e.g. picking a received
   // order as invoice basis on a supplier invoice).
   supplierId: z.string().uuid().optional(),

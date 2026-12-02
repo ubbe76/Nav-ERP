@@ -55,7 +55,9 @@ export const QUOTE_FILTER: MultiFilter = {
 export const PURCHASE_ORDER_FILTER: MultiFilter = {
   param: "status",
   options: pills(PURCHASE_ORDER_STATUS_PILL),
-  narrow: [LATE],
+  // Kommer för sent för behovet (Till på IO:n, KO → TO → inköp etapp 3):
+  // derived like Sen — a row comes after what it covers needs it.
+  narrow: [LATE, { value: "need_late", label: "Kommer för sent för behovet" }],
   finished: { values: ["received", "closed", "cancelled"], label: FINISHED_LABEL },
 };
 

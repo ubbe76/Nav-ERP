@@ -73,7 +73,7 @@ import type { RegisterReferenceReader } from "../../register/service/register.se
 import { RegisterEntryNotFoundError } from "../../register/service/register.service.js";
 import { mailSender, type MailService } from "../../mail/service/mail.service.js";
 import type { DeliveryAddressBlock, DocumentPdfService, PalletCardPdfInput } from "../../mail/service/document-pdf.js";
-import { documentLanguageOf, localized, round2, roundToDecimals, type DocumentLanguage } from "@navet/shared";
+import { documentLanguageOf, localized, round2, roundToDecimals, splitLateFilter, type DocumentLanguage } from "@navet/shared";
 import { documentTexts } from "../../mail/service/document-texts.js";
 import { mergePdfs } from "../../mail/service/pdf-merge.js";
 import type { ArticleFileReader, ArticleRevisionReader, ArticleUnitReader } from "../../article/service/article.service.js";
@@ -702,6 +702,13 @@ function orderDeliveryAddress(order: {
       };
 }
 
+// Till på inköpsordern (KO → TO → inköp, etapp 3): the open orders with a
+// row that comes after what it covers needs it — derived by the planning
+// service from the pegging, never stored.
+export interface PurchaseNeedLateReader {
+  needLatePurchaseOrderIds(): Promise<Set<string>>;
+}
+
 export function createPurchaseService(
   repo: PurchaseRepository,
   registers: RegisterReferenceReader,
@@ -731,7 +738,11 @@ export function createPurchaseService(
   rates: ExchangeRateReader | null = null,
   // Kopiera till leverantör: see CustomerCopyReader above. Optional like
   // rates — only Kopiera till leverantör reads it.
-  customers: CustomerCopyReader | null = null
+  customers: CustomerCopyReader | null = null,
+  // Kommer för sent för behovet (the IO list's filter): the planning
+  // module's pegging, bound late in app.ts (planning depends on purchase).
+  // Without it the filter finds nothing.
+  needLate: PurchaseNeedLateReader | null = null
 ) {
   // Valuta: a new order's rate (SEK per 1 unit) — SEK is always 1 (another
   // explicit rate is a 400), an explicit rate wins, else today's rate from
@@ -1780,6 +1791,10 @@ export function createPurchaseService(
     },
 
     async listPurchaseOrders(query: ListPurchaseOrdersQuery, today: string = stockholmToday()) {
+      if (splitLateFilter(query.status).needLate) {
+        const ids = needLate ? await needLate.needLatePurchaseOrderIds() : new Set<string>();
+        return repo.listPurchaseOrders(query, today, [...ids]);
+      }
       return repo.listPurchaseOrders(query, today);
     },
 

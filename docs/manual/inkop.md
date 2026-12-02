@@ -222,7 +222,7 @@ När en legorad har fått ett pris visas knappen **Uppdatera beredningens legopr
 
 ## Inköpsorder
 
-**Inköp → Inköpsorder** listar alla ordrar med sök och statusfilter. Du kan välja flera statusar samtidigt. Stängda, mottagna och avbrutna ordrar visas bara med **Visa avslutade**, se [Lista och kort](/hjalp/komma-igang#lista-och-kort). Statusfiltret har också **Sen**: ordrar som är utkast, skickade, bekräftade eller delvis mottagna där en rad med rest har ett ankomstdatum som har passerat (bekräftat leveransdatum före önskat) — samma urval som aviseringen [Försenade inköpsordrar](/hjalp/aviseringar). **Sen** är ingen egen status utan räknas fram när listan visas. Filtret **Alla ordertyper** kan ställas på **Legoinköp** — ordrar med minst en [lego-rad](#rader-och-statusflode), alltså en rad som köper en operation på en tillverkningsorder — eller **Övriga inköp** (ordrar utan lego-rad). En order som blandar lego-rader och vanliga rader räknas som legoinköp. Kolumnen **Bekräftad av leverantör** visar om leverantören har bekräftat ordern, se [Bekräftat leveransdatum](#bekraftat-leveransdatum). Sökningen träffar ordernumret, leverantören, artiklarna på orderns rader (även orderns leverantörs eget artikelnummer för dem, som står på följesedeln) och [Leverantörens ordernummer](#leverantorens-ordernummer). Exporten till CSV följer filtret.
+**Inköp → Inköpsorder** listar alla ordrar med sök och statusfilter. Du kan välja flera statusar samtidigt. Stängda, mottagna och avbrutna ordrar visas bara med **Visa avslutade**, se [Lista och kort](/hjalp/komma-igang#lista-och-kort). Statusfiltret har också **Sen**: ordrar som är utkast, skickade, bekräftade eller delvis mottagna där en rad med rest har ett ankomstdatum som har passerat (bekräftat leveransdatum före önskat) — samma urval som aviseringen [Försenade inköpsordrar](/hjalp/aviseringar). **Sen** är ingen egen status utan räknas fram när listan visas. På samma sätt visar **Kommer för sent för behovet** de öppna ordrar där någon rad kommer efter att det den täcker behövs, se [Till — vad raden täcker](#till-vad-raden-tacker). Filtret **Alla ordertyper** kan ställas på **Legoinköp** — ordrar med minst en [lego-rad](#rader-och-statusflode), alltså en rad som köper en operation på en tillverkningsorder — eller **Övriga inköp** (ordrar utan lego-rad). En order som blandar lego-rader och vanliga rader räknas som legoinköp. Kolumnen **Bekräftad av leverantör** visar om leverantören har bekräftat ordern, se [Bekräftat leveransdatum](#bekraftat-leveransdatum). Sökningen träffar ordernumret, leverantören, artiklarna på orderns rader (även orderns leverantörs eget artikelnummer för dem, som står på följesedeln) och [Leverantörens ordernummer](#leverantorens-ordernummer). Exporten till CSV följer filtret.
 
 ### Skapa
 
@@ -270,6 +270,20 @@ När leverantören har bekräftat ordern fyller du i **Bekräftat leveransdatum*
 
 Har några rader som inte är mottagna ett eget bekräftat datum när du sparar ett nytt datum i huvudet, frågar Nav om de ska följa orderns nya datum. Frågan anger hur många rader det gäller och deras datum.
 
+### Till — vad raden täcker
+
+På en öppen order (Utkast, Skickad, Bekräftad eller Delvis mottagen) står under varje rads benämning vad raden köps till:
+
+- **Till TO-1050 → KO-1234 Kund AB · behövs 2026-11-24** — materialet till en tillverkningsorder, behövs när den startar. Pilen visar kundordern (eller kundordrarna) som tillverkningsordern i sin tur täcker, hela vägen upp genom halvfabrikaten; **lager** när den tillverkar till lager.
+- **Till KO-1300 Kund CD · behövs 2026-12-03** — en handelsvara som går direkt till en kundorder, behövs den dag ordern ska skickas.
+- **Till Op 20 på TO-1050 → … · behövs tillbaka 2026-11-24** — en lego-rad: operationen måste vara tillbaka från leverantören det datumet för att tillverkningsordern ska bli klar i tid.
+- **Till negativt lagersaldo** — saldot är redan minus, raden fyller det först.
+- **Till lager** — det raden köper utöver behoven.
+
+Täcker raden flera behov står antalet per behov. **N dagar för sent** (markerat) betyder att raden kommer efter att behovet ska vara täckt — radens ankomstdatum är det bekräftade leveransdatumet, annars det önskade, och räknas i arbetsdagar.
+
+Kopplingen sparas inte utan räknas fram när kortet visas, på samma sätt som [Täcks av](/hjalp/tillverkning#tacks-av-och-gar-till) på tillverkningsordern: lagret och de öppna inköps- och tillverkningsordrarna fördelas på behoven i datumordning. Därför kan den ändras när ett tidigare behov kommer in — då går raden dit i stället. Inköpsorderlistans statusfilter **Kommer för sent för behovet** visar de ordrar som har en sådan rad.
+
 ### Leverantörens ordernummer
 
 Leverantörens eget nummer på ordern, som brukar stå på leverantörens orderbekräftelse, följesedel och faktura. Fyll i det i fältet **Leverantörens ordernummer** i orderhuvudet (högst 50 tecken) och spara. Fältet kan ändras så länge ordern är i status Utkast, Skickad, Bekräftad eller Delvis mottagen. Ändrar du bara det här fältet frågar Nav inte om en ny revision, eftersom numret är leverantörens svar och inte en ändring av beställningen.
@@ -296,6 +310,8 @@ Bekräftar leverantören rad för rad, eller kommer raderna olika dagar, använd
 En enskild rad kan också ändras med **Ändra** (fältet **Bekräftat leveransdatum**, med texten "Tomt = som ordern" under), och fältet finns i **Lägg till rad**.
 
 Kolumnen **Bekräftat** i orderraderna visar radens bekräftade leveransdatum: radens eget, annars orderns. **Nej** (markerat) betyder att leverantören inte har bekräftat en rad som har något kvar att ta emot. En rad som är helt mottagen, och raderna på en mottagen, stängd eller avbruten order, visar – när de saknar datum.
+
+Efter **Bekräfta** och **Bekräfta rader…** visar kortet rutan **Kommer för sent för behovet** när en rad nu kommer efter att det den täcker behövs, till exempel *Rad 2 (50-2003) kommer 2026-12-05 — behövs 2026-11-24 för TO-1050 (KO-1234, lovat 2026-12-04).* Rutan stoppar ingenting; den säger bara till, så att du kan be leverantören om ett tidigare datum eller planera om. Se [Till — vad raden täcker](#till-vad-raden-tacker).
 
 Det bekräftade datumet går alltid före det önskade: [artikelöversikten](/hjalp/artiklar#artikeloversikt), [färdigdatumsförslaget](/hjalp/tillverkning#foreslaget-fardigdatum), behovsberäkningen och [Leveranstidskontrollen](/hjalp/forsaljning#leveranstidskontroll) räknar varorna på radens bekräftade datum, annars orderns bekräftade, annars radens önskade, annars orderns önskade. Det bekräftade datumet skrivs inte ut på inköpsorderns PDF, eftersom det är leverantören som har lämnat det.
 
@@ -439,7 +455,7 @@ Under förslaget kan kontrollerna som tolkningen gjorde visas, och ett fält som
 - ändrar antal och pris på de rader du kryssat för — och bara då ökas ordens revision, en gång. Datum och nummer ger ingen ny revision. Antalet kan aldrig bli lägre än det som redan är mottaget;
 - sätter ordern till **Bekräftad** om rutan **Bekräfta ordern (status Bekräftad)** är ikryssad (förval). Är ordern redan Bekräftad eller Delvis mottagen behåller den sin status.
 
-Det går alltså också på en redan bekräftad order, till exempel när leverantören skickar ett reviderat ordererkännande — de nyare datumen gäller. Posten får status **Inläst** och visar vem som gjorde det och när, med länk till ordern. Ordern måste vara öppen; en stängd eller avbruten order nekas.
+Det går alltså också på en redan bekräftad order, till exempel när leverantören skickar ett reviderat ordererkännande — de nyare datumen gäller. Kommer någon rad nu efter att det den täcker behövs, visar den inlästa posten rutan **Kommer för sent för behovet** med raderna (se [Till — vad raden täcker](#till-vad-raden-tacker)). Posten får status **Inläst** och visar vem som gjorde det och när, med länk till ordern. Ordern måste vara öppen; en stängd eller avbruten order nekas.
 
 ### Dokument på inköpsordern
 

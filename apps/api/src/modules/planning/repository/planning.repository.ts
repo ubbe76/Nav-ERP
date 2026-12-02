@@ -1201,6 +1201,73 @@ export function createPlanningRepository(db: Db) {
       return rows.map((r) => ({ ...r, orderQuantity: Number(r.orderQuantity), orderedQuantity: Number(r.orderedQuantity) }));
     },
 
+    // Till på inköpsordern (KO → TO → inköp, etapp 3): the open IO rows
+    // with something still to come — one order's (the card), or all (the IO
+    // list's filter Kommer för sent för behovet). The open statuses are the
+    // overview's (OPEN_PO, Utkast included: a draft row is a supply there
+    // too). A lego row (mo_operation_id) carries its operation and TO — its
+    // own article is the TO's (assertLegoRef) — and whether the operation is
+    // still to be done on an open TO (only then does it have a need date).
+    async purchaseCoverageRows(filter: { purchaseOrderId?: string }, dbc: Db | Tx = db) {
+      const rows = await dbc
+        .select({
+          rowId: purchaseOrderRows.id,
+          purchaseOrderId: purchaseOrders.id,
+          articleId: purchaseOrderRows.articleId,
+          articleNumber: articles.articleNumber,
+          articleName: articles.name,
+          quantityOrdered: purchaseOrderRows.quantityOrdered,
+          quantityReceived: purchaseOrderRows.quantityReceived,
+          arrivalDate: purchaseRowArrivalDate,
+          moOperationId: purchaseOrderRows.moOperationId,
+          manufacturingOrderId: moOperations.manufacturingOrderId,
+          moOrderNumber: manufacturingOrders.orderNumber,
+          moStatus: manufacturingOrders.status,
+          moQuantity: manufacturingOrders.quantity,
+          moDueDate: manufacturingOrders.dueDate,
+          sequenceNo: moOperations.sequenceNo,
+          operationStatus: moOperations.status,
+          workCenterId: moOperations.workCenterId,
+        })
+        .from(purchaseOrderRows)
+        .innerJoin(purchaseOrders, eq(purchaseOrders.id, purchaseOrderRows.purchaseOrderId))
+        .innerJoin(articles, eq(articles.id, purchaseOrderRows.articleId))
+        .leftJoin(moOperations, eq(moOperations.id, purchaseOrderRows.moOperationId))
+        .leftJoin(manufacturingOrders, eq(manufacturingOrders.id, moOperations.manufacturingOrderId))
+        .where(
+          and(
+            inArray(purchaseOrders.status, OPEN_PO),
+            sql`${purchaseOrderRows.quantityReceived} < ${purchaseOrderRows.quantityOrdered}`,
+            filter.purchaseOrderId ? eq(purchaseOrders.id, filter.purchaseOrderId) : undefined
+          )
+        );
+      return rows.map((r) => ({
+        ...r,
+        rest: Math.max(Number(r.quantityOrdered) - Number(r.quantityReceived), 0),
+        moQuantity: r.moQuantity === null ? null : Number(r.moQuantity),
+      }));
+    },
+
+    async purchaseOrderHead(purchaseOrderId: string, dbc: Db | Tx = db) {
+      const [row] = await dbc
+        .select({ id: purchaseOrders.id, orderNumber: purchaseOrders.orderNumber, status: purchaseOrders.status })
+        .from(purchaseOrders)
+        .where(eq(purchaseOrders.id, purchaseOrderId));
+      return row ?? null;
+    },
+
+    // A kundorder row's own Leveransdatum, else the order's — what was
+    // promised (the pegging dates the demand on its ship date).
+    async salesRowDeliveryDates(rowIds: string[], dbc: Db | Tx = db) {
+      if (rowIds.length === 0) return new Map<string, string | null>();
+      const rows = await dbc
+        .select({ id: salesOrderRows.id, date: salesRowDeliveryDate })
+        .from(salesOrderRows)
+        .innerJoin(salesOrders, eq(salesOrders.id, salesOrderRows.salesOrderId))
+        .where(inArray(salesOrderRows.id, rowIds));
+      return new Map(rows.map((r) => [r.id, r.date]));
+    },
+
     // Supplier names for the preview's groups (lego suppliers come from the
     // routing, not from the catalog).
     async supplierNames(supplierIds: string[], dbc: Db | Tx = db) {
