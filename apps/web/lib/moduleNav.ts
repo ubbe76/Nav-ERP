@@ -98,6 +98,11 @@ export const ARTIKLAR_SECTIONS: ModuleNavSection[] = [
         description: "Grupper som styr artikelns kontering och moms — 1–4-siffrig kod per grupp.",
       },
       {
+        href: "/artiklar/material",
+        title: "Material",
+        description: "Materialregistret med fysisk densitet och handelsdensitet — hämta från FreeCAD eller lägg till egna, med leverantörens egen handelsdensitet.",
+      },
+      {
         href: "/grunddata",
         title: "Grunddata",
         description: "Enheter med omräkningsfaktor, artikelkoder, kollityper, leverans- och betalningsvillkor samt speditörer.",

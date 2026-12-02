@@ -29,3 +29,4 @@ export * from "./invoice-scan";
 export * from "./order-confirmation";
 export * from "./quality";
 export * from "./messages";
+export * from "./material";

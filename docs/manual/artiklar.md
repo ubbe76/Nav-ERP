@@ -101,7 +101,7 @@ Grunduppgifterna är grupperade i sektioner:
 
 - **Identitet** — artikelnummer, typ, benämning, **Extra benämning** (flerradig fritext, max 2 000 tecken), **Varugrupp**, den skrivskyddade **Momssats** som följer varugruppen, **Artikelkod**, fantomflagga, **Ytbehandling** och **Färg** (fria textfält, max 200 tecken), **Streckkod (EAN)** och aktiv/inaktiv. Streckkoden är tillverkarens kod på förpackningen (EAN/GTIN, 8, 12, 13 eller 14 siffror med rätt kontrollsiffra) och gör att varan hittas när den skannas, se [Skanna](/hjalp/lager#skanna). Samma kod kan bara finnas på en artikel. En kod jämförs som GTIN: en UPC-A-kod med 12 siffror och samma kod som EAN-13 med en inledande nolla (och som GTIN-14 med nollor framför) är samma kod — vid skanning hittas artikeln i vilken form koden än läses, och en annan artikel kan inte få samma kod i en annan form. Koden sparas som du skriver den. Fältet kan också fyllas i med artikelimportens kolumn **EAN**.
 - **Enheter** — grundenhet och inköpsenhet. Försäljningsenheten ställs in på fliken [Försäljning](#fliken-forsaljning).
-- **Vikt & mått** — **Vikt (kg)** och måtten **Längd**, **Bredd** och **Höjd** i millimeter (nettovikt och yttermått, för volym och transport).
+- **Vikt & mått** — **Vikt (kg)** och måtten **Längd**, **Bredd** och **Höjd** i millimeter (nettovikt och yttermått, för volym och transport), och **Vikt per meter (kg/m)** — katalogens vikt för balk och standardprofiler (HEA, IPE, UPE, L-profil …), som inte räknas fram ur en densitet (se [Material och densitet](#material-och-densitet)).
 - **Förpackning** — **Antal per kolli** (i artikelns grundenhet, t.ex. 48 st per pall) och **Kollityp** som väljs ur kollityp-registret under [Grunddata](/hjalp/grunddata) (t.ex. EUR-pall). Används för kolliförslaget vid transportbokning (se punkten **Frakt** nedan).
 - **Frakt** — styr hur artikeln blir kollin på en [försändelse](/hjalp/forsaljning#frakt). Fraktsättet härleds och visas som text överst i sektionen: **Förpackning** när både kollityp och **Antal per kolli** är ifyllda, annars **Egna mått** när artikelns mått finns, annars **Inget fraktsätt** (vikten hamnar då på en rad av typen Övrigt). Fälten är **Kolliart (egna mått)** (Paket eller Pall), **Pallplatser** (ger **Flakmeter** = pallplatser × 0,4 när Flakmeter är tomt), **Flakmeter** och **Stapelbar**.
 - **Kalkyl** — standardkostnad.
@@ -813,6 +813,38 @@ Kolumner: **Artikelnummer**, **Sekvensnr** och **Resurs** är obligatoriska; **S
 - **Packinstruktion**, max 1000 tecken — en längre text blir ett radfel, aldrig en tyst avkortning. Se [Packinstruktion på operationen](#packinstruktion-pa-operationen).
 - **Nya rader som standard.** Finns sekvensnumret redan på artikeln blir raden ett fel — ta bort den ur filen, eller kryssa i **Hoppa över rader som redan finns** (se [Hoppa över befintliga rader](#hoppa-over-befintliga-rader)). Operationer kan alltså läggas till på en artikel som redan har en rutt, så länge sekvensnumren är nya.
 - **Uppdatera befintliga operationer** är kryssrutan i steget **Kolumner** som i stället skriver över en operation som redan finns (samma artikel och sekvensnummer) med filens **resurs, ställtid, stycktid, tidsenhet och Kalkyl**, samt **beskrivning, kommentar och packinstruktion** för de celler som är ifyllda — en tom textcell lämnar det sparade värdet orört, och utskriftsvalet för kommentaren följer kryssrutan **Skriv ut kommentaren på arbetskortet** bara på rader som har en kommentar som skiljer sig från den sparade (en oförändrad kommentar, som i en export som läses in igen, behåller sitt utskriftsval). Det är så en rutt som importerats med fel tidsenhet rättas: kör om Operationslistan med kryssrutan i, så räknas tiderna om enligt **Enhet**-kolumnen. En operation som har material kopplat till sig kan inte märkas Kalkyl — raden blir ett fel tills operationskopplingen tagits bort på strukturraden, precis som på artikelkortet. Förhandsgranskningen visar raderna som **Uppdateras**. Frisläppta tillverkningsordrar påverkas inte — de behåller sin kopia av operationerna från frisläppet. Kryssrutan kan inte kombineras med **Hoppa över rader som redan finns**; kryssar du i den ena släcks den andra.
+
+## Material och densitet
+
+**Artiklar → Material** (`/artiklar/material`) är registret över material med två densiteter i kg/dm³:
+
+- **Fysisk densitet** — materialets verkliga densitet, som ger den verkliga vikten (t.ex. ur en volym från CAD, för frakt och lyft).
+- **Handelsdensitet** — det värde stålhandeln räknar *teoretisk vikt* med när den prissätter och fakturerar per kg. Det är en konvention och inte den verkliga densiteten: kolstål och konstruktionsstål (S235, S355 m.fl., även varmförzinkat) räknas med 7,85, austenitiskt rostfritt (1.4301, 1.4404 m.fl.) med 8,00 fast 1.4301 egentligen väger omkring 7,9, och aluminium med 2,70. Rostfri plåt 0,5 × 2000 × 1000 mm väger därför 8,0 kg i handeln.
+
+Balk och standardprofiler (HEA, IPE, UPE, L-profil …) räknas inte med densitet: katalogens kg/m sparas på artikeln som **Vikt per meter (kg/m)** på fliken [Allmänt](#allmant).
+
+En leverantör kan ha en egen handelsdensitet för ett material — fakturans vikt bygger på leverantörens siffra. Nav väljer handelsdensitet i den här ordningen: **leverantörens** för materialet, annars **materialets handelsdensitet**, annars **fysisk densitet**.
+
+Listan kan sökas på benämning, materialnummer, standard och kategori, och filtreras på **Källa** (**FreeCAD** eller **Egna**). Inaktiva material visas med **Visa inaktiva**. Läsa registret får alla med en kontorsbehörighet; lägga till, ändra och hämta från FreeCAD kräver **Artiklar**, och att ta bort ett material kräver administratör.
+
+### Hämta från FreeCAD
+
+**Hämta från FreeCAD** lägger in materialen ur materialbiblioteket i det fria CAD-programmet FreeCAD (omkring 140 material: stål, gjutjärn, rostfritt, aluminium, koppar, titan, plaster, trä, glas och betong) med benämning, materialnummer (t.ex. 1.4301), standard, kategori och typ. Knappen kan tryckas igen när som helst:
+
+- Ett material som redan finns uppdateras med bibliotekets värden — men **aldrig ett fält som någon har ändrat i Nav**. Sådana fält är märkta **Ändrad** och behåller sitt värde. Efteråt visar Nav hur många material som lades till, uppdaterades och var oförändrade, och hur många som hade ändringar som behölls.
+- FreeCADs densitet blir materialets **fysiska densitet** som startvärde. Biblioteket avrundar grovt (de flesta stål står som 7,8), så ändra värdet om du vet bättre — det skrivs då aldrig över.
+- **Handelsdensiteten** fylls i efter stålhandelns regler: 7,85 för konstruktionsstål (S-stål) och olegerade seghärdnings- och sätthärdningsstål (materialnummer 1.0xxx/1.1xxx, t.ex. C45E), 8,00 för austenitiskt rostfritt (1.4301, 1.4401, 1.4404, 1.4541 m.fl.) och 2,70 för aluminium med densiteten 2,70. Legerade stål, gjutstål, gjutjärn, martensitiskt och duplext rostfritt, aluminium 7075 och övriga material lämnas tomma — då gäller den fysiska densiteten.
+- Ett FreeCAD-material som tas bort kommer tillbaka nästa gång knappen trycks. Avmarkera **Aktivt** för att dölja det i stället.
+
+Observera att FreeCAD kallar S355-stålen **S335JR**, **S335JO** och **S335N** (materialnummer 1.0045, 1.0553 och 1.0545). Byt benämning om du vill — ändringen står kvar.
+
+### Egna material och ändringar
+
+**+ Nytt material** lägger till ett eget material med **Benämning**, **Materialnummer**, **Standard**, **Kategori**, **Fysisk densitet (kg/dm³)** och **Handelsdensitet (kg/dm³)**. Klicka på ett material i listan för att ändra det. På ett FreeCAD-material visas också bibliotekets **Typ**, och fält du har ändrat märks **Ändrad**.
+
+### Leverantörernas handelsdensitet
+
+I materialets dialog finns **Leverantörernas handelsdensitet**: välj leverantör, skriv leverantörens handelsdensitet och klicka **Lägg till**; **Ta bort** tar bort den. Det kräver behörigheten **Artiklar** eller **Inköp**.
 
 ## Varugrupper
 

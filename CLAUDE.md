@@ -76,6 +76,7 @@ Varje fil har `paths:` i sin frontmatter och läses bara in när du läser en fi
 | Fil | Innehåll |
 |---|---|
 | `article.md` | artikelkortet, typer, nummerserier, kopiera, artikelfiler |
+| `material.md` | material och densitet (fysisk/handel, leverantörens), FreeCAD-importen, viktfunktionerna, Vikt per meter |
 | `stock.md` | lagerplatser, resolvern, flytt, tomma platser, kostnad på lagerraden |
 | `purchase.md` | förfrågan, IO, inleverans och ångra, leverantörskatalog, staffel, leverantörsfaktura |
 | `invoice-scan.md` | fakturaskanning: Fakturainkorgen, regeltolkning, konvertering till LF-utkast, inlärning, IO-matchning, AI-tolkning, e-postlådan |

@@ -43,6 +43,8 @@ const ENTRIES: readonly Entry[] = [
   // (COPIED_ARTICLES = office) — a Tillverkning-only user fills it from the
   // need calculation and empties it here.
   { path: "/artiklar/kopierat", rule: ["office"] },
+  // Material: the register is read by any office user (GET /materials).
+  { path: "/artiklar/material", rule: ["office"] },
   { path: "/artiklar", rule: ["artiklar"] },
   { path: "/varugrupper", rule: ["artiklar"] },
   { path: "/grunddata", rule: SHARED_REGISTERS },

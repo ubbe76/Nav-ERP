@@ -56,6 +56,9 @@ import { economyRoutes } from "./modules/economy/routes/economy.routes.js";
 import { createDimensionRepository } from "./modules/economy/repository/dimension.repository.js";
 import { createDimensionService } from "./modules/economy/service/dimension.service.js";
 import { dimensionRoutes } from "./modules/economy/routes/dimension.routes.js";
+import { createMaterialRepository } from "./modules/material/repository/material.repository.js";
+import { createMaterialService } from "./modules/material/service/material.service.js";
+import { materialRoutes } from "./modules/material/routes/material.routes.js";
 import { createBudgetRepository } from "./modules/economy/repository/budget.repository.js";
 import { createBudgetService } from "./modules/economy/service/budget.service.js";
 import { budgetRoutes } from "./modules/economy/routes/budget.routes.js";
@@ -1078,6 +1081,8 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   const economyService = createEconomyService(economyRepository, auditRepository);
   // Kostnadsställen och projekt (etapp 5 del A): the two dimension registers.
   const dimensionService = createDimensionService(createDimensionRepository(database), auditRepository);
+  // Material och densitet: the register, the supplier's handelsdensitet and the FreeCAD import.
+  const materialService = createMaterialService(createMaterialRepository(database), auditRepository);
   // Momsrapport (B5): deklarationsrutor per period + momsomföringen (series
   // M via the shared poster).
   const vatReportService = createVatReportService({
@@ -1217,6 +1222,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
         protectedRoutes.addHook("preHandler", enforceTerminalPin(terminalPinService));
         await registerModule(protectedRoutes, articleRoutes, { service: articleService }, { read: office, write: ["artiklar"] });
         await registerModule(protectedRoutes, templateConfiguratorRoutes, { service: configuratorService }, { read: office, write: ["artiklar"] });
+        await registerModule(protectedRoutes, materialRoutes, { service: materialService }, { read: office, write: ["artiklar"] });
         await registerModule(protectedRoutes, importRoutes, { service: importService }, adminOnly);
         await registerModule(protectedRoutes, importExportRoutes, { service: importExportService }, adminOnly);
         await registerModule(

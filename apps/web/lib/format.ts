@@ -29,6 +29,12 @@ export function formatQuantity(value: string | number): string {
   return Number(value).toLocaleString("sv-SE", { maximumFractionDigits: 4 });
 }
 
+// A density in kg/dm³ (numeric(8,4), material och densitet): two to four
+// decimals as the trade writes them — "7,85", "8,00", "0,916".
+export function formatDensity(value: string | number): string {
+  return Number(value).toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
 // Tid/enhet in minutes (numeric(14,8), migration 0218): at most four
 // decimals like a quantity, but a run time under a minute keeps six
 // significant digits — 0,05 s/st is 0,00083333 min and showed as "0,0008".

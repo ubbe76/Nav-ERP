@@ -98,6 +98,7 @@ import {
   Users,
   Wallet,
   Warehouse,
+  Weight,
   type LucideIcon,
 } from "lucide-react";
 
@@ -112,6 +113,7 @@ export const HUB_ICONS: Record<string, LucideIcon> = {
   "/artiklar/kopierat": Copy,
   "/artiklar/import": FileUp,
   "/varugrupper": FolderTree,
+  "/artiklar/material": Weight,
   "/grunddata": Library,
   "/inkop/ordrar": ClipboardList,
   "/inkop/forfragningar": FileQuestion,
