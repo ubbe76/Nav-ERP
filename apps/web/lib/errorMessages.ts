@@ -948,6 +948,8 @@ const MESSAGES: Record<string, MessageEntry> = {
     "Verifikatet ska ha en rad på bankkontots huvudbokskonto med exakt postens belopp, på rätt sida (debet för en inbetalning, kredit för en utbetalning).",
   // kostnadsställen och projekt
   "cost-center-code-taken": "Koden används redan av ett annat kostnadsställe — välj en annan kod.",
+  "material-not-found": "Materialet finns inte längre — ladda om sidan.",
+  "material-supplier-density-not-found": "Leverantören har ingen egen handelsdensitet för materialet längre — ladda om sidan.",
   "project-code-taken": "Koden används redan av ett annat projekt — välj en annan kod.",
   "project-closed": "Projektet är stängt och kan inte väljas på nya rader — öppna projektet igen eller välj ett annat.",
   "cost-center-inactive": serverMessage("Kostnadsstället är inaktivt och kan inte väljas på nya rader — välj ett annat."),

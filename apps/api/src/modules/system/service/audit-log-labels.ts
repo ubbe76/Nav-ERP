@@ -37,6 +37,7 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   customer: "Kund",
   supplier: "Leverantör",
   article_group: "Varugrupp",
+  material: "Material",
   // Manufacturing/stock-count/auth/system (G1 Agent 2).
   manufacturing_order: "Tillverkningsorder",
   stock_count_session: "Inventering",
@@ -65,6 +66,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   updated: "Ändrad",
   corrected: "Rättad",
   markups_changed: "Påslag ändrade",
+  freecad_imported: "Hämtat från FreeCAD",
+  supplier_density_set: "Leverantörens handelsdensitet satt",
+  supplier_density_removed: "Leverantörens handelsdensitet borttagen",
   invoice_customer_changed: "Fakturakund ändrad",
   // Kopiera till kund / Kopiera till leverantör (2026-11-26).
   copied_from_supplier: "Kopierad från leverantör",

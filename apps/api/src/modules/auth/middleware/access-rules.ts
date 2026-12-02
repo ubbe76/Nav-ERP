@@ -81,6 +81,9 @@ export const LABEL_PRINT: AccessRule = ["office"];
 // writes are also readOnlySafe — the list is personal, never business data
 // (article.md).
 export const COPIED_ARTICLES: AccessRule = ["office"];
+// Leverantörens handelsdensitet (material och densitet): the supplier's
+// invoice weighs by its own figure, so Inköp sets it as well as Artiklar.
+export const MATERIAL_SUPPLIER_DENSITY_WRITE: AccessRule = ["artiklar", "inkop"];
 
 // Prices (standard cost, sales price, lego setup/unit prices) are office data.
 // A user without any menu permission — the verkstad profile — reaches a few

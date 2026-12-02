@@ -9,6 +9,7 @@
     "typecheck:test": "NODE_OPTIONS=--max-old-space-size=4096 tsc -p tsconfig.test.json",
     "start": "node dist/server.js",
     "generate:import-templates": "tsx scripts/generate-import-templates.ts",
+    "generate:freecad-materials": "tsx scripts/generate-freecad-materials.ts",
     "test": "DATABASE_URL=${DATABASE_URL:-postgresql://erp:erp_dev_password@localhost:5433/erp_test} vitest run"
   },
   "dependencies": {
@@ -42,6 +43,7 @@
     "tsx": "^4.16.5",
     "typescript": "^5.5.4",
     "vitest": "^2.0.5",
-    "xmllint-wasm": "5.1.0"
+    "xmllint-wasm": "5.1.0",
+    "yaml": "^2.9.1"
   }
 }

@@ -23,6 +23,7 @@ export const COPIED_INFORMATION_FIELDS = [
   "length",
   "width",
   "height",
+  "weightPerMeter",
   "quantityPerPackage",
   "packageTypeId",
   "parcelKind",

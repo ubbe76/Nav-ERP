@@ -46,6 +46,7 @@ export function AllmantTab({
   const [articleCodeId, setArticleCodeId] = useState(article.articleCodeId ?? "");
   const [articleCodes, setArticleCodes] = useState<RegisterEntry[]>([]);
   const [weight, setWeight] = useState(article.weight ?? "");
+  const [weightPerMeter, setWeightPerMeter] = useState(article.weightPerMeter ?? "");
   const [length, setLength] = useState(article.length ?? "");
   const [width, setWidth] = useState(article.width ?? "");
   const [height, setHeight] = useState(article.height ?? "");
@@ -109,6 +110,7 @@ export function AllmantTab({
     groupId: groupId === "" ? null : groupId,
     articleCodeId: articleCodeId === "" ? null : articleCodeId,
     weight: weight.trim() === "" ? null : Number(weight),
+    weightPerMeter: weightPerMeter.trim() === "" ? null : Number(weightPerMeter),
     length: length.trim() === "" ? null : Number(length),
     width: width.trim() === "" ? null : Number(width),
     height: height.trim() === "" ? null : Number(height),
@@ -363,6 +365,17 @@ export function AllmantTab({
             <Field label="Vikt (kg)" htmlFor="weight">
               <Input id="weight" type="number" size="xs" min="0" step="0.001" value={weight} onChange={(e) => setWeight(e.target.value)} />
             </Field>
+            <Field label="Vikt per meter (kg/m)" htmlFor="weightPerMeter">
+              <Input
+                id="weightPerMeter"
+                type="number"
+                size="xs"
+                min="0"
+                step="any"
+                value={weightPerMeter}
+                onChange={(e) => setWeightPerMeter(e.target.value)}
+              />
+            </Field>
             <Field label="Längd (mm)" htmlFor="length">
               <Input id="length" type="number" size="xs" min="0" step="0.01" value={length} onChange={(e) => setLength(e.target.value)} />
             </Field>
@@ -373,6 +386,7 @@ export function AllmantTab({
               <Input id="height" type="number" size="xs" min="0" step="0.01" value={height} onChange={(e) => setHeight(e.target.value)} />
             </Field>
           </div>
+          <FormHint>Vikt per meter: katalogens kg/m för balk och standardprofiler (HEA, IPE, UPE, L-profil …).</FormHint>
         </section>
 
         <section className={styles.section}>

@@ -173,6 +173,9 @@ export const createArticleSchema = z.object({
   length: blankSafe(z.coerce.number().nonnegative().max(numericMax(10, 2))).optional(),
   width: blankSafe(z.coerce.number().nonnegative().max(numericMax(10, 2))).optional(),
   height: blankSafe(z.coerce.number().nonnegative().max(numericMax(10, 2))).optional(),
+  // Vikt per meter (kg/m): beams and standard profiles (HEA, IPE, UPE, L …)
+  // carry the catalogue's figure instead of a density (weight.ts).
+  weightPerMeter: blankSafe(z.coerce.number().nonnegative().max(numericMax(12, 4))).optional(),
   // Standard packaging: base units per kolli + the kolli type (register).
   quantityPerPackage: blankSafe(z.coerce.number().nonnegative().max(numericMax(14, 4))).optional(),
   packageTypeId: z.string().uuid().optional(),
@@ -274,6 +277,8 @@ export const updateArticleSchema = z
     length: blankSafe(z.coerce.number().nonnegative().max(numericMax(10, 2))).nullable().optional(),
     width: blankSafe(z.coerce.number().nonnegative().max(numericMax(10, 2))).nullable().optional(),
     height: blankSafe(z.coerce.number().nonnegative().max(numericMax(10, 2))).nullable().optional(),
+    // Vikt per meter (kg/m); null clears.
+    weightPerMeter: blankSafe(z.coerce.number().nonnegative().max(numericMax(12, 4))).nullable().optional(),
     // Standard packaging (null clears).
     quantityPerPackage: blankSafe(z.coerce.number().nonnegative().max(numericMax(14, 4))).nullable().optional(),
     packageTypeId: z.string().uuid().nullable().optional(),

@@ -1688,6 +1688,13 @@
       "when": 1796043716225,
       "tag": "0240_plugin_webhook_secret_text",
       "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "7",
+      "when": 1796217252292,
+      "tag": "0241_material_density",
+      "breakpoints": true
     }
   ]
 }

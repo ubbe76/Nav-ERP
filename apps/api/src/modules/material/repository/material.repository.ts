@@ -1,0 +1,348 @@
+import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { materials, materialSupplierDensities, suppliers, type Db, type Tx } from "@navet/db";
+import {
+  ilikePattern,
+  MATERIAL_EDITABLE_FIELDS,
+  round4,
+  type ListMaterialsQuery,
+  type MaterialEditableField,
+} from "@navet/shared";
+import { listSortOrder } from "../../system/repository/list-sort.js";
+import type { FreecadMaterialRecord } from "../service/freecad-cards.js";
+
+// Material och densitet (2026-12-02). Two writers touch a FreeCAD material:
+// the user (PATCH) and the import (Hämta från FreeCAD). Both lock the row
+// FOR UPDATE, so a PATCH that marks a field as edited and an import that
+// would write it are ordered — the import reads edited_fields under the lock
+// and never writes a field listed there.
+
+export type MaterialRow = typeof materials.$inferSelect;
+export type MaterialListRow = MaterialRow & { supplierCount: number };
+
+export interface SupplierDensityRow {
+  supplierId: string;
+  supplierNumber: string;
+  supplierName: string;
+  tradeDensity: string;
+}
+
+// The import's values for one card (trade density from the rules).
+export interface FreecadMaterialValues {
+  record: FreecadMaterialRecord;
+  tradeDensity: number | null;
+}
+
+export interface FreecadImportCounts {
+  created: number;
+  updated: number;
+  unchanged: number;
+  keptEdited: number;
+}
+
+type FieldValue = string | number | null | undefined;
+
+const DENSITY_FIELDS = new Set<string>(["physicalDensity", "tradeDensity"]);
+
+// Equality as the column stores it: densities in four decimals, text as is.
+function sameValue(field: string, a: FieldValue, b: FieldValue): boolean {
+  const left = a ?? null;
+  const right = b ?? null;
+  if (left === null || right === null) return left === right;
+  if (DENSITY_FIELDS.has(field)) return round4(Number(left)) === round4(Number(right));
+  return String(left) === String(right);
+}
+
+function densityColumn(value: number | null | undefined): string | null | undefined {
+  return value === undefined ? undefined : value === null ? null : String(round4(value));
+}
+
+const supplierCountSql = sql<number>`(select count(*)::int from ${materialSupplierDensities} where ${materialSupplierDensities.materialId} = ${materials.id})`;
+
+export function createMaterialRepository(db: Db) {
+  function listWhere(query: ListMaterialsQuery): SQL | undefined {
+    const conditions: (SQL | undefined)[] = [];
+    if (query.search) {
+      const pattern = ilikePattern(query.search);
+      conditions.push(
+        or(
+          ilike(materials.name, pattern),
+          ilike(materials.materialNumber, pattern),
+          ilike(materials.standardCode, pattern),
+          ilike(materials.category, pattern),
+          ilike(materials.kindOfMaterial, pattern)
+        )
+      );
+    }
+    if (query.category) conditions.push(eq(materials.category, query.category));
+    if (query.source === "freecad") conditions.push(isNotNull(materials.freecadUuid));
+    if (query.source === "own") conditions.push(isNull(materials.freecadUuid));
+    if (!query.includeInactive) conditions.push(eq(materials.active, true));
+    return and(...conditions);
+  }
+
+  async function supplierDensities(dbc: Db | Tx, materialId: string): Promise<SupplierDensityRow[]> {
+    return dbc
+      .select({
+        supplierId: materialSupplierDensities.supplierId,
+        supplierNumber: suppliers.supplierNumber,
+        supplierName: suppliers.name,
+        tradeDensity: materialSupplierDensities.tradeDensity,
+      })
+      .from(materialSupplierDensities)
+      .innerJoin(suppliers, eq(suppliers.id, materialSupplierDensities.supplierId))
+      .where(eq(materialSupplierDensities.materialId, materialId))
+      .orderBy(asc(suppliers.name), asc(suppliers.supplierNumber));
+  }
+
+  return {
+    async list(query: ListMaterialsQuery): Promise<{ rows: MaterialListRow[]; total: number }> {
+      const where = listWhere(query);
+      const order = listSortOrder(
+        query.sort,
+        {
+          name: materials.name,
+          materialNumber: materials.materialNumber,
+          category: materials.category,
+          physicalDensity: materials.physicalDensity,
+          tradeDensity: materials.tradeDensity,
+        },
+        [sql`${materials.category} asc nulls last`, asc(materials.name)],
+        materials.id
+      );
+      const [rows, [totalRow]] = await Promise.all([
+        db
+          .select({ material: materials, supplierCount: supplierCountSql })
+          .from(materials)
+          .where(where)
+          .orderBy(...order)
+          .limit(query.limit)
+          .offset(query.offset),
+        db.select({ total: count() }).from(materials).where(where),
+      ]);
+      return { rows: rows.map((r) => ({ ...r.material, supplierCount: Number(r.supplierCount) })), total: totalRow?.total ?? 0 };
+    },
+
+    async findById(id: string): Promise<{ material: MaterialListRow; supplierDensities: SupplierDensityRow[] } | null> {
+      const [row] = await db.select({ material: materials, supplierCount: supplierCountSql }).from(materials).where(eq(materials.id, id));
+      if (!row) return null;
+      return { material: { ...row.material, supplierCount: Number(row.supplierCount) }, supplierDensities: await supplierDensities(db, id) };
+    },
+
+    async create(values: {
+      name: string;
+      materialNumber?: string | null;
+      standardCode?: string | null;
+      category?: string | null;
+      physicalDensity?: number | null;
+      tradeDensity?: number | null;
+      active?: boolean;
+    }): Promise<MaterialRow> {
+      const [row] = await db
+        .insert(materials)
+        .values({
+          name: values.name,
+          materialNumber: values.materialNumber ?? null,
+          standardCode: values.standardCode ?? null,
+          category: values.category ?? null,
+          physicalDensity: densityColumn(values.physicalDensity ?? null),
+          tradeDensity: densityColumn(values.tradeDensity ?? null),
+          active: values.active ?? true,
+        })
+        .returning();
+      return row!;
+    },
+
+    // The patch's fields that differ from the row are written; on a FreeCAD
+    // material each such editable field joins edited_fields (the import keeps
+    // its hands off it from then on). Null when the material does not exist.
+    async update(
+      id: string,
+      patch: Partial<Record<MaterialEditableField, FieldValue>> & { active?: boolean }
+    ): Promise<{ before: MaterialRow; after: MaterialRow; changed: string[] } | null> {
+      return db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(materials).where(eq(materials.id, id)).for("update");
+        if (!existing) return null;
+        const changedFields = MATERIAL_EDITABLE_FIELDS.filter(
+          (field) => patch[field] !== undefined && !sameValue(field, existing[field], patch[field])
+        );
+        const activeChanged = patch.active !== undefined && patch.active !== existing.active;
+        if (changedFields.length === 0 && !activeChanged) return { before: existing, after: existing, changed: [] };
+        const set: Partial<typeof materials.$inferInsert> = { updatedAt: new Date() };
+        for (const field of changedFields) {
+          const value = patch[field];
+          if (DENSITY_FIELDS.has(field)) {
+            set[field as "physicalDensity" | "tradeDensity"] = densityColumn(value == null ? null : Number(value));
+          } else if (field === "name") {
+            set.name = String(value);
+          } else {
+            set[field as "materialNumber" | "standardCode" | "category"] = value == null ? null : String(value);
+          }
+        }
+        if (activeChanged) set.active = patch.active;
+        if (existing.freecadUuid && changedFields.length > 0) {
+          set.editedFields = [...new Set([...existing.editedFields, ...changedFields])].sort();
+        }
+        const [after] = await tx.update(materials).set(set).where(eq(materials.id, id)).returning();
+        return { before: existing, after: after!, changed: [...changedFields, ...(activeChanged ? ["active"] : [])] };
+      });
+    },
+
+    async remove(id: string): Promise<MaterialRow | null> {
+      const [row] = await db.delete(materials).where(eq(materials.id, id)).returning();
+      return row ?? null;
+    },
+
+    // Leverantörens handelsdensitet: upsert for one (material, supplier).
+    // "material" / "supplier" = that one does not exist.
+    async setSupplierDensity(
+      materialId: string,
+      supplierId: string,
+      tradeDensity: number
+    ): Promise<{ material: MaterialRow; supplier: { supplierNumber: string; name: string }; before: string | null; after: string } | "material" | "supplier"> {
+      return db.transaction(async (tx) => {
+        const [material] = await tx.select().from(materials).where(eq(materials.id, materialId)).for("key share");
+        if (!material) return "material";
+        const [supplier] = await tx
+          .select({ supplierNumber: suppliers.supplierNumber, name: suppliers.name })
+          .from(suppliers)
+          .where(eq(suppliers.id, supplierId))
+          .for("key share");
+        if (!supplier) return "supplier";
+        const [current] = await tx
+          .select({ tradeDensity: materialSupplierDensities.tradeDensity })
+          .from(materialSupplierDensities)
+          .where(and(eq(materialSupplierDensities.materialId, materialId), eq(materialSupplierDensities.supplierId, supplierId)))
+          .for("update");
+        const value = densityColumn(tradeDensity)!;
+        if (current && sameValue("tradeDensity", current.tradeDensity, value)) {
+          return { material, supplier, before: current.tradeDensity, after: current.tradeDensity };
+        }
+        const [row] = await tx
+          .insert(materialSupplierDensities)
+          .values({ materialId, supplierId, tradeDensity: value })
+          .onConflictDoUpdate({
+            target: [materialSupplierDensities.materialId, materialSupplierDensities.supplierId],
+            set: { tradeDensity: value, updatedAt: sql`now()` },
+          })
+          .returning({ tradeDensity: materialSupplierDensities.tradeDensity });
+        return { material, supplier, before: current?.tradeDensity ?? null, after: row!.tradeDensity };
+      });
+    },
+
+    async removeSupplierDensity(
+      materialId: string,
+      supplierId: string
+    ): Promise<{ material: MaterialRow; supplier: { supplierNumber: string; name: string }; before: string } | null> {
+      return db.transaction(async (tx) => {
+        const [removed] = await tx
+          .delete(materialSupplierDensities)
+          .where(and(eq(materialSupplierDensities.materialId, materialId), eq(materialSupplierDensities.supplierId, supplierId)))
+          .returning({ tradeDensity: materialSupplierDensities.tradeDensity });
+        if (!removed) return null;
+        const [material] = await tx.select().from(materials).where(eq(materials.id, materialId));
+        const [supplier] = await tx
+          .select({ supplierNumber: suppliers.supplierNumber, name: suppliers.name })
+          .from(suppliers)
+          .where(eq(suppliers.id, supplierId));
+        return { material: material!, supplier: supplier!, before: removed.tradeDensity };
+      });
+    },
+
+    // The densities the lookup needs; null = no such material.
+    async densitySource(
+      materialId: string,
+      supplierId: string | undefined
+    ): Promise<{ physicalDensity: string | null; tradeDensity: string | null; supplierTradeDensity: string | null } | null> {
+      const [material] = await db
+        .select({ physicalDensity: materials.physicalDensity, tradeDensity: materials.tradeDensity })
+        .from(materials)
+        .where(eq(materials.id, materialId));
+      if (!material) return null;
+      let supplierTradeDensity: string | null = null;
+      if (supplierId) {
+        const [row] = await db
+          .select({ tradeDensity: materialSupplierDensities.tradeDensity })
+          .from(materialSupplierDensities)
+          .where(and(eq(materialSupplierDensities.materialId, materialId), eq(materialSupplierDensities.supplierId, supplierId)));
+        supplierTradeDensity = row?.tradeDensity ?? null;
+      }
+      return { ...material, supplierTradeDensity };
+    },
+
+    // Hämta från FreeCAD: upsert on the card's UUID in ONE transaction under
+    // an advisory lock (two clicks run one after the other). A new card is
+    // inserted; an existing one gets the card's value for every field no
+    // user has changed, and only fields that differ are written — a second
+    // run on the same data writes nothing. kind_of_material is the import's
+    // alone. A FreeCAD material a user deleted comes back on the next run
+    // (the card is still there; deactivate it to hide it).
+    async importFreecad(cards: FreecadMaterialValues[]): Promise<FreecadImportCounts> {
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('materials_freecad_import'))`);
+        const uuids = cards.map((c) => c.record.uuid);
+        const existing = uuids.length
+          ? await tx.select().from(materials).where(inArray(materials.freecadUuid, uuids)).orderBy(asc(materials.id)).for("update")
+          : [];
+        const byUuid = new Map(existing.map((row) => [row.freecadUuid!, row]));
+        const counts: FreecadImportCounts = { created: 0, updated: 0, unchanged: 0, keptEdited: 0 };
+        const inserts: (typeof materials.$inferInsert)[] = [];
+        for (const { record, tradeDensity } of cards) {
+          const desired: Record<MaterialEditableField, FieldValue> = {
+            name: record.name,
+            materialNumber: record.materialNumber,
+            standardCode: record.standardCode,
+            category: record.category,
+            physicalDensity: record.physicalDensity,
+            tradeDensity,
+          };
+          const row = byUuid.get(record.uuid);
+          if (!row) {
+            inserts.push({
+              name: record.name,
+              materialNumber: record.materialNumber,
+              standardCode: record.standardCode,
+              kindOfMaterial: record.kindOfMaterial,
+              category: record.category,
+              physicalDensity: densityColumn(record.physicalDensity),
+              tradeDensity: densityColumn(tradeDensity),
+              freecadUuid: record.uuid,
+            });
+            continue;
+          }
+          const edited = new Set(row.editedFields);
+          const set: Partial<typeof materials.$inferInsert> = {};
+          let keptEdited = false;
+          for (const field of MATERIAL_EDITABLE_FIELDS) {
+            if (sameValue(field, row[field], desired[field])) continue;
+            if (edited.has(field)) {
+              keptEdited = true;
+              continue;
+            }
+            const value = desired[field];
+            if (DENSITY_FIELDS.has(field)) set[field as "physicalDensity" | "tradeDensity"] = densityColumn(value == null ? null : Number(value));
+            else if (field === "name") set.name = String(value);
+            else set[field as "materialNumber" | "standardCode" | "category"] = value == null ? null : String(value);
+          }
+          if (!sameValue("kindOfMaterial", row.kindOfMaterial, record.kindOfMaterial)) set.kindOfMaterial = record.kindOfMaterial;
+          if (keptEdited) counts.keptEdited += 1;
+          if (Object.keys(set).length === 0) {
+            counts.unchanged += 1;
+            continue;
+          }
+          await tx
+            .update(materials)
+            .set({ ...set, updatedAt: new Date() })
+            .where(eq(materials.id, row.id));
+          counts.updated += 1;
+        }
+        if (inserts.length > 0) {
+          await tx.insert(materials).values(inserts);
+          counts.created = inserts.length;
+        }
+        return counts;
+      });
+    },
+  };
+}
+
+export type MaterialRepository = ReturnType<typeof createMaterialRepository>;

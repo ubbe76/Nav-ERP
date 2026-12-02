@@ -122,6 +122,9 @@ export const articles = pgTable("articles", {
   length: numeric("length", { precision: 10, scale: 2 }),
   width: numeric("width", { precision: 10, scale: 2 }),
   height: numeric("height", { precision: 10, scale: 2 }),
+  // Vikt per meter (kg/m): beams and standard profiles carry the
+  // catalogue's figure instead of being computed from a density.
+  weightPerMeter: numeric("weight_per_meter", { precision: 12, scale: 4 }),
   // Standard packaging: how many base units fit in one kolli, and the kolli
   // type (e.g. EUR-pall). For volume/transport booking later.
   quantityPerPackage: numeric("quantity_per_package", { precision: 14, scale: 4 }),

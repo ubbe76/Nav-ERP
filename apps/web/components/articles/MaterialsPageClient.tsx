@@ -1,0 +1,442 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Table } from "../ui/Table";
+import { Modal } from "../ui/Modal";
+import { Button } from "../ui/Button";
+import { Checkbox, Field, Input, Select } from "../ui/Field";
+import { Form, FormActions, FormError, FormHint } from "../ui/Form";
+import { HelpLink } from "../ui/HelpLink";
+import { SectionHeading } from "../ui/SectionHeading";
+import { ListFilterSelect, ListToggleFilter, ListToolbar } from "../ui/ListControls";
+import { ListMore, useListRows, useListSort } from "../ui/ListRows";
+import { TopbarLink } from "../ui/TopbarLink";
+import { useCan } from "../PermissionsProvider";
+import { apiFetch } from "../../lib/api";
+import { confirmDelete, confirmDialog } from "../../lib/confirm";
+import { apiErrorMessage } from "../../lib/errorMessages";
+import { formatDensity } from "../../lib/format";
+import { notify } from "../../lib/notice";
+import type {
+  FreecadImportResult,
+  Material,
+  MaterialDetail,
+  MaterialEditableField,
+  Paged,
+  Supplier,
+} from "../../lib/types";
+import shellStyles from "../AppShell.module.css";
+
+// Artiklar → Material: the material register with fysisk densitet and
+// handelsdensitet, imported from FreeCAD or added by hand. A FreeCAD field the
+// user has changed is kept by later imports (editedFields — shown as "Ändrad").
+
+const density = (value: string | null) => (value === null ? "—" : formatDensity(value));
+
+interface DialogProps {
+  // null = a new material.
+  material: MaterialDetail | null;
+  // Artiklar writes the register; Inköp only the suppliers' densities.
+  canEdit: boolean;
+  isAdmin: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+function EditedMark({ material, field }: { material: MaterialDetail | null; field: MaterialEditableField }) {
+  if (!material || !material.editedFields.includes(field)) return null;
+  return (
+    <span title="Ändrad för hand — Hämta från FreeCAD skriver inte över den" style={{ marginLeft: 6, fontSize: 12, color: "var(--color-text-muted)" }}>
+      Ändrad
+    </span>
+  );
+}
+
+function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }: DialogProps) {
+  const can = useCan();
+  const [material, setMaterial] = useState<MaterialDetail | null>(initial);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [materialNumber, setMaterialNumber] = useState(initial?.materialNumber ?? "");
+  const [standardCode, setStandardCode] = useState(initial?.standardCode ?? "");
+  const [category, setCategory] = useState(initial?.category ?? "");
+  const [physicalDensity, setPhysicalDensity] = useState(initial?.physicalDensity ? String(Number(initial.physicalDensity)) : "");
+  const [tradeDensity, setTradeDensity] = useState(initial?.tradeDensity ? String(Number(initial.tradeDensity)) : "");
+  const [active, setActive] = useState(initial?.active ?? true);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  // Supplier densities.
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierId, setSupplierId] = useState("");
+  const [supplierDensity, setSupplierDensity] = useState("");
+  const [supplierError, setSupplierError] = useState<string | null>(null);
+  const canSuppliers = can(["artiklar", "inkop"]);
+
+  useEffect(() => {
+    if (!initial || !canSuppliers) return;
+    apiFetch<Paged<Supplier>>("/api/v1/suppliers?limit=1000")
+      .then((result) => setSuppliers(result.rows))
+      .catch(() => setSuppliers([]));
+  }, [initial, canSuppliers]);
+
+  const densityValue = (text: string) => (text.trim() === "" ? null : Number(text));
+  const textValue = (text: string) => (text.trim() === "" ? null : text.trim());
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const values = {
+      name: name.trim(),
+      materialNumber: textValue(materialNumber),
+      standardCode: textValue(standardCode),
+      category: textValue(category),
+      physicalDensity: densityValue(physicalDensity),
+      tradeDensity: densityValue(tradeDensity),
+      active,
+    };
+    let body: Record<string, unknown> = values;
+    if (initial) {
+      // Only what the user changed — the server marks each changed FreeCAD
+      // field as edited.
+      const before: Record<string, unknown> = {
+        name: initial.name,
+        materialNumber: initial.materialNumber,
+        standardCode: initial.standardCode,
+        category: initial.category,
+        physicalDensity: initial.physicalDensity === null ? null : Number(initial.physicalDensity),
+        tradeDensity: initial.tradeDensity === null ? null : Number(initial.tradeDensity),
+        active: initial.active,
+      };
+      body = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== before[key]));
+      if (Object.keys(body).length === 0) {
+        onClose();
+        return;
+      }
+    }
+    setPending(true);
+    try {
+      await apiFetch(initial ? `/api/v1/materials/${initial.id}` : "/api/v1/materials", {
+        method: initial ? "PATCH" : "POST",
+        body: JSON.stringify(body),
+      });
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, "Kunde inte spara materialet"));
+      setPending(false);
+    }
+  }
+
+  async function remove() {
+    if (!initial || !(await confirmDelete(`Ta bort materialet ${initial.name}?`))) return;
+    setError(null);
+    setPending(true);
+    try {
+      await apiFetch(`/api/v1/materials/${initial.id}`, { method: "DELETE" });
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, "Kunde inte ta bort materialet"));
+      setPending(false);
+    }
+  }
+
+  async function addSupplierDensity() {
+    if (!material || !supplierId || supplierDensity.trim() === "") return;
+    setSupplierError(null);
+    try {
+      const updated = await apiFetch<MaterialDetail>(`/api/v1/materials/${material.id}/suppliers/${supplierId}`, {
+        method: "PUT",
+        body: JSON.stringify({ tradeDensity: Number(supplierDensity) }),
+      });
+      setMaterial(updated);
+      setSupplierId("");
+      setSupplierDensity("");
+    } catch (err) {
+      setSupplierError(apiErrorMessage(err, "Kunde inte spara leverantörens handelsdensitet"));
+    }
+  }
+
+  async function removeSupplierDensity(id: string) {
+    if (!material) return;
+    setSupplierError(null);
+    try {
+      setMaterial(await apiFetch<MaterialDetail>(`/api/v1/materials/${material.id}/suppliers/${id}`, { method: "DELETE" }));
+    } catch (err) {
+      setSupplierError(apiErrorMessage(err, "Kunde inte ta bort leverantörens handelsdensitet"));
+    }
+  }
+
+  const freecad = material?.source === "freecad";
+  const free = suppliers.filter((s) => !material?.supplierDensities.some((d) => d.supplierId === s.id));
+
+  const supplierRows = (material?.supplierDensities ?? []).map((d) => ({ ...d, id: d.supplierId }));
+
+  return (
+    <>
+    <Form onSubmit={submit}>
+      <fieldset disabled={!canEdit} style={{ border: "none", margin: 0, padding: 0, display: "contents" }}>
+      <FormError>{error}</FormError>
+      <Field label="Benämning" htmlFor="materialName">
+        <Input id="materialName" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        <EditedMark material={material} field="name" />
+      </Field>
+      <Field label="Materialnummer" htmlFor="materialNumber">
+        <Input id="materialNumber" size="md" maxLength={20} value={materialNumber} onChange={(e) => setMaterialNumber(e.target.value)} />
+        <EditedMark material={material} field="materialNumber" />
+      </Field>
+      <Field label="Standard" htmlFor="materialStandard">
+        <Input id="materialStandard" maxLength={50} value={standardCode} onChange={(e) => setStandardCode(e.target.value)} />
+        <EditedMark material={material} field="standardCode" />
+      </Field>
+      <Field label="Kategori" htmlFor="materialCategory">
+        <Input id="materialCategory" maxLength={50} value={category} onChange={(e) => setCategory(e.target.value)} />
+        <EditedMark material={material} field="category" />
+      </Field>
+      <Field label="Fysisk densitet (kg/dm³)" htmlFor="physicalDensity">
+        <Input id="physicalDensity" type="number" size="sm" min="0" step="any" value={physicalDensity} onChange={(e) => setPhysicalDensity(e.target.value)} />
+        <EditedMark material={material} field="physicalDensity" />
+      </Field>
+      <Field label="Handelsdensitet (kg/dm³)" htmlFor="tradeDensity">
+        <Input id="tradeDensity" type="number" size="sm" min="0" step="any" value={tradeDensity} onChange={(e) => setTradeDensity(e.target.value)} />
+        <EditedMark material={material} field="tradeDensity" />
+      </Field>
+      <FormHint>
+        Fysisk densitet är materialets verkliga densitet (artikelvikt ur CAD-volym, frakt, lyft). Handelsdensitet är stålhandelns
+        konvention för teoretisk vikt vid prissättning och fakturering per kg (7,85 för kolstål, 8,00 för austenitiskt rostfritt).
+        Handelsdensiteten hämtas i ordningen leverantörens, materialets, fysisk densitet.
+      </FormHint>
+      {material && (
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <Checkbox checked={active} onChange={(e) => setActive(e.target.checked)} />
+          Aktivt
+        </label>
+      )}
+      {freecad && (
+        <FormHint>
+          Källa: FreeCAD{material?.kindOfMaterial ? ` · Typ: ${material.kindOfMaterial}` : ""}. Fält du ändrar behålls vid nästa
+          Hämta från FreeCAD.
+        </FormHint>
+      )}
+      </fieldset>
+      <FormActions style={{ justifyContent: material && isAdmin ? "space-between" : "flex-end" }}>
+        {material && isAdmin && (
+          <Button type="button" variant="danger" disabled={pending} onClick={() => void remove()}>
+            Ta bort
+          </Button>
+        )}
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>
+            {canEdit ? "Avbryt" : "Stäng"}
+          </Button>
+          {canEdit && (
+            <Button type="submit" variant="primary" disabled={pending}>
+              {pending ? "Sparar…" : "Spara"}
+            </Button>
+          )}
+        </div>
+      </FormActions>
+
+    </Form>
+      {material && canSuppliers && (
+        <section style={{ marginTop: 16 }}>
+          <SectionHeading>Leverantörernas handelsdensitet</SectionHeading>
+          <FormError>{supplierError}</FormError>
+          {supplierRows.length === 0 ? (
+            <FormHint>Ingen leverantör har en egen handelsdensitet för materialet.</FormHint>
+          ) : (
+            <Table
+              columns={[
+                { key: "supplier", label: "Leverantör", width: "2fr" },
+                { key: "tradeDensity", label: "Handelsdensitet (kg/dm³)", width: "1fr", align: "right" },
+                { key: "actions", label: "", width: "auto" },
+              ]}
+              rows={supplierRows}
+              renderCell={(d, key) => {
+                if (key === "supplier") return `${d.supplierNumber} · ${d.supplierName}`;
+                if (key === "tradeDensity") return formatDensity(d.tradeDensity);
+                return (
+                  <Button type="button" variant="secondary" onClick={() => void removeSupplierDensity(d.supplierId)}>
+                    Ta bort
+                  </Button>
+                );
+              }}
+            />
+          )}
+          <form
+            style={{ display: "flex", gap: 8, alignItems: "flex-end", marginTop: 8, flexWrap: "wrap" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addSupplierDensity();
+            }}
+          >
+            <Field label="Leverantör" htmlFor="supplierDensitySupplier">
+              <Select id="supplierDensitySupplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                <option value="">— Välj —</option>
+                {free.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.supplierNumber} · {s.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Handelsdensitet (kg/dm³)" htmlFor="supplierDensityValue">
+              <Input
+                id="supplierDensityValue"
+                type="number"
+                size="sm"
+                min="0"
+                step="any"
+                value={supplierDensity}
+                onChange={(e) => setSupplierDensity(e.target.value)}
+              />
+            </Field>
+            <Button type="submit" variant="secondary" disabled={!supplierId || supplierDensity.trim() === ""}>
+              Lägg till
+            </Button>
+          </form>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function MaterialsPageClient({ materials, source, pageSize }: { materials: Paged<Material>; source: string; pageSize: number }) {
+  const router = useRouter();
+  const list = useListRows(materials, source);
+  const sort = useListSort();
+  const can = useCan();
+  const canEdit = can(["artiklar"]);
+  const isAdmin = can(["admin"]);
+  const [dialog, setDialog] = useState<{ material: MaterialDetail | null } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function open(row: Material) {
+    setError(null);
+    try {
+      setDialog({ material: await apiFetch<MaterialDetail>(`/api/v1/materials/${row.id}`) });
+    } catch (err) {
+      setError(apiErrorMessage(err, "Kunde inte öppna materialet"));
+    }
+  }
+
+  async function importFreecad() {
+    const ok = await confirmDialog(
+      "Hämta materialen ur FreeCADs materialbibliotek? Nya material läggs till och befintliga uppdateras, men fält du har ändrat för hand skrivs aldrig över.",
+      { confirmLabel: "Hämta" }
+    );
+    if (!ok) return;
+    setError(null);
+    setImporting(true);
+    try {
+      const result = await apiFetch<FreecadImportResult>("/api/v1/materials/freecad-import", { method: "POST" });
+      const kept = result.keptEdited > 0 ? ` ${result.keptEdited} material har ändringar som behölls.` : "";
+      notify({
+        message: `Hämtat från FreeCAD: ${result.created} nya, ${result.updated} uppdaterade, ${result.unchanged} oförändrade.${kept}`,
+        tone: "success",
+      });
+      router.refresh();
+    } catch (err) {
+      setError(apiErrorMessage(err, "Kunde inte hämta från FreeCAD"));
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function done() {
+    setDialog(null);
+    router.refresh();
+  }
+
+  return (
+    <>
+      <div className={shellStyles.topbar}>
+        <div>
+          <div className={shellStyles.title}>Material</div>
+          <div className={shellStyles.meta}>{materials.total.toLocaleString("sv-SE")} material</div>
+        </div>
+        <div className={shellStyles.topbarActions}>
+          <TopbarLink href="/artiklar/register">Artiklar</TopbarLink>
+          {canEdit && (
+            <Button type="button" variant="secondary" disabled={importing} onClick={() => void importFreecad()}>
+              {importing ? "Hämtar…" : "Hämta från FreeCAD"}
+            </Button>
+          )}
+          {canEdit && (
+            <Button type="button" variant="primary" onClick={() => setDialog({ material: null })}>
+              + Nytt material
+            </Button>
+          )}
+          <HelpLink chapter="artiklar" anchor="material-och-densitet" label="Hjälp om material och densitet" />
+        </div>
+      </div>
+
+      <ListToolbar placeholder="Sök benämning, materialnummer, standard eller kategori…">
+        <ListFilterSelect
+          param="source"
+          allLabel="Alla källor"
+          ariaLabel="Filtrera på källa"
+          options={[
+            { value: "freecad", label: "FreeCAD" },
+            { value: "own", label: "Egna" },
+          ]}
+        />
+        <ListToggleFilter param="includeInactive" label="Visa inaktiva" />
+      </ListToolbar>
+
+      <FormError>{error}</FormError>
+
+      <Table<Material>
+        columns={[
+          { key: "name", label: "Benämning", width: "1.6fr", sortKey: "name" },
+          { key: "materialNumber", label: "Materialnummer", width: "0.8fr", sortKey: "materialNumber" },
+          { key: "standardCode", label: "Standard", width: "0.8fr" },
+          { key: "category", label: "Kategori", width: "1fr", sortKey: "category" },
+          { key: "physicalDensity", label: "Fysisk densitet (kg/dm³)", width: "0.9fr", align: "right", sortKey: "physicalDensity" },
+          { key: "tradeDensity", label: "Handelsdensitet (kg/dm³)", width: "0.9fr", align: "right", sortKey: "tradeDensity" },
+          { key: "source", label: "Källa", width: "0.6fr" },
+          { key: "suppliers", label: "Leverantörer", width: "0.6fr", align: "right" },
+        ]}
+        rows={list.rows}
+        sort={sort}
+        emptyText="Inga material. Använd Hämta från FreeCAD eller lägg till ett eget."
+        renderCell={(row, key) => {
+          switch (key) {
+            case "name":
+              return (
+                <button
+                  type="button"
+                  onClick={() => void open(row)}
+                  style={{ background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer", color: "inherit", textAlign: "left" }}
+                >
+                  <strong>{row.name}</strong>
+                  {!row.active && <span style={{ marginLeft: 6, color: "var(--color-text-muted)" }}>(inaktivt)</span>}
+                </button>
+              );
+            case "materialNumber":
+              return row.materialNumber ?? "—";
+            case "standardCode":
+              return row.standardCode ?? "—";
+            case "category":
+              return row.category ?? "—";
+            case "physicalDensity":
+              return density(row.physicalDensity);
+            case "tradeDensity":
+              return density(row.tradeDensity);
+            case "source":
+              return row.source === "freecad" ? "FreeCAD" : "Egen";
+            case "suppliers":
+              return row.supplierCount > 0 ? row.supplierCount : "";
+            default:
+              return null;
+          }
+        }}
+      />
+      <ListMore list={list} pageSize={pageSize} />
+
+      <Modal open={dialog !== null} onClose={() => setDialog(null)} title={dialog?.material ? "Ändra material" : "Nytt material"}>
+        {dialog && <MaterialForm key={dialog.material?.id ?? "new"} material={dialog.material} canEdit={canEdit} isAdmin={isAdmin} onClose={() => setDialog(null)} onSaved={done} />}
+      </Modal>
+    </>
+  );
+}

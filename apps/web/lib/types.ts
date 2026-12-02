@@ -81,6 +81,8 @@ export interface Article {
   vatRate: string;
   // Nettovikt (kg) and dimensions (mm).
   weight: string | null;
+  // kg/m — the catalogue's weight for beams and standard profiles.
+  weightPerMeter: string | null;
   length: string | null;
   width: string | null;
   height: string | null;
@@ -5938,6 +5940,7 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   customer: "Kund",
   supplier: "Leverantör",
   article_group: "Varugrupp",
+  material: "Material",
   manufacturing_order: "Tillverkningsorder",
   stock_count_session: "Inventering",
   user: "Användare",
@@ -5968,6 +5971,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   updated: "Ändrad",
   corrected: "Rättad",
   markups_changed: "Påslag ändrade",
+  freecad_imported: "Hämtat från FreeCAD",
+  supplier_density_set: "Leverantörens handelsdensitet satt",
+  supplier_density_removed: "Leverantörens handelsdensitet borttagen",
   invoice_customer_changed: "Fakturakund ändrad",
   // Kopiera till kund / Kopiera till leverantör (2026-11-26).
   copied_from_supplier: "Kopierad från leverantör",
@@ -8130,4 +8136,46 @@ export interface MoveOperationPreview {
   following: MoveOperationResult["following"];
   warnings: PlanWarning[];
   dayLoad: { before: CapacityDayLoad; after: CapacityDayLoad };
+}
+
+// Material och densitet (Artiklar → Material) — mirrors MaterialView & co in
+// @navet/shared material.ts (the web cannot import @navet/shared).
+export type MaterialEditableField = "name" | "materialNumber" | "standardCode" | "category" | "physicalDensity" | "tradeDensity";
+
+export interface Material {
+  id: string;
+  name: string;
+  materialNumber: string | null;
+  standardCode: string | null;
+  // FreeCAD's KindOfMaterial — read only.
+  kindOfMaterial: string | null;
+  category: string | null;
+  // kg/dm³ as the column returns it ("7.8500"), null = not set.
+  physicalDensity: string | null;
+  tradeDensity: string | null;
+  source: "freecad" | "own";
+  freecadUuid: string | null;
+  editedFields: MaterialEditableField[];
+  active: boolean;
+  supplierCount: number;
+}
+
+export interface MaterialSupplierDensity {
+  supplierId: string;
+  supplierNumber: string;
+  supplierName: string;
+  tradeDensity: string;
+}
+
+export interface MaterialDetail extends Material {
+  supplierDensities: MaterialSupplierDensity[];
+}
+
+export interface FreecadImportResult {
+  cards: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  keptEdited: number;
+  source: { commit: string; date: string };
 }
