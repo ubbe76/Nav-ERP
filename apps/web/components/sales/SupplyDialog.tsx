@@ -4,21 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Field";
-import { FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
-import { GatedLink } from "../ui/GatedLink";
+import { FormActions, FormError, FormNotice } from "../ui/Form";
 import { HelpLink } from "../ui/HelpLink";
 import { SectionHeading } from "../ui/SectionHeading";
-import { PdfActions } from "../documents/PdfActions";
-import { SendEmailModal } from "../mail/MailSection";
-import { StatusPill } from "../ui/StatusPill";
+import { SupplyGroupsSection, SupplyNotes, SupplyResult, SupplyStockSection, SupplyWithoutSupplier } from "../supply/SupplySections";
 import { useCan } from "../PermissionsProvider";
 import { apiFetch, ApiError } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatQuantity } from "../../lib/format";
-import { fetchPurchaseOrderRecipientAndLanguage } from "../../lib/mail";
-import type { DocumentLanguage } from "../../lib/documentLanguage";
 import {
-  REFILL_REASON_LABELS,
   SUPPLY_ROW_LABELS,
   defaultSetDeliveryDate,
   supplyButtonLabel,
@@ -124,8 +118,6 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
   const work = preview ? supplyHasWork(preview) : false;
   const refillSelected = refillKeys.size > 0;
   const permission = preview ? supplyPermissionProblem(preview, { makeOrders: canMakeOrders, buy: canBuy }) : null;
-  const purchaseGroups = preview?.groups.filter((g) => g.kind === "purchase") ?? [];
-  const legoGroups = preview?.groups.filter((g) => g.kind === "subcontract") ?? [];
   const lateDate = preview && preview.deliveryDate !== null && preview.promisedDeliveryDate !== null && preview.deliveryDate > preview.promisedDeliveryDate;
 
   return (
@@ -203,160 +195,19 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
             </>
           )}
 
-          {purchaseGroups.length > 0 && (
-            <>
-              <SectionHeading>Köps</SectionHeading>
-              {purchaseGroups.map((g) => (
-                <div key={g.key}>
-                  <p className={styles.surplus}>
-                    <strong>{g.supplierName}</strong>
-                    <span className={styles.muted}>
-                      {" "}
-                      — {g.target ? `läggs till på utkastet ${g.target.orderNumber}` : "ny inköpsorder"}
-                    </span>
-                  </p>
-                  <ul className={styles.list}>
-                    {g.lines.map((l) => (
-                      <li key={l.key} className={styles.item}>
-                        <div className={styles.itemBody}>
-                          <div>
-                            <strong>{l.articleNumber}</strong> · {l.articleName}
-                          </div>
-                          <div className={styles.dates}>
-                            <span>
-                              <span className={styles.label}>Antal </span>
-                              {formatQuantity(l.quantity)}
-                            </span>
-                            {l.needDate && (
-                              <span>
-                                <span className={styles.label}>Behövs </span>
-                                {l.needDate}
-                              </span>
-                            )}
-                            <span>
-                              <span className={styles.label}>Önskat leveransdatum </span>
-                              {l.deliveryDate ?? "—"}
-                              {l.late && <span className={styles.late}> · kommer efter behovet</span>}
-                            </span>
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </>
-          )}
-
-          {legoGroups.length > 0 && (
-            <>
-              <SectionHeading>Lego</SectionHeading>
-              {legoGroups.map((g) => (
-                <div key={g.key}>
-                  <p className={styles.surplus}>
-                    <strong>{g.supplierName}</strong>
-                    <span className={styles.muted}>
-                      {" "}
-                      — {g.target ? `läggs till på utkastet ${g.target.orderNumber}` : "ny inköpsorder"}
-                    </span>
-                  </p>
-                  <ul className={styles.list}>
-                    {g.lines.map((l) => (
-                      <li key={l.key} className={styles.item}>
-                        <div className={styles.itemBody}>
-                          <div>
-                            <strong>{l.articleNumber}</strong> · Op {l.sequenceNo} på den nya tillverkningsordern
-                          </div>
-                          <div className={styles.dates}>
-                            <span>
-                              <span className={styles.label}>Antal </span>
-                              {formatQuantity(l.quantity)}
-                            </span>
-                            <span>
-                              <span className={styles.label}>Tillbaka </span>
-                              {l.deliveryDate ?? "—"}
-                            </span>
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </>
-          )}
-
-          {preview.stock.length > 0 && (
-            <>
-              <SectionHeading>Lagerstyrt</SectionHeading>
-              <FormHint attached>
-                Lagerstyrda artiklar köps och tillverkas inte per order — de fylls på mot säkerhetslagret i Behovsberäkningen. Kryssa i en
-                påfyllnad för att skapa den nu (behovsberäkningens eget förslag).
-              </FormHint>
-              <ul className={styles.list}>
-                {preview.stock.map((s) => (
-                  <li key={s.articleId} className={styles.item}>
-                    <div className={styles.itemBody}>
-                      <div>
-                        <strong>{s.articleNumber}</strong> · {s.articleName}
-                      </div>
-                      <div className={styles.late}>Ordern saknar {formatQuantity(s.shortQuantity)} — lager och inkommande räcker inte</div>
-                      {(s.refills ?? []).map((r) => {
-                        const allowed = r.kind === "manufacture" ? canMakeRefill : canBuy;
-                        return (
-                          <label key={r.key} style={{ display: "flex", alignItems: "center", gap: 8 }} data-disabled={!allowed || undefined}>
-                            <Checkbox
-                              checked={refillKeys.has(r.key)}
-                              disabled={!allowed || pending}
-                              onChange={(e) =>
-                                setRefillKeys((prev) => {
-                                  const next = new Set(prev);
-                                  if (e.target.checked) next.add(r.key);
-                                  else next.delete(r.key);
-                                  return next;
-                                })
-                              }
-                            />
-                            <span>
-                              {r.kind === "manufacture" ? "Tillverka" : "Köp"} {formatQuantity(r.quantity)} ({REFILL_REASON_LABELS[r.reason]}
-                              {r.latestDate ? `, senast ${r.latestDate}` : ""})
-                              {r.late && <span className={styles.late}> · passerat</span>}
-                            </span>
-                          </label>
-                        );
-                      })}
-                      {s.refills !== null && s.refills.length === 0 && (
-                        <span className={styles.muted}>Behovsberäkningen föreslår ingen påfyllnad just nu.</span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {preview.withoutSupplier.length > 0 && (
-            <>
-              <SectionHeading>Saknar leverantör</SectionHeading>
-              <ul className={styles.notes}>
-                {preview.withoutSupplier.map((w, i) => (
-                  <li key={i}>
-                    {w.articleNumber}
-                    {w.sequenceNo !== null ? ` Op ${w.sequenceNo}` : ""} · {formatQuantity(w.quantity)} —{" "}
-                    {w.kind === "subcontract" ? "legooperationen saknar leverantör" : "artikeln saknar huvudleverantör"}, köps inte här
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {preview.notes.length > 0 && (
-            <ul className={styles.notes}>
-              {preview.notes.map((n, i) => (
-                <li key={i}>{n}</li>
-              ))}
-            </ul>
-          )}
+          <SupplyGroupsSection groups={preview.groups} kind="purchase" />
+          <SupplyGroupsSection groups={preview.groups} kind="subcontract" />
+          <SupplyStockSection
+            stock={preview.stock}
+            owner="Ordern"
+            refillKeys={refillKeys}
+            setRefillKeys={setRefillKeys}
+            canBuy={canBuy}
+            canMakeRefill={canMakeRefill}
+            pending={pending}
+          />
+          <SupplyWithoutSupplier items={preview.withoutSupplier} />
+          <SupplyNotes notes={preview.notes} />
 
           {!work && !refillSelected && <p>Ordern saknar inget som skapas här.</p>}
 
@@ -390,108 +241,6 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
           </Button>
         )}
       </FormActions>
-    </>
-  );
-}
-
-function SupplyResult({ result, onClose, canBuy }: { result: CreateSupplyResult; onClose: () => void; canBuy: boolean }) {
-  // Maila on a purchase order — the recipient and language from its supplier.
-  const [mailTarget, setMailTarget] = useState<{ id: string; orderNumber: string; supplierId: string; supplierName: string } | null>(null);
-  const [mailTo, setMailTo] = useState<string | null>(null);
-  const [mailLanguage, setMailLanguage] = useState<DocumentLanguage>("sv");
-  const [sent, setSent] = useState<string[]>([]);
-  useEffect(() => {
-    if (!mailTarget) return;
-    let cancelled = false;
-    setMailTo(null);
-    fetchPurchaseOrderRecipientAndLanguage(mailTarget.id).then(({ to, language }) => {
-      if (cancelled) return;
-      setMailTo(to);
-      setMailLanguage(language);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [mailTarget]);
-
-  const purchaseOrders = [...result.purchaseOrders, ...(result.refill?.purchaseOrders ?? []).map((o) => ({ ...o, created: true, kind: "purchase" as const }))];
-  const manufacturingOrders = [...result.manufacturingOrders, ...(result.refill?.manufacturingOrders ?? [])];
-  return (
-    <>
-      <FormNotice role="status">
-        Klart för {result.orderNumber}: {manufacturingOrders.length} {manufacturingOrders.length === 1 ? "tillverkningsorder" : "tillverkningsordrar"} och{" "}
-        {purchaseOrders.length} inköpsorder
-        {result.deliveryDate ? ` · leveransdatum ${result.deliveryDate}` : ""}.
-      </FormNotice>
-      <ul className={styles.list}>
-        {purchaseOrders.map((po) => (
-          <li key={po.id} className={styles.item}>
-            <div className={styles.itemBody}>
-              <div>
-                <GatedLink href={`/inkop/ordrar/${po.id}`}>{po.orderNumber}</GatedLink> · {po.supplierName} · {po.rowCount}{" "}
-                {po.rowCount === 1 ? "rad" : "rader"}
-                {!po.created && <span className={styles.muted}> · tillagda på utkastet</span>}
-              </div>
-              <div className={styles.dates}>
-                <PdfActions href={`/api/v1/purchase-orders/${po.id}/pdf`} />
-                {canBuy && (
-                  <Button type="button" variant="ghost" size="small" onClick={() => setMailTarget(po)}>
-                    Maila
-                  </Button>
-                )}
-                {sent.includes(po.id) && <StatusPill status="running" label="Skickad" compact />}
-              </div>
-            </div>
-          </li>
-        ))}
-        {manufacturingOrders.map((mo) => (
-          <li key={mo.id} className={styles.item}>
-            <div className={styles.itemBody}>
-              <div>
-                <GatedLink href={`/tillverkning/ordrar/${mo.id}`}>{mo.orderNumber}</GatedLink> · {mo.articleNumber}
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {result.warnings.length > 0 && (
-        <FormNotice>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {result.warnings.map((w, i) => (
-              <li key={i}>{w}</li>
-            ))}
-          </ul>
-        </FormNotice>
-      )}
-      {result.refill && result.refill.errors.length > 0 && (
-        <FormError>
-          Påfyllnaden kunde inte skapas för {result.refill.errors.map((e) => `${e.articleNumber} (${e.message})`).join(", ")}
-        </FormError>
-      )}
-      <FormActions>
-        <Button type="button" variant="secondary" onClick={onClose}>
-          Stäng
-        </Button>
-      </FormActions>
-      {mailTarget && mailTo !== null && (
-        <SendEmailModal
-          open
-          onClose={() => setMailTarget(null)}
-          config={{
-            label: "Maila",
-            modalTitle: `Skicka ${mailTarget.orderNumber} via e-post`,
-            endpoint: `/api/v1/purchase-orders/${mailTarget.id}/send-email`,
-            ccSupplierId: mailTarget.supplierId,
-            mail: { kind: "purchaseOrder", language: mailLanguage, values: { number: mailTarget.orderNumber, supplier: mailTarget.supplierName } },
-          }}
-          defaultTo={mailTo}
-          drawingCount={0}
-          onSuccess={() => {
-            setSent((prev) => [...prev, mailTarget.id]);
-            setMailTarget(null);
-          }}
-        />
-      )}
     </>
   );
 }

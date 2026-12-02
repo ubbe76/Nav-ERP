@@ -103,18 +103,18 @@ export function unlockOrderQuestion(node: Pick<StructureOrderNode, "orderNumber"
 export const replannable = (node: Pick<StructureOrderNode, "orderStatus">): boolean =>
   node.orderStatus === "released" || node.orderStatus === "in_progress";
 
-// The TO has a manufactured material nothing covers (Skapa saknade
-// halvfabrikat…) / a halvfabrikat TO below it (Flytta halvfabrikaten…).
-export function orderChildFacts(nodes: readonly StructureNode[], orderNodeId: string): { missingManufacturable: boolean; componentOrders: boolean } {
+// The TO has a material nothing covers — made or bought (Skapa det som
+// saknas…) / a halvfabrikat TO below it (Flytta halvfabrikaten…).
+export function orderChildFacts(nodes: readonly StructureNode[], orderNodeId: string): { missing: boolean; componentOrders: boolean } {
   const materialIds = new Set(nodes.filter((n) => n.kind === "material" && n.parentId === orderNodeId).map((n) => n.id));
-  let missingManufacturable = false;
+  let missing = false;
   let componentOrders = false;
   for (const node of nodes) {
     if (node.parentId === null || !materialIds.has(node.parentId)) continue;
-    if (node.kind === "missing" && node.manufacturable) missingManufacturable = true;
+    if (node.kind === "missing") missing = true;
     if (node.kind === "order") componentOrders = true;
   }
-  return { missingManufacturable, componentOrders };
+  return { missing, componentOrders };
 }
 
 // --- The day axis -----------------------------------------------------------

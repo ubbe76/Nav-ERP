@@ -7565,29 +7565,6 @@ export interface ComponentMovesResult {
   notice: string;
 }
 
-export interface MissingComponentRow {
-  key: string;
-  parentKey: string | null;
-  level: number;
-  articleId: string;
-  articleNumber: string;
-  articleName: string;
-  quantity: number;
-  dueDate: string | null;
-  late: boolean;
-  needDate: string | null;
-}
-
-export interface MissingComponentsPreview {
-  orders: MissingComponentRow[];
-  notes: string[];
-}
-
-export interface CreateMissingComponentsResult {
-  manufacturingOrders: { id: string; orderNumber: string; articleNumber: string; quantity: number; level: number }[];
-  warnings: string[];
-}
-
 // Kopierat (#28) — the user's own list of copied articles. Mirrors
 // @navet/shared's article.ts (copiedArticlesSetSchema and friends).
 export interface CopiedArticles {

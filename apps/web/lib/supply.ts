@@ -114,7 +114,7 @@ export function supplyButtonLabel(preview: Pick<SupplyPreview, "counts">): strin
   return parts.length === 0 ? "Skapa" : `Skapa ${parts.join(" och ")}`;
 }
 
-export function supplyHasWork(preview: Pick<SupplyPreview, "manufacture" | "groups">): boolean {
+export function supplyHasWork(preview: { manufacture: readonly unknown[]; groups: readonly SupplyGroup[] }): boolean {
   return preview.manufacture.length > 0 || preview.groups.length > 0;
 }
 
@@ -126,14 +126,16 @@ export function defaultSetDeliveryDate(preview: Pick<SupplyPreview, "deliveryDat
   return preview.promisedDeliveryDate === null || preview.deliveryDate > preview.promisedDeliveryDate;
 }
 
-// Who may: a TO needs Försäljning or Tillverkning, an IO Inköp or
-// Tillverkning (the server's rule, checked there too) — the text says what
-// is missing, null = the user may create everything shown.
+// Who may: a TO needs Försäljning or Tillverkning on the kundorder (the
+// reservation's rule) and Tillverkning on a TO, an IO Inköp or Tillverkning
+// (the server's rule, checked there too) — the text says what is missing,
+// null = the user may create everything shown.
 export function supplyPermissionProblem(
-  preview: Pick<SupplyPreview, "manufacture" | "groups">,
-  can: { makeOrders: boolean; buy: boolean }
+  preview: { manufacture: readonly unknown[]; groups: readonly SupplyGroup[] },
+  can: { makeOrders: boolean; buy: boolean },
+  makeOrdersNeeds = "Försäljning eller Tillverkning"
 ): string | null {
-  if (preview.manufacture.length > 0 && !can.makeOrders) return "Tillverkningsordrarna kräver behörighet Försäljning eller Tillverkning.";
+  if (preview.manufacture.length > 0 && !can.makeOrders) return `Tillverkningsordrarna kräver behörighet ${makeOrdersNeeds}.`;
   if (preview.groups.length > 0 && !can.buy) return "Inköpsordrarna kräver behörighet Inköp eller Tillverkning.";
   return null;
 }
@@ -167,13 +169,68 @@ export function refillProposal(articleId: string, refill: SupplyRefill) {
   };
 }
 
+// The ticked refills as Skapa ordrar takes them.
+function tickedRefills(stock: SupplyPreview["stock"], refillKeys: ReadonlySet<string>) {
+  return stock.flatMap((item) => (item.refills ?? []).filter((r) => refillKeys.has(r.key)).map((r) => refillProposal(item.articleId, r)));
+}
+
 // POST /sales-orders/:id/supply — the shown preview's `expected`, as it came.
 export function supplyPayload(
   preview: Pick<SupplyPreview, "expected" | "stock">,
   options: { lockPlans: boolean; setDeliveryDate: boolean; refillKeys: ReadonlySet<string> }
 ) {
-  const refills = preview.stock.flatMap((item) =>
-    (item.refills ?? []).filter((r) => options.refillKeys.has(r.key)).map((r) => refillProposal(item.articleId, r))
-  );
-  return { expected: preview.expected, lockPlans: options.lockPlans, setDeliveryDate: options.setDeliveryDate, refills };
+  return {
+    expected: preview.expected,
+    lockPlans: options.lockPlans,
+    setDeliveryDate: options.setDeliveryDate,
+    refills: tickedRefills(preview.stock, options.refillKeys),
+  };
+}
+
+// --- The TO card (etapp 2): GET/POST /manufacturing-orders/:id/supply --------
+
+// A semi-finished TO the action makes (the API's missing-components.ts row).
+export interface ManufacturingSupplyOrder {
+  key: string;
+  parentKey: string | null;
+  level: number;
+  articleId: string;
+  articleNumber: string;
+  articleName: string;
+  quantity: number;
+  dueDate: string | null;
+  late: boolean;
+  needDate: string | null;
+}
+
+export interface ManufacturingSupplyPreview {
+  manufacturingOrderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  articleNumber: string;
+  manufacture: ManufacturingSupplyOrder[];
+  groups: SupplyGroup[];
+  withoutSupplier: SupplyPreview["withoutSupplier"];
+  stock: SupplyPreview["stock"];
+  notes: string[];
+  expected: SupplyExpected;
+  counts: SupplyPreview["counts"];
+}
+
+export interface CreateManufacturingSupplyResult {
+  manufacturingOrderId: string;
+  orderNumber: string;
+  manufacturingOrders: { id: string; orderNumber: string; articleNumber: string; quantity: number; level: number }[];
+  purchaseOrders: CreateSupplyResult["purchaseOrders"];
+  warnings: string[];
+  refill: CreateSupplyResult["refill"];
+}
+
+// The TO statuses the action is for (an open TO — the planned (legacy) and
+// the closed ones have nothing).
+export const MANUFACTURING_SUPPLY_STATUSES = ["released", "in_progress"] as const;
+
+// POST /manufacturing-orders/:id/supply — the shown preview's `expected`.
+export function manufacturingSupplyPayload(preview: Pick<ManufacturingSupplyPreview, "expected" | "stock">, refillKeys: ReadonlySet<string>) {
+  return { expected: preview.expected, refills: tickedRefills(preview.stock, refillKeys) };
 }

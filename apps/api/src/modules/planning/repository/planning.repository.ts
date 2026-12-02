@@ -1168,6 +1168,39 @@ export function createPlanningRepository(db: Db) {
       }));
     },
 
+    // Skapa det som saknas on the TO card (etapp 2): the TO's own pending
+    // lego operations with what is already bought (legoOrderedQuantitySql —
+    // the behovsberäkning's lego rule) and the snapshot's supplier, read in
+    // the caller's transaction. Only an open TO (released/in_progress) has
+    // them, as in legoOperations.
+    async pendingLegoOperationsOfOrder(manufacturingOrderId: string, dbc: Db | Tx = db) {
+      const rows = await dbc
+        .select({
+          moOperationId: moOperations.id,
+          manufacturingOrderId: moOperations.manufacturingOrderId,
+          articleId: manufacturingOrders.articleId,
+          sequenceNo: moOperations.sequenceNo,
+          workCenterId: moOperations.workCenterId,
+          supplierId: moOperations.subcontractSupplierId,
+          orderQuantity: manufacturingOrders.quantity,
+          orderedQuantity: legoOrderedQuantitySql(),
+          dueDate: manufacturingOrders.dueDate,
+        })
+        .from(moOperations)
+        .innerJoin(manufacturingOrders, eq(manufacturingOrders.id, moOperations.manufacturingOrderId))
+        .innerJoin(workCenters, eq(workCenters.id, moOperations.workCenterId))
+        .where(
+          and(
+            eq(moOperations.manufacturingOrderId, manufacturingOrderId),
+            eq(workCenters.type, "subcontract"),
+            eq(moOperations.status, "pending"),
+            inArray(manufacturingOrders.status, ["released", "in_progress"])
+          )
+        )
+        .orderBy(moOperations.sequenceNo);
+      return rows.map((r) => ({ ...r, orderQuantity: Number(r.orderQuantity), orderedQuantity: Number(r.orderedQuantity) }));
+    },
+
     // Supplier names for the preview's groups (lego suppliers come from the
     // routing, not from the catalog).
     async supplierNames(supplierIds: string[], dbc: Db | Tx = db) {

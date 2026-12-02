@@ -69,7 +69,7 @@ import { SwitchResourceButton } from "../planning/SwitchResourceButton";
 import { plannedDateLabel } from "../../lib/planning";
 import { CoveredByCell, GoesToSection, StructureLink, coverageOfRow } from "./CoverageSections";
 import { MoveComponentsDialog } from "./MoveComponentsDialog";
-import { MissingComponentsDialog } from "./MissingComponentsDialog";
+import { ManufacturingSupplyDialog, ManufacturingSupplyHint } from "./ManufacturingSupplyDialog";
 import { ReplanStructureDialog } from "../planning/ReplanStructureDialog";
 import { PrintButton } from "../documents/PrintButton";
 import { DocumentActionBar } from "../documents/DocumentActionBar";
@@ -191,9 +191,9 @@ export function ManufacturingOrderDetail({
   const canPegging = !readOnly && (order.status === "planned" || order.status === "released" || order.status === "in_progress");
   const canEditLines = !readOnly && (order.status === "released" || order.status === "in_progress");
   const [materialDialog, setMaterialDialog] = useState<{ editing: MOMaterialConsumption | null } | null>(null);
-  // An unsaved Planerat färdigdatum: Flytta halvfabrikaten, Skapa saknade
-  // halvfabrikat and the lego Skapa inköpsorder all count from the SAVED
-  // date on the server, so they wait until it is saved.
+  // An unsaved Planerat färdigdatum: Flytta halvfabrikaten, Skapa det som
+  // saknas and the lego Skapa inköpsorder all count from the SAVED date on
+  // the server, so they wait until it is saved.
   const [dueDateDirty, setDueDateDirty] = useState(false);
   // Material rows a report line points at, undone ones included: the server
   // refuses their Ta bort and component swap (mo-material-consumed).
@@ -205,6 +205,9 @@ export function ManufacturingOrderDetail({
   // behovsberäkning's Skapa ordrar for this one operation — Tillverkning, like
   // the planning routes) and Skapa förfrågan (an Inköp write).
   const canInkop = can(["inkop"]);
+  // Skapa det som saknas (KO → TO → inköp, etapp 2): an open TO, the planner
+  // or the purchaser (the dialog says what each may create).
+  const canSupply = !readOnly && (order.status === "released" || order.status === "in_progress") && can(["tillverkning", "inkop"]);
   const [legoPurchaseOp, setLegoPurchaseOp] = useState<MOOperation | null>(null);
   const [legoInquiryOp, setLegoInquiryOp] = useState<MOOperation | null>(null);
   const purchasesOf = (opId: string) => legoPurchases.find((p) => p.moOperationId === opId);
@@ -324,7 +327,7 @@ export function ManufacturingOrderDetail({
             Flytta halvfabrikaten…
           </Button>
         )}
-        {canPegging && coverage?.materials.some((m) => m.uncovered > 0 && m.articleType === "manufactured") && (
+        {canSupply && (
           <Button
             type="button"
             variant="ghost"
@@ -332,7 +335,7 @@ export function ManufacturingOrderDetail({
             title={dueDateDirty ? "Spara färdigdatumet först" : undefined}
             onClick={() => setMissingOpen(true)}
           >
-            Skapa saknade halvfabrikat…
+            Skapa det som saknas…
           </Button>
         )}
         {/* Planera om strukturen: this TO and the halvfabrikat-TOs under it,
@@ -493,6 +496,7 @@ export function ManufacturingOrderDetail({
       >
         Material
       </SectionHeading>
+      {canSupply && !dueDateDirty && <ManufacturingSupplyHint orderId={order.id} refreshKey={materials} onOpen={() => setMissingOpen(true)} />}
       {materials.length > 0 ? (
         <Table<MOMaterialConsumption>
           columns={[
@@ -568,7 +572,7 @@ export function ManufacturingOrderDetail({
           }}
         />
       )}
-      <MissingComponentsDialog
+      <ManufacturingSupplyDialog
         open={missingOpen}
         onClose={() => setMissingOpen(false)}
         orderId={order.id}

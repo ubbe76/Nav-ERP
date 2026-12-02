@@ -12,8 +12,23 @@
 // from the need), a lego row is dated with the day the check has it back,
 // and the draft a supplier's rows go on is supply-drafts.ts' (the oldest
 // open one, purchase and lego apart).
+//
+// Etapp 2 (the TO card): buildManufacturingSupplyPreview groups what one TO
+// lacks the same way — the semi-finished TOs and the bought lines are
+// missing-components.ts' walk in buy mode, the lego lines are the new TOs'
+// routing operations and the TO's own pending lego operations not yet
+// bought, dated with Skapa ordrar's lego rule (legoOperationDates →
+// legoReturnDate). The groups, the drafts, `expected` and the counts are
+// this file's shared helpers — one implementation for both.
 import { round4, type SupplyExpected } from "@navet/shared";
 import type { DeliveryTimeAnswer } from "./delivery-time-check.js";
+import type { MissingComponentsPreview, MissingOrderRow } from "./missing-components.js";
+import {
+  legoOperationDates,
+  legoReturnDate,
+  routingOperationMinutes,
+  type LeadTimeResource,
+} from "./manufacturing-lead-time.js";
 import {
   effectiveDeliverySettings,
   suggestPurchaseDeliveryDate,
@@ -150,47 +165,109 @@ const NO_PARTNER: PartnerDeliveryFields = { deliveryWeekdays: [], deliveryDayMod
 
 const byDate = (a: string | null, b: string | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1);
 
+type SupplierOf = SupplyPreviewInput["suppliers"] extends ReadonlyMap<string, infer S> ? S : never;
+type DraftsOf = SupplyPreviewInput["drafts"];
+
+// The groups the lines go into: one per (kind, supplier), on the supplier's
+// oldest open draft of that kind or a new one. `list` sorts the rows by
+// date (undated last) and the groups by kind, then supplier name; a new
+// draft's date is the earliest row date.
+function supplyGroups(drafts: DraftsOf) {
+  const groups = new Map<string, SupplyGroup>();
+  return {
+    of(kind: SupplyKind, supplierId: string, supplierName: string): SupplyGroup {
+      const key = `${kind}:${supplierId}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { key, kind, supplierId, supplierName, target: drafts.get(supplierId)?.[kind] ?? null, orderDate: null, lines: [] };
+        groups.set(key, group);
+      }
+      return group;
+    },
+    list(): SupplyGroup[] {
+      return [...groups.values()]
+        .map((g) => {
+          const lines = [...g.lines].sort((a, b) => byDate(a.deliveryDate, b.deliveryDate));
+          return { ...g, lines, orderDate: lines.map((l) => l.deliveryDate).filter((d): d is string => d !== null).sort()[0] ?? null };
+        })
+        .sort((a, b) =>
+          a.kind === b.kind ? a.supplierName.localeCompare(b.supplierName, "sv") || a.supplierId.localeCompare(b.supplierId) : a.kind === "purchase" ? -1 : 1
+        );
+    },
+  };
+}
+
+// A bought line's Önskat leveransdatum: Skapa ordrar's — the latest arrival
+// before the need the supplier's days allow, never before the earliest
+// possible (`late` = that floor comes after the working day before the need).
+function purchaseDate(needDate: string | null, supplier: SupplierOf, today: string, delivery: SupplyPreviewInput["delivery"]) {
+  return suggestPurchaseDeliveryDate({
+    demandDate: needDate,
+    today,
+    leadTimeDays: supplier.leadTimeDays,
+    settings: effectiveDeliverySettings(supplier.supplierDelivery ?? NO_PARTNER, "supplier", delivery.defaults),
+    offDays: delivery.offDays,
+  });
+}
+
+// What the dialog showed, as the multisets the write compares under the lock.
+function expectedOf(deliveryDate: string | null, orders: readonly { articleId: string; quantity: number; level: number }[], groups: readonly SupplyGroup[]): SupplyExpected {
+  return {
+    deliveryDate,
+    orders: orders.map((o) => ({ articleId: o.articleId, quantity: o.quantity, level: o.level })),
+    purchases: groups
+      .filter((g) => g.kind === "purchase")
+      .flatMap((g) => g.lines.map((l) => ({ articleId: l.articleId, supplierId: g.supplierId, quantity: l.quantity }))),
+    lego: groups
+      .filter((g) => g.kind === "subcontract")
+      .flatMap((g) => g.lines.map((l) => ({ articleId: l.articleId, sequenceNo: l.sequenceNo!, supplierId: g.supplierId, quantity: l.quantity }))),
+    targets: groups.map((g) => ({ supplierId: g.supplierId, kind: g.kind, purchaseOrderId: g.target?.purchaseOrderId ?? null })),
+  };
+}
+
+function countsOf(manufacturingOrders: number, groups: readonly SupplyGroup[]): SupplyPreview["counts"] {
+  return { manufacturingOrders, purchaseOrders: groups.length, lines: groups.reduce((n, g) => n + g.lines.length, 0) };
+}
+
+// Lagerstyrda, summed per article, with the behovsberäkning's refills.
+function stockOf(
+  shortages: readonly { articleId: string; articleNumber: string; type: "purchased" | "manufactured"; quantity: number }[],
+  nameOf: (id: string) => string,
+  refills: SupplyPreviewInput["refills"]
+): SupplyPreview["stock"] {
+  const stockByArticle = new Map<string, SupplyPreview["stock"][number]>();
+  for (const s of shortages) {
+    const entry = stockByArticle.get(s.articleId);
+    if (entry) entry.shortQuantity = round4(entry.shortQuantity + s.quantity);
+    else
+      stockByArticle.set(s.articleId, {
+        articleId: s.articleId,
+        articleNumber: s.articleNumber,
+        articleName: nameOf(s.articleId),
+        type: s.type,
+        shortQuantity: s.quantity,
+        refills: refills ? (refills.get(s.articleId) ?? []) : null,
+      });
+  }
+  return [...stockByArticle.values()];
+}
+
 export function buildSupplyPreview(input: SupplyPreviewInput): SupplyPreview {
   const { answer, today } = input;
   const nameOf = (id: string) => input.articles.get(id)?.name ?? "";
   const numberOf = (id: string, fallback = "") => input.articles.get(id)?.articleNumber ?? fallback;
 
-  const groups = new Map<string, SupplyGroup>();
+  const groups = supplyGroups(input.drafts);
   const withoutSupplier: SupplyPreview["withoutSupplier"] = [];
-  const groupFor = (kind: SupplyKind, supplierId: string, supplierName: string) => {
-    const key = `${kind}:${supplierId}`;
-    let group = groups.get(key);
-    if (!group) {
-      group = {
-        key,
-        kind,
-        supplierId,
-        supplierName,
-        target: input.drafts.get(supplierId)?.[kind] ?? null,
-        orderDate: null,
-        lines: [],
-      };
-      groups.set(key, group);
-    }
-    return group;
-  };
 
-  // Bought: Skapa ordrar's date — the latest arrival before the need the
-  // supplier's days allow, never before the earliest possible (late).
   for (const p of answer.purchases) {
     const supplier = input.suppliers.get(p.articleId);
     if (!supplier || p.supplierId === null) {
       withoutSupplier.push({ articleId: p.articleId, articleNumber: p.articleNumber, articleName: nameOf(p.articleId), quantity: p.quantity, kind: "purchase", sequenceNo: null });
       continue;
     }
-    const dated = suggestPurchaseDeliveryDate({
-      demandDate: p.needDate,
-      today,
-      leadTimeDays: supplier.leadTimeDays,
-      settings: effectiveDeliverySettings(supplier.supplierDelivery ?? NO_PARTNER, "supplier", input.delivery.defaults),
-      offDays: input.delivery.offDays,
-    });
-    groupFor("purchase", supplier.supplierId, supplier.supplierName).lines.push({
+    const dated = purchaseDate(p.needDate, supplier, today, input.delivery);
+    groups.of("purchase", supplier.supplierId, supplier.supplierName).lines.push({
       key: p.key,
       articleId: p.articleId,
       articleNumber: p.articleNumber,
@@ -232,7 +309,7 @@ export function buildSupplyPreview(input: SupplyPreviewInput): SupplyPreview {
         });
         continue;
       }
-      groupFor("subcontract", supplierId, input.supplierNames.get(supplierId) ?? "").lines.push({
+      groups.of("subcontract", supplierId, input.supplierNames.get(supplierId) ?? "").lines.push({
         key: `${batch.key}:op${o.sequenceNo}`,
         articleId: batch.articleId,
         articleNumber: batch.articleNumber,
@@ -247,29 +324,7 @@ export function buildSupplyPreview(input: SupplyPreviewInput): SupplyPreview {
     }
   }
 
-  // Rows in date order (undated last); the group by kind, then name.
-  const groupList = [...groups.values()]
-    .map((g) => {
-      const lines = [...g.lines].sort((a, b) => byDate(a.deliveryDate, b.deliveryDate));
-      return { ...g, lines, orderDate: lines.map((l) => l.deliveryDate).filter((d): d is string => d !== null).sort()[0] ?? null };
-    })
-    .sort((a, b) => (a.kind === b.kind ? a.supplierName.localeCompare(b.supplierName, "sv") || a.supplierId.localeCompare(b.supplierId) : a.kind === "purchase" ? -1 : 1));
-
-  // Lagerstyrda, summed per article.
-  const stockByArticle = new Map<string, SupplyPreview["stock"][number]>();
-  for (const s of answer.stockShortages) {
-    const entry = stockByArticle.get(s.articleId);
-    if (entry) entry.shortQuantity = round4(entry.shortQuantity + s.quantity);
-    else
-      stockByArticle.set(s.articleId, {
-        articleId: s.articleId,
-        articleNumber: s.articleNumber,
-        articleName: nameOf(s.articleId),
-        type: s.type,
-        shortQuantity: s.quantity,
-        refills: input.refills ? (input.refills.get(s.articleId) ?? []) : null,
-      });
-  }
+  const groupList = groups.list();
 
   const rows: SupplyPreview["rows"] = answer.rows.map((r) => {
     const supply: SupplyPreview["rows"][number]["supply"] = answer.batches.some((b) => b.level === 1 && b.rowKey === r.key)
@@ -303,17 +358,7 @@ export function buildSupplyPreview(input: SupplyPreviewInput): SupplyPreview {
     readyDate: b.readyDate,
   }));
 
-  const expected: SupplyExpected = {
-    deliveryDate: answer.deliveryDate,
-    orders: answer.batches.map((b) => ({ articleId: b.articleId, quantity: b.quantity, level: b.level })),
-    purchases: groupList
-      .filter((g) => g.kind === "purchase")
-      .flatMap((g) => g.lines.map((l) => ({ articleId: l.articleId, supplierId: g.supplierId, quantity: l.quantity }))),
-    lego: groupList
-      .filter((g) => g.kind === "subcontract")
-      .flatMap((g) => g.lines.map((l) => ({ articleId: l.articleId, sequenceNo: l.sequenceNo!, supplierId: g.supplierId, quantity: l.quantity }))),
-    targets: groupList.map((g) => ({ supplierId: g.supplierId, kind: g.kind, purchaseOrderId: g.target?.purchaseOrderId ?? null })),
-  };
+  const expected = expectedOf(answer.deliveryDate, answer.batches, groupList);
 
   return {
     salesOrderId: input.order.id,
@@ -327,14 +372,191 @@ export function buildSupplyPreview(input: SupplyPreviewInput): SupplyPreview {
     manufacture,
     groups: groupList,
     withoutSupplier,
-    stock: [...stockByArticle.values()],
+    stock: stockOf(answer.stockShortages, nameOf, input.refills),
     notes: [...notes],
     expected,
-    counts: {
-      manufacturingOrders: manufacture.length,
-      purchaseOrders: groupList.length,
-      lines: groupList.reduce((n, g) => n + g.lines.length, 0),
-    },
+    counts: countsOf(manufacture.length, groupList),
+  };
+}
+
+// --- The TO card (etapp 2) ----------------------------------------------------
+
+// A routing operation of a new TO's article (routingsForArticles: what the
+// TO snapshots, Kalkyl rows left out).
+export interface SupplyRoutingOperation {
+  articleId: string;
+  sequenceNo: number;
+  workCenterId: string;
+  setupTime: number;
+  runTimePerUnit: number;
+  subcontractSupplierId: string | null;
+}
+
+// One of the TO's own pending lego operations with what is not yet bought
+// (orderQuantity − orderedQuantity, the behovsberäkning's lego rule) and its
+// return date (Skapa ordrar's legoReturnDates).
+export interface SupplyParentLego {
+  sequenceNo: number;
+  supplierId: string | null;
+  quantity: number;
+  returnDate: string | null;
+  late: boolean;
+}
+
+export interface ManufacturingSupplyPreview {
+  manufacturingOrderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  articleNumber: string;
+  // The semi-finished TOs, children listed under their parent (level).
+  manufacture: MissingOrderRow[];
+  groups: SupplyGroup[];
+  withoutSupplier: SupplyPreview["withoutSupplier"];
+  stock: SupplyPreview["stock"];
+  notes: string[];
+  expected: SupplyExpected;
+  counts: SupplyPreview["counts"];
+}
+
+export interface ManufacturingSupplyInput {
+  order: { id: string; orderNumber: string; status: string; articleId: string; articleNumber: string; articleName: string };
+  // missing-components.ts in buy mode.
+  plan: MissingComponentsPreview;
+  today: string;
+  articles: ReadonlyMap<string, { articleNumber: string; name: string }>;
+  suppliers: SupplyPreviewInput["suppliers"];
+  delivery: SupplyPreviewInput["delivery"];
+  // The new TOs' routings, and the lead-time rules their lego is dated with.
+  routings: readonly SupplyRoutingOperation[];
+  lead: {
+    resourceOf: (workCenterId: string) => LeadTimeResource | null;
+    orderLeadTimeDaysOf: (workCenterId: string) => number | null;
+    queueDays: number;
+  };
+  parentLego: readonly SupplyParentLego[];
+  supplierNames: ReadonlyMap<string, string>;
+  drafts: DraftsOf;
+  refills: SupplyPreviewInput["refills"];
+}
+
+export function buildManufacturingSupplyPreview(input: ManufacturingSupplyInput): ManufacturingSupplyPreview {
+  const { plan, today } = input;
+  const offDays = input.delivery.offDays;
+  const nameOf = (id: string) => input.articles.get(id)?.name ?? "";
+  const groups = supplyGroups(input.drafts);
+  const withoutSupplier: SupplyPreview["withoutSupplier"] = [];
+
+  // Bought: the walk's purchases, dated as Skapa ordrar dates a proposal —
+  // the need is a TO's start, the goods are due the working day before.
+  for (const p of plan.purchases) {
+    const supplier = input.suppliers.get(p.articleId);
+    if (!supplier) {
+      withoutSupplier.push({ articleId: p.articleId, articleNumber: p.articleNumber, articleName: p.articleName, quantity: p.quantity, kind: "purchase", sequenceNo: null });
+      continue;
+    }
+    const dated = purchaseDate(p.needDate, supplier, today, input.delivery);
+    groups.of("purchase", supplier.supplierId, supplier.supplierName).lines.push({
+      key: p.key,
+      articleId: p.articleId,
+      articleNumber: p.articleNumber,
+      articleName: p.articleName,
+      quantity: p.quantity,
+      needDate: p.needDate,
+      deliveryDate: dated.date,
+      late: dated.late,
+      sequenceNo: null,
+      // The new TO it is material for (null = the TO itself).
+      batchKey: p.parentKey,
+    });
+  }
+
+  const lego = (
+    line: Omit<SupplyLine, "needDate" | "deliveryDate" | "late"> & { returnDate: string | null; late: boolean },
+    supplierId: string | null
+  ) => {
+    const { returnDate, ...rest } = line;
+    if (supplierId === null) {
+      withoutSupplier.push({ articleId: line.articleId, articleNumber: line.articleNumber, articleName: line.articleName, quantity: line.quantity, kind: "subcontract", sequenceNo: line.sequenceNo });
+      return;
+    }
+    groups.of("subcontract", supplierId, input.supplierNames.get(supplierId) ?? "").lines.push({ ...rest, needDate: null, deliveryDate: returnDate });
+  };
+
+  // Lego on the TO itself: its pending operations not yet bought.
+  for (const op of input.parentLego) {
+    if (op.quantity <= 0) continue;
+    lego(
+      {
+        key: `${input.order.id}:op${op.sequenceNo}`,
+        articleId: input.order.articleId,
+        articleNumber: input.order.articleNumber,
+        articleName: input.order.articleName,
+        quantity: op.quantity,
+        sequenceNo: op.sequenceNo,
+        batchKey: null,
+        returnDate: op.returnDate,
+        late: op.late,
+      },
+      op.supplierId
+    );
+  }
+
+  // Lego on the new TOs: every lego operation of the routing the TO will
+  // snapshot, dated backward from its färdigdatum through the operations
+  // after it (legoOperationDates) and floored at the earliest return when
+  // ordered today (legoReturnDate) — Skapa ordrar's lego rule.
+  const routingOf = new Map<string, SupplyRoutingOperation[]>();
+  for (const r of input.routings) {
+    const list = routingOf.get(r.articleId);
+    if (list) list.push(r);
+    else routingOf.set(r.articleId, [r]);
+  }
+  for (const o of plan.orders) {
+    const ops = [...(routingOf.get(o.articleId) ?? [])].sort((a, b) => a.sequenceNo - b.sequenceNo);
+    for (const op of ops) {
+      const resource = input.lead.resourceOf(op.workCenterId);
+      if (resource?.type !== "subcontract") continue;
+      const finish = legoOperationDates({
+        dueDate: o.dueDate,
+        fallbackStart: null,
+        lego: resource,
+        after: ops
+          .filter((a) => a.sequenceNo > op.sequenceNo)
+          .map((a) => ({ minutes: routingOperationMinutes(a, o.quantity), resource: input.lead.resourceOf(a.workCenterId) })),
+        queueDays: input.lead.queueDays,
+        offDays,
+      }).finishDate;
+      const back = legoReturnDate({ finishDate: finish, today, lego: resource, orderLeadTimeDays: input.lead.orderLeadTimeDaysOf(op.workCenterId), offDays });
+      lego(
+        {
+          key: `${o.key}:op${op.sequenceNo}`,
+          articleId: o.articleId,
+          articleNumber: o.articleNumber,
+          articleName: o.articleName,
+          quantity: o.quantity,
+          sequenceNo: op.sequenceNo,
+          batchKey: o.key,
+          returnDate: back.date,
+          late: back.late,
+        },
+        op.subcontractSupplierId
+      );
+    }
+  }
+
+  const groupList = groups.list();
+  return {
+    manufacturingOrderId: input.order.id,
+    orderNumber: input.order.orderNumber,
+    orderStatus: input.order.status,
+    articleNumber: input.order.articleNumber,
+    manufacture: plan.orders,
+    groups: groupList,
+    withoutSupplier,
+    stock: stockOf(plan.stockShortages, nameOf, input.refills),
+    notes: plan.notes,
+    expected: expectedOf(null, plan.orders, groupList),
+    counts: countsOf(plan.orders.length, groupList),
   };
 }
 
@@ -369,6 +591,6 @@ export function sameSupplyExpected(a: SupplyExpected, b: SupplyExpected): boolea
   );
 }
 
-export function nothingToSupply(preview: Pick<SupplyPreview, "manufacture" | "groups">): boolean {
+export function nothingToSupply(preview: { manufacture: readonly unknown[]; groups: readonly SupplyGroup[] }): boolean {
   return preview.manufacture.length === 0 && preview.groups.length === 0;
 }

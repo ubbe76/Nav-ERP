@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   applyDeliveryTimeSchema,
   createSupplySchema,
+  createManufacturingSupplySchema,
+  manufacturingSupplyQuerySchema,
   supplyPreviewQuerySchema,
   articleForecastUpdateSchema,
   articleOverviewQuerySchema,
@@ -95,6 +97,37 @@ import { ForbiddenError } from "../../auth/middleware/permission.middleware.js";
 import { ExchangeRateUnavailableError } from "../../system/service/exchange-rates.js";
 import { SupplierNotFoundError as PurchaseSupplierNotFoundError } from "../../purchase/service/purchase.service.js";
 import { ArticleNotFoundError as PurchaseArticleNotFoundError } from "../../article/service/article.service.js";
+
+// Skapa saknade halvfabrikat and Skapa det som saknas on the TO card: the
+// TO-creating write's error mapping (404 TO, 409 changed/status/nothing and
+// the manufacturing service's own refusals as POST
+// /delivery-time-check/apply maps them).
+function componentOrderError(err: unknown): { status: number; body: object } | null {
+  if (err instanceof ManufacturingOrderNotFoundError || err instanceof LinkedRowNotFoundError) return { status: 404, body: errorBody(err) };
+  if (err instanceof MissingComponentsChangedError) return { status: 409, body: { ...errorBody(err), result: err.result } };
+  if (err instanceof InvalidStatusTransitionError) return { status: 409, body: { ...errorBody(err), orderNumber: err.orderNumber } };
+  if (
+    err instanceof NothingToCreateError ||
+    err instanceof ConfiguratorModeChangedError ||
+    err instanceof LinkedOrderStatusError ||
+    err instanceof ArticleIsTemplateError ||
+    err instanceof SalesConfigurationRequiredError ||
+    err instanceof ConfiguratorNotToOrderModeError
+  ) {
+    return { status: 409, body: errorBody(err) };
+  }
+  if (
+    err instanceof SalesConfigurationNotAllowedError ||
+    err instanceof LinkedRowArticleMismatchError ||
+    err instanceof LinkedRowNotManufacturedError
+  ) {
+    return { status: 400, body: errorBody(err) };
+  }
+  if (err instanceof ConfiguratorInvalidConfigurationError) {
+    return { status: 400, body: { ...errorBody(err), details: err.details } };
+  }
+  return null;
+}
 
 // The reservation's error mapping — shared by POST /delivery-time-check/apply
 // and Skapa det som saknas (the same TO creation, the same guards).
@@ -286,29 +319,45 @@ export async function planningRoutes(app: FastifyInstance, opts: { service: Plan
     try {
       return await service.createMissingComponents(req.params.id, input, req.user!.id);
     } catch (err) {
-      if (err instanceof ManufacturingOrderNotFoundError || err instanceof LinkedRowNotFoundError) return reply.code(404).send(errorBody(err));
-      if (err instanceof MissingComponentsChangedError) return reply.code(409).send({ ...errorBody(err), result: err.result });
-      if (err instanceof InvalidStatusTransitionError) return reply.code(409).send({ ...errorBody(err), orderNumber: err.orderNumber });
-      if (
-        err instanceof NothingToCreateError ||
-        err instanceof ConfiguratorModeChangedError ||
-        err instanceof LinkedOrderStatusError ||
-        err instanceof ArticleIsTemplateError ||
-        err instanceof SalesConfigurationRequiredError ||
-        err instanceof ConfiguratorNotToOrderModeError
-      ) {
-        return reply.code(409).send(errorBody(err));
+      const mapped = componentOrderError(err);
+      if (mapped) return reply.code(mapped.status).send(mapped.body);
+      throw err;
+    }
+  });
+
+  // Skapa det som saknas on the TO card (KO → TO → inköp, etapp 2): GET the
+  // preview — the semi-finished TOs, the bought material and the lego
+  // operations per supplier (Inköp or Tillverkning: the planner and the
+  // purchaser; no prices in it). POST: ONE transaction
+  // (planningService.createManufacturingOrderSupply). A TO needs
+  // Tillverkning, an IO Inköp or Tillverkning — the whole call is refused
+  // (403, nothing made) when `expected` holds something the user may not
+  // make. 409 supply-changed carries the fresh preview in `result`.
+  app.get<{ Params: { id: string } }>("/manufacturing-orders/:id/supply", { config: { access: PLANNING_ORDERS } }, async (req, reply) => {
+    const query = manufacturingSupplyQuerySchema.parse(req.query);
+    try {
+      return await service.getManufacturingOrderSupply(req.params.id, query);
+    } catch (err) {
+      if (err instanceof ManufacturingOrderNotFoundError) return reply.code(404).send(errorBody(err));
+      throw err;
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/manufacturing-orders/:id/supply", { config: { access: PLANNING_ORDERS } }, async (req, reply) => {
+    const input = createManufacturingSupplySchema.parse(req.body);
+    const makesOrders = input.expected.orders.length > 0 || input.refills.some((r) => r.kind === "manufacture");
+    if (makesOrders && !satisfiesRule(req.user!, MO_PROPOSAL_WRITE)) return reply.code(403).send(errorBody(new ForbiddenError()));
+    try {
+      return reply.code(201).send(await service.createManufacturingOrderSupply(req.params.id, input, req.user!.id));
+    } catch (err) {
+      if (err instanceof SupplyChangedError) return reply.code(409).send({ ...errorBody(err), result: err.result });
+      if (err instanceof NothingToSupplyError) return reply.code(409).send(errorBody(err));
+      if (err instanceof ExchangeRateUnavailableError) {
+        return reply.code(409).send({ ...errorBody(err), currency: err.currency, date: err.date });
       }
-      if (
-        err instanceof SalesConfigurationNotAllowedError ||
-        err instanceof LinkedRowArticleMismatchError ||
-        err instanceof LinkedRowNotManufacturedError
-      ) {
-        return reply.code(400).send(errorBody(err));
-      }
-      if (err instanceof ConfiguratorInvalidConfigurationError) {
-        return reply.code(400).send({ ...errorBody(err), details: err.details });
-      }
+      if (err instanceof PurchaseSupplierNotFoundError || err instanceof PurchaseArticleNotFoundError) return reply.code(404).send(errorBody(err));
+      const mapped = componentOrderError(err);
+      if (mapped) return reply.code(mapped.status).send(mapped.body);
       throw err;
     }
   });

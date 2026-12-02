@@ -302,6 +302,75 @@ describe("planMissingComponents — Styrning", () => {
   });
 });
 
+// Buy mode (Skapa det som saknas on the TO card, KO → TO → inköp etapp 2):
+// an orderstyrd purchased shortage is bought (orderQuantityFor, needed on
+// the parent's or the new TO's start, the balance moving +q), a lagerstyrd
+// article — bought or made — is a stock shortage, an inactive purchased
+// article a note.
+describe("planMissingComponents — buy mode", () => {
+  const buy = (over: Parameters<typeof input>[0]) => planMissingComponents({ ...input(over), buy: true });
+
+  it("buys the purchased leaf on the new TO's start instead of noting it", () => {
+    const r = buy({});
+    expect(r.orders.map((o) => o.articleId)).toEqual([H, S]);
+    // S due Tue 03-19, lead 1 ⇒ starts Mon 03-18: R is needed then, for S.
+    expect(r.purchases).toEqual([
+      { key: expect.any(String), parentKey: r.orders[1]!.key, level: 3, articleId: R, articleNumber: "R", articleName: "Artikel art-r", quantity: 2, needDate: "2030-03-18" },
+    ]);
+    expect(r.notes).toEqual([]);
+    expect(r.stockShortages).toEqual([]);
+  });
+
+  it("a purchased article the parent itself lacks is bought on the parent's need date (level 1), rounded like the proposal", () => {
+    const r = buy({
+      needs: [{ articleId: R, needDate: "2030-03-22", uncovered: 7 }],
+      articleList: [article(R, { type: "purchased", orderQuantity: 5 })],
+      edges: [],
+    });
+    expect(r.orders).toEqual([]);
+    expect(r.purchases.map((p) => [p.articleId, p.level, p.quantity, p.needDate, p.parentKey])).toEqual([[R, 1, 10, "2030-03-22", null]]);
+  });
+
+  it("a rounding surplus bought on one level covers a later new demand of the same article", () => {
+    // P lacks 3 R (bought 5 in multiples of 5) and 2 H; H needs 1 R per piece ⇒ 2 more, covered by the 2 over.
+    const r = buy({
+      needs: [
+        { articleId: R, needDate: "2030-03-22", uncovered: 3 },
+        { articleId: H, needDate: "2030-03-22", uncovered: 2 },
+      ],
+      articleList: [article(H), article(R, { type: "purchased", orderQuantity: 5, closingBalance: -3 })],
+      edges: [edge(H, R)],
+    });
+    expect(r.purchases.map((p) => [p.articleId, p.quantity])).toEqual([[R, 5]]);
+  });
+
+  it("a lagerstyrd article — bought or made — is a stock shortage, an inactive purchased one a note", () => {
+    const r = buy({
+      needs: [
+        { articleId: H, needDate: "2030-03-22", uncovered: 2 },
+        { articleId: R, needDate: "2030-03-22", uncovered: 4 },
+        { articleId: SVC, needDate: "2030-03-22", uncovered: 1 },
+      ],
+      articleList: [article(H, { stockControlled: true }), article(R, { type: "purchased", stockControlled: true }), article(SVC, { type: "purchased", active: false })],
+      edges: [edge(H, S)],
+    });
+    expect(r.orders).toEqual([]);
+    expect(r.purchases).toEqual([]);
+    expect(r.stockShortages).toEqual([
+      { articleId: H, articleNumber: "H", type: "manufactured", quantity: 2 },
+      { articleId: R, articleNumber: "R", type: "purchased", quantity: 4 },
+    ]);
+    expect(r.notes).toEqual(["SVC är inaktiv — inget inköp"]);
+  });
+
+  it("without buy mode the notes are as before and nothing is bought", () => {
+    const r = planMissingComponents(input({}));
+    expect(r.purchases).toEqual([]);
+    expect(r.stockShortages).toEqual([]);
+    expect(r.notes).toEqual(["R köps (2 st saknas) — syns i Behovsberäkningen"]);
+  });
+});
+
 describe("sameMissingOrders / creationOrder", () => {
   it("compares the tree as a multiset of (articleId, quantity, level) at four decimals", () => {
     const computed = [

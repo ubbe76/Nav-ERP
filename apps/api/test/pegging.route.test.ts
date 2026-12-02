@@ -12,7 +12,7 @@ import {
   type ManufacturingOrderCoverage,
   type PlanningService,
 } from "../src/modules/planning/service/planning.service.js";
-import type { MissingComponentsPreview } from "../src/modules/planning/service/missing-components.js";
+import type { MissingComponentsAnswer } from "../src/modules/planning/service/planning.service.js";
 import { ArticleIsTemplateError } from "../src/modules/article/service/article.service.js";
 import { MO_READ } from "../src/modules/auth/middleware/access-rules.js";
 
@@ -191,7 +191,7 @@ describe("POST /manufacturing-orders/:id/component-moves", () => {
 // Skapa saknade halvfabrikat (pegging #9, etapp 3): the preview and the
 // create — the contract with a faked service.
 describe("GET /manufacturing-orders/:id/missing-components", () => {
-  const preview: MissingComponentsPreview = {
+  const preview: MissingComponentsAnswer = {
     orders: [
       { key: "mc:1", parentKey: null, level: 1, articleId: id(), articleNumber: "HF-1", articleName: "Halvfabrikat", quantity: 5, dueDate: "2030-03-21", late: false, needDate: "2030-03-22" },
       { key: "mc:2", parentKey: "mc:1", level: 2, articleId: id(), articleNumber: "DH-1", articleName: "Delhalvfabrikat", quantity: 5, dueDate: "2030-03-19", late: true, needDate: "2030-03-20" },
@@ -296,7 +296,7 @@ describe("POST /manufacturing-orders/:id/missing-components", () => {
     expect(notFound.statusCode).toBe(404);
     expect(notFound.json()).toMatchObject({ code: "manufacturing-order-not-found" });
 
-    const fresh: MissingComponentsPreview = { orders: [], notes: ["x"] };
+    const fresh: MissingComponentsAnswer = { orders: [], notes: ["x"] };
     const changed = await appWith({
       createMissingComponents: async () => {
         throw new MissingComponentsChangedError(fresh);

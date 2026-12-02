@@ -1,6 +1,7 @@
 import type {
   ApplyDeliveryTimeInput,
   CreateSupplyInput,
+  CreateManufacturingSupplyInput,
   ArticleForecastUpdateInput,
   CapacityQuery,
   ComponentMovesInput,
@@ -28,10 +29,14 @@ import { parseSort, round4, roundToDecimals, roundUpToMultiple, SALES_ORDER_EDIT
 import type { CoverageParentsLoad, PlanningRepository } from "../repository/planning.repository.js";
 import type { SupplyOrderGroup, SupplyOrdersWriteResult } from "../../purchase/repository/purchase.repository.js";
 import {
+  buildManufacturingSupplyPreview,
   buildSupplyPreview,
   nothingToSupply,
   sameSupplyExpected,
+  type ManufacturingSupplyPreview,
   type SupplyDraft,
+  type SupplyGroup,
+  type SupplyLine,
   type SupplyPreview,
   type SupplyRefill,
 } from "./supply.js";
@@ -305,8 +310,13 @@ export class ComponentMoveChangedError extends Error {
 // Skapa saknade halvfabrikat: the preview recomputed under the lock is not
 // the one the client confirmed (expected) — a TO created meanwhile, a
 // changed need. 409; the body carries the fresh preview, nothing written.
+// Skapa saknade halvfabrikat's answer (GET/POST …/missing-components): the
+// TOs and the notes, as before the buy mode (Skapa det som saknas).
+export type MissingComponentsAnswer = Pick<MissingComponentsPreview, "orders" | "notes">;
+const missingAnswer = (preview: MissingComponentsPreview): MissingComponentsAnswer => ({ orders: preview.orders, notes: preview.notes });
+
 export class MissingComponentsChangedError extends Error {
-  constructor(public result: MissingComponentsPreview) {
+  constructor(public result: MissingComponentsAnswer) {
     super("Läget har ändrats sedan förhandsvisningen — se de nya tillverkningsordrarna och försök igen");
     this.name = "MissingComponentsChangedError";
   }
@@ -325,7 +335,7 @@ export class NothingToCreateError extends Error {
 // date, a TO, a bought line, the draft the rows go on). 409 with the fresh
 // preview in `result`; nothing written.
 export class SupplyChangedError extends Error {
-  constructor(public result: SupplyPreview) {
+  constructor(public result: SupplyPreview | ManufacturingSupplyPreview) {
     super("Läget har ändrats sedan förhandsvisningen — se den nya och försök igen");
     this.name = "SupplyChangedError";
   }
@@ -939,6 +949,17 @@ export interface CreateSupplyResult {
   refill: CreatedOrdersResult | null;
 }
 
+// POST /manufacturing-orders/:id/supply (etapp 2) — the same shape as the
+// kundorder's, without a delivery date.
+export interface CreateManufacturingSupplyResult {
+  manufacturingOrderId: string;
+  orderNumber: string;
+  manufacturingOrders: CreateMissingComponentsResult["manufacturingOrders"];
+  purchaseOrders: CreateSupplyResult["purchaseOrders"];
+  warnings: string[];
+  refill: CreatedOrdersResult | null;
+}
+
 export interface CreatedOrdersResult {
   // supplierId travels with the order so the caller can look the supplier's
   // email up — the behovsberäkning offers to mail the draft straight away.
@@ -1287,18 +1308,26 @@ export function createPlanningService(
   // operation's finish date (computeLegoOperationDates — the same backward
   // dating as the behovsberäkning's lego rows) floored at the earliest
   // return when ordered today (legoReturnDate). One dating load and one
-  // delivery context for the whole batch.
+  // delivery context for the whole batch. `dbc`: Skapa det som saknas reads
+  // them in its transaction (the TO card's own lego operations).
   async function legoReturnDates(
-    ops: (LegoOperationRow & { workCenterId: string; dueDate: string | null })[]
+    ops: (Pick<LegoOperationRow, "moOperationId" | "manufacturingOrderId" | "articleId" | "orderQuantity"> & {
+      workCenterId: string;
+      dueDate: string | null;
+    })[],
+    dbc?: Tx
   ): Promise<Map<string, LegoReturn>> {
     if (ops.length === 0) return new Map();
     const today = todayFn();
-    const inputs = await leadTimeInputsFor({
-      orderIds: [...new Set(ops.map((o) => o.manufacturingOrderId))],
-      articleIds: [...new Set(ops.map((o) => o.articleId))],
-    });
+    const inputs = await leadTimeInputsFor(
+      {
+        orderIds: [...new Set(ops.map((o) => o.manufacturingOrderId))],
+        articleIds: [...new Set(ops.map((o) => o.articleId))],
+      },
+      dbc
+    );
     const dueDates = ops.flatMap((o) => (o.dueDate ? [o.dueDate] : []));
-    const { offDays } = await repo.deliveryContext(datingWindow([today, ...dueDates], inputs.articleLeadTimes));
+    const { offDays } = await repo.deliveryContext(datingWindow([today, ...dueDates], inputs.articleLeadTimes), dbc);
     const orders = [
       ...new Map(
         ops.map((o) => [
@@ -2971,14 +3000,26 @@ export function createPlanningService(
   // window → planMissingComponents (missing-components.ts owns the rules).
   // `dbc`: the create recomputes it under the plan lock in its transaction.
   // null = no such TO; a closed/done/cancelled parent gives an empty preview.
-  type MissingComputed = { head: CoverageParentsLoad["orders"][number]; open: boolean; preview: MissingComponentsPreview };
-  async function computeMissingComponents(parentId: string, dbc?: Tx): Promise<MissingComputed | null> {
+  // `buy` (Skapa det som saknas on the TO card): the purchased shortages are
+  // bought instead of noted, and the walk's articles, lead-time context and
+  // today come back for the preview's purchase and lego lines.
+  type MissingComputed = {
+    head: CoverageParentsLoad["orders"][number];
+    open: boolean;
+    preview: MissingComponentsPreview;
+    today: string;
+    articles: ReadonlyMap<string, MissingArticle>;
+    // The walk's lead-time rules (null when nothing was short).
+    lead: LeadTimeContext | null;
+  };
+  const EMPTY_MISSING: MissingComponentsPreview = { orders: [], notes: [], purchases: [], stockShortages: [] };
+  async function computeMissingComponents(parentId: string, dbc?: Tx, opts: { buy?: boolean } = {}): Promise<MissingComputed | null> {
     const world = await pegParents([parentId], {}, dbc);
     const parent = world.parents.find((p) => p.id === parentId);
     if (!parent) {
       const [head] = (await repo.coverageParents([parentId], dbc)).orders;
       if (!head) return null;
-      return { head, open: false, preview: { orders: [], notes: [] } };
+      return { head, open: false, preview: EMPTY_MISSING, today: world.today, articles: new Map(), lead: null };
     }
     const today = world.today;
     const needs = parentDemands(world, parent.id).map(({ articleId, demand }) => ({ articleId, needDate: demand.date, uncovered: demand.uncovered }));
@@ -2987,7 +3028,7 @@ export function createPlanningService(
     // tree grows from.
     const shortIds = [...new Set(needs.filter((n) => n.uncovered > 0).map((n) => n.articleId))];
     const seeds = shortIds.filter((id) => world.overviews.get(id)?.article.type === "manufactured");
-    const empty: MissingComputed = { head: parent, open: true, preview: { orders: [], notes: [] } };
+    const empty: MissingComputed = { head: parent, open: true, preview: EMPTY_MISSING, today, articles: new Map(), lead: null };
     if (shortIds.length === 0) return empty;
 
     // The demand BOM and the phantoms (one load each), then every article
@@ -3061,8 +3102,9 @@ export function createPlanningService(
       bomIndex,
       phantomIds,
       leadDaysFor: dating.context.leadDaysFor,
+      buy: opts.buy,
     });
-    return { head: parent, open: true, preview };
+    return { head: parent, open: true, preview, today, articles, lead: dating.context };
   }
 
   // Förslag på resurs for one TO (the TO card): the whole open load is read
@@ -3468,6 +3510,174 @@ export function createPlanningService(
     }
   }
 
+  // Skapa det som saknas: the behovsberäkning's own proposals for the
+  // lagerstyrda articles the order is short of — its cache (a lagerstyrd
+  // article's proposal is a whole-company number, read as the list shows it).
+  async function refillsFor(articleIds: string[]): Promise<Map<string, SupplyRefill[]>> {
+    const refills = new Map<string, SupplyRefill[]>();
+    const wanted = new Set(articleIds);
+    if (wanted.size === 0) return refills;
+    for (const row of await computedRequirements(false).rows) {
+      if (!wanted.has(row.articleId) || (row.proposalKind !== "purchase" && row.proposalKind !== "manufacture")) continue;
+      const kind = row.proposalKind;
+      refills.set(
+        row.articleId,
+        row.proposals.map((p) => ({
+          key: p.key,
+          kind,
+          quantity: p.quantity,
+          needDate: p.needDate,
+          latestDate: p.latestDate,
+          late: p.late,
+          reason: p.reason,
+        }))
+      );
+    }
+    return refills;
+  }
+
+  // Skapa det som saknas: the IO rows the preview's groups become — a bought
+  // line at the catalog price for its quantity (0 in another currency than
+  // the order's, as Skapa ordrar and the IO card), a lego line on the
+  // operation `legoOf` names with the snapshot's kronor prices in the
+  // order's currency (legoPriceConverter); a row whose date differs from
+  // the order's keeps its own. `legoOf` answers null when the operation is
+  // no longer the preview's (another supplier, gone) ⇒ `changed()`.
+  function supplyOrderGroupsOf(
+    groups: readonly SupplyGroup[],
+    rates: ReadonlyMap<string, { currency: string; exchangeRate: number }>,
+    suppliers: ReadonlyMap<string, PrimarySupplierWithBreaks>,
+    legoOf: (
+      line: SupplyLine,
+      group: SupplyGroup
+    ) => { quantity: number; moOperationId: string; unitPrice: number | null; oneOff: number | null } | null,
+    changed: () => Error
+  ): SupplyOrderGroup[] {
+    return groups.map((group) => {
+      const rate = rates.get(group.key);
+      if (!rate) throw changed();
+      const headerDate = group.target ? group.target.expectedDeliveryDate : group.orderDate;
+      const ownDate = (date: string | null) => (date && date !== headerDate ? { expectedDeliveryDate: date } : {});
+      const rows: SupplyOrderGroup["rows"] = group.lines.map((line) => {
+        if (group.kind === "purchase") {
+          const supplier = suppliers.get(line.articleId);
+          const price = supplier && supplier.currency === rate.currency ? (resolveSupplierPrice(supplier, line.quantity).price ?? 0) : 0;
+          return { articleId: line.articleId, quantity: line.quantity, unitPrice: price, unitId: null, unitFactor: null, ...ownDate(line.deliveryDate) };
+        }
+        const op = legoOf(line, group);
+        if (!op) throw changed();
+        const toOrderCurrency = legoPriceConverter(rate);
+        return {
+          articleId: line.articleId,
+          quantity: op.quantity,
+          unitPrice: toOrderCurrency(op.unitPrice ?? 0, 4),
+          ...(op.oneOff !== null ? { setupPrice: toOrderCurrency(op.oneOff, 2) } : {}),
+          moOperationId: op.moOperationId,
+          unitId: null,
+          unitFactor: null,
+          ...ownDate(line.deliveryDate),
+        };
+      });
+      return {
+        supplierId: group.supplierId,
+        kind: group.kind,
+        target: group.target ? { purchaseOrderId: group.target.purchaseOrderId } : null,
+        currency: rate.currency,
+        exchangeRate: rate.exchangeRate,
+        expectedDeliveryDate: group.target ? null : group.orderDate,
+        rows,
+      };
+    });
+  }
+
+  // Skapa det som saknas: the rates for the groups going on a new draft (a
+  // draft keeps its own) and the bought rows' guard (resolveRowInput) —
+  // BEFORE the transaction (no HTTP in it).
+  async function prepareSupplyWrite(writer: SupplyPurchaseWriter, groups: readonly SupplyGroup[]) {
+    const rates = new Map<string, { currency: string; exchangeRate: number }>();
+    for (const group of groups) {
+      rates.set(
+        group.key,
+        group.target ? { currency: group.target.currency, exchangeRate: group.target.exchangeRate } : await writer.supplyRate(group.supplierId)
+      );
+    }
+    await writer.prepareSupplyRows(
+      groups.filter((g) => g.kind === "purchase").flatMap((g) => g.lines.map((l) => ({ articleId: l.articleId, quantity: l.quantity, unitPrice: 0 })))
+    );
+    return rates;
+  }
+
+  // Skapa det som saknas on the TO card (etapp 2): the walk in buy mode
+  // (computeMissingComponents — the semi-finished TOs, the bought lines, the
+  // lagerstyrda shortages), then one load each: the bought articles' primary
+  // suppliers, the new TOs' routings, the TO's own pending lego operations
+  // and their return dates (legoReturnDates), the delivery context, the
+  // drafts and the lego suppliers' names — and, for the dialog, the
+  // refills. `dbc`: the write recomputes it under the plan lock.
+  async function loadManufacturingSupply(manufacturingOrderId: string, opts: { dbc?: Tx; withRefills?: boolean }) {
+    const { dbc } = opts;
+    const computed = await computeMissingComponents(manufacturingOrderId, dbc, { buy: true });
+    if (!computed) throw new ManufacturingOrderNotFoundError(manufacturingOrderId);
+    const { head, preview: plan, today } = computed;
+    const purchasedIds = [...new Set(plan.purchases.map((p) => p.articleId))];
+    const newArticleIds = [...new Set(plan.orders.map((o) => o.articleId))];
+    const [supplierRows, routings, parentOps] = await loadAll(dbc !== undefined, [
+      () => repo.primarySuppliersForArticles(purchasedIds, dbc),
+      () => repo.routingsForArticles(newArticleIds, dbc),
+      () => (computed.open ? repo.pendingLegoOperationsOfOrder(manufacturingOrderId, dbc) : Promise.resolve([])),
+    ]);
+    const open = parentOps
+      .map((op) => ({ ...op, remaining: round4(op.orderQuantity - op.orderedQuantity) }))
+      .filter((op) => op.remaining > 0);
+    const returns = await legoReturnDates(open, dbc);
+    const needDates = [...plan.purchases.map((p) => p.needDate), ...plan.orders.map((o) => o.dueDate)].filter((d): d is string => d !== null);
+    const delivery = await repo.deliveryContext(datingWindow([today, ...needDates], new Map()), dbc);
+    const legoSupplierIds = [
+      ...routings.flatMap((r) => (r.subcontractSupplierId ? [r.subcontractSupplierId] : [])),
+      ...open.flatMap((op) => (op.supplierId ? [op.supplierId] : [])),
+    ];
+    const supplierIds = [...new Set([...supplierRows.map((r) => r.supplierId), ...legoSupplierIds])];
+    const [drafts, supplierNames] = await loadAll(dbc !== undefined, [
+      () =>
+        deps.supplyPurchase
+          ? deps.supplyPurchase.supplyDraftTargets(supplierIds, dbc)
+          : Promise.resolve(new Map<string, { purchase: SupplyDraft | null; subcontract: SupplyDraft | null }>()),
+      () => repo.supplierNames([...new Set(legoSupplierIds)], dbc),
+    ]);
+    const refills = opts.withRefills ? await refillsFor(plan.stockShortages.map((s) => s.articleId)) : null;
+    const suppliers = new Map(supplierRows.map((r) => [r.articleId, r]));
+    const lead = computed.lead;
+    const preview = buildManufacturingSupplyPreview({
+      order: {
+        id: head.id,
+        orderNumber: head.orderNumber,
+        status: head.status,
+        articleId: head.articleId,
+        articleNumber: head.articleNumber,
+        articleName: head.articleName,
+      },
+      plan,
+      today,
+      articles: computed.articles,
+      suppliers,
+      delivery,
+      routings,
+      lead: {
+        resourceOf: (id) => lead?.resourceOf(id) ?? null,
+        orderLeadTimeDaysOf: (id) => lead?.orderLeadTimeDaysOf(id) ?? null,
+        queueDays: lead?.defaults.queueDays ?? 0,
+      },
+      parentLego: open.map((op) => {
+        const back = returns.get(op.moOperationId);
+        return { sequenceNo: op.sequenceNo, supplierId: op.supplierId, quantity: op.remaining, returnDate: back?.date ?? null, late: back?.late ?? false };
+      }),
+      supplierNames,
+      drafts,
+      refills,
+    });
+    return { preview, head, open: computed.open, plan, parentOps: open, suppliers };
+  }
+
   // Skapa det som saknas: the check (reserve mode) and its context, the
   // suppliers' drafts, the lego suppliers' names and — for the dialog — the
   // behovsberäkning's refill proposals (its cache: a lagerstyrd article's
@@ -3490,29 +3700,7 @@ export function createPlanningService(
           : Promise.resolve(new Map<string, { purchase: SupplyDraft | null; subcontract: SupplyDraft | null }>()),
       () => repo.supplierNames([...new Set(legoSupplierIds)], opts.dbc),
     ]);
-    let refills: Map<string, SupplyRefill[]> | null = null;
-    if (opts.withRefills) {
-      refills = new Map();
-      const wanted = new Set(answer.stockShortages.map((s) => s.articleId));
-      if (wanted.size > 0) {
-        for (const row of await computedRequirements(false).rows) {
-          if (!wanted.has(row.articleId) || (row.proposalKind !== "purchase" && row.proposalKind !== "manufacture")) continue;
-          const kind = row.proposalKind;
-          refills.set(
-            row.articleId,
-            row.proposals.map((p) => ({
-              key: p.key,
-              kind,
-              quantity: p.quantity,
-              needDate: p.needDate,
-              latestDate: p.latestDate,
-              late: p.late,
-              reason: p.reason,
-            }))
-          );
-        }
-      }
-    }
+    const refills = opts.withRefills ? await refillsFor(answer.stockShortages.map((s) => s.articleId)) : null;
     const preview = buildSupplyPreview({
       order: {
         id: order!.id,
@@ -3909,18 +4097,7 @@ export function createPlanningService(
           if (input.refills.length > 0) return null;
           throw new NothingToSupplyError();
         }
-        const rates = new Map<string, { currency: string; exchangeRate: number }>();
-        for (const group of before.preview.groups) {
-          rates.set(
-            group.key,
-            group.target ? { currency: group.target.currency, exchangeRate: group.target.exchangeRate } : await writer.supplyRate(group.supplierId)
-          );
-        }
-        await writer.prepareSupplyRows(
-          before.preview.groups
-            .filter((g) => g.kind === "purchase")
-            .flatMap((g) => g.lines.map((l) => ({ articleId: l.articleId, quantity: l.quantity, unitPrice: 0 })))
-        );
+        const rates = await prepareSupplyWrite(writer, before.preview.groups);
 
         const written = await repo
           .transaction(async (tx) => {
@@ -3945,50 +4122,20 @@ export function createPlanningService(
               tx,
               made.manufacturingOrders.map((mo) => mo.id)
             );
-            const groups: SupplyOrderGroup[] = [];
-            for (const group of preview.groups) {
-              const rate = rates.get(group.key);
-              if (!rate) throw new SupplyChangedError(preview);
-              // A row whose date differs from the order's keeps its own
-              // (null = follows the order), as in Skapa ordrar.
-              const headerDate = group.target ? group.target.expectedDeliveryDate : group.orderDate;
-              const ownDate = (date: string | null) => (date && date !== headerDate ? { expectedDeliveryDate: date } : {});
-              const rows: SupplyOrderGroup["rows"] = group.lines.map((line) => {
-                if (group.kind === "purchase") {
-                  const supplier = locked.context.suppliers.get(line.articleId);
-                  // A catalog price in another currency than the order's is
-                  // not its price — 0, as Skapa ordrar and the IO card.
-                  const price = supplier && supplier.currency === rate.currency ? (resolveSupplierPrice(supplier, line.quantity).price ?? 0) : 0;
-                  return { articleId: line.articleId, quantity: line.quantity, unitPrice: price, unitId: null, unitFactor: null, ...ownDate(line.deliveryDate) };
-                }
-                // Lego: the operation of the TO just made, as snapshotted —
-                // its supplier must be the preview's; the kronor prices in
-                // the order's currency (legoPriceConverter).
+            // Lego: the operation of the TO just made, as snapshotted — its
+            // supplier must be the preview's.
+            const groups = supplyOrderGroupsOf(
+              preview.groups,
+              rates,
+              locked.context.suppliers,
+              (line, group) => {
                 const mo = line.batchKey ? moByBatch.get(line.batchKey) : undefined;
                 const op = legoOps.find((o) => o.manufacturingOrderId === mo?.id && o.sequenceNo === line.sequenceNo);
-                if (!mo || !op || op.supplierId !== group.supplierId) throw new SupplyChangedError(preview);
-                const toOrderCurrency = legoPriceConverter(rate);
-                return {
-                  articleId: line.articleId,
-                  quantity: mo.quantity,
-                  unitPrice: toOrderCurrency(op.unitPrice ?? 0, 4),
-                  ...(op.oneOff !== null ? { setupPrice: toOrderCurrency(op.oneOff, 2) } : {}),
-                  moOperationId: op.moOperationId,
-                  unitId: null,
-                  unitFactor: null,
-                  ...ownDate(line.deliveryDate),
-                };
-              });
-              groups.push({
-                supplierId: group.supplierId,
-                kind: group.kind,
-                target: group.target ? { purchaseOrderId: group.target.purchaseOrderId } : null,
-                currency: rate.currency,
-                exchangeRate: rate.exchangeRate,
-                expectedDeliveryDate: group.target ? null : group.orderDate,
-                rows,
-              });
-            }
+                if (!mo || !op || op.supplierId !== group.supplierId) return null;
+                return { quantity: mo.quantity, moOperationId: op.moOperationId, unitPrice: op.unitPrice, oneOff: op.oneOff };
+              },
+              () => new SupplyChangedError(preview)
+            );
             const io = await writer.writeSupplyOrdersInTx(tx, groups, userId);
             if (!io.ok) throw new SupplyChangedError(preview);
             const dateWrite =
@@ -4811,13 +4958,146 @@ export function createPlanningService(
       return { moved: updated.map((u) => ({ id: u.id, orderNumber: u.orderNumber, dueDate: u.after })), notice: COMPONENT_MOVE_NOTICE };
     },
 
+    // Skapa det som saknas on the TO card (KO → TO → inköp, etapp 2) — GET
+    // /manufacturing-orders/:id/supply: the semi-finished TOs, the bought
+    // material and the lego operations (the TO's own and the new TOs')
+    // grouped per supplier as the action would write them (supply.ts).
+    // Writes nothing; a closed TO has nothing, 404 for an unknown one.
+    async getManufacturingOrderSupply(manufacturingOrderId: string, query: { withRefills?: boolean } = {}): Promise<ManufacturingSupplyPreview> {
+      return (await loadManufacturingSupply(manufacturingOrderId, query)).preview;
+    },
+
+    // POST /manufacturing-orders/:id/supply — ONE transaction, all or
+    // nothing, serialized with Skapa ordrar: the preview unlocked (=
+    // `expected`, else 409 supply-changed), the rates and the bought rows'
+    // guard BEFORE; then production_plan → the preview again under it →
+    // the TOs deepest level first (createManufacturingOrderInTx, each
+    // planned) → the lego operations read from the TO's and the new TOs'
+    // snapshot → the IO rows per supplier on the oldest open draft or a new
+    // one. Lock order: advisory → the TOs' own → IO drafts. After the
+    // commit: the TOs' created/released, the IO rows' row_added, the TO's
+    // supply_created; then the refills through Skapa ordrar.
+    async createManufacturingOrderSupply(
+      manufacturingOrderId: string,
+      input: CreateManufacturingSupplyInput,
+      userId: string
+    ): Promise<CreateManufacturingSupplyResult> {
+      const writer = deps.supplyPurchase;
+      if (!writer) throw new Error("Skapa det som saknas is not wired");
+      const done = await serializedOrderCreation(async () => {
+        const before = await loadManufacturingSupply(manufacturingOrderId, {});
+        if (!before.open) throw new InvalidStatusTransitionError(before.head.orderNumber, before.head.status);
+        if (!sameSupplyExpected(before.preview.expected, input.expected)) throw new SupplyChangedError(before.preview);
+        if (nothingToSupply(before.preview)) {
+          if (input.refills.length > 0) return { orderNumber: before.head.orderNumber, written: null };
+          throw new NothingToSupplyError();
+        }
+        const rates = await prepareSupplyWrite(writer, before.preview.groups);
+        const written = await repo.transaction(async (tx) => {
+          await lockProductionPlan(tx);
+          const locked = await loadManufacturingSupply(manufacturingOrderId, { dbc: tx });
+          if (!locked.open) throw new InvalidStatusTransitionError(locked.head.orderNumber, locked.head.status);
+          const { preview } = locked;
+          if (!sameSupplyExpected(preview.expected, input.expected)) throw new SupplyChangedError(preview);
+          const manufacturingOrders: CreateManufacturingSupplyResult["manufacturingOrders"] = [];
+          const createdAudits = new Map<string, AuditEntry>();
+          const warnings: string[] = preview.manufacture.filter((o) => o.late).map(lateWarning);
+          const moByKey = new Map<string, { id: string; quantity: number }>();
+          for (const row of creationOrder(preview.manufacture)) {
+            const made = await deps.manufacturing.createManufacturingOrderInTx(
+              tx,
+              { articleId: row.articleId, quantity: row.quantity, dueDate: row.dueDate, note: `Skapad för ${locked.head.orderNumber} (halvfabrikat)` },
+              userId
+            );
+            const quantity = Number(made.quantity);
+            moByKey.set(row.key, { id: made.id, quantity });
+            manufacturingOrders.push({ id: made.id, orderNumber: made.orderNumber, articleNumber: row.articleNumber, quantity, level: row.level });
+            createdAudits.set(made.orderNumber, made.createdAudit);
+            warnings.push(...made.releaseWarnings.map((w) => `${made.orderNumber}: ${w}`));
+          }
+          // Lego: the new TO's operation as snapshotted, or the TO's own
+          // pending one (the quantity not yet bought, as previewed) — the
+          // supplier must be the preview's.
+          const legoOps = await repo.legoOperationsOfOrdersInTx(tx, [manufacturingOrderId, ...[...moByKey.values()].map((m) => m.id)]);
+          const groups = supplyOrderGroupsOf(
+            preview.groups,
+            rates,
+            locked.suppliers,
+            (line, group) => {
+              const mo = line.batchKey ? moByKey.get(line.batchKey) : { id: manufacturingOrderId, quantity: line.quantity };
+              const op = legoOps.find((o) => o.manufacturingOrderId === mo?.id && o.sequenceNo === line.sequenceNo);
+              if (!mo || !op || op.supplierId !== group.supplierId) return null;
+              if (!line.batchKey && !locked.parentOps.some((p) => p.moOperationId === op.moOperationId)) return null;
+              return { quantity: mo.quantity, moOperationId: op.moOperationId, unitPrice: op.unitPrice, oneOff: op.oneOff };
+            },
+            () => new SupplyChangedError(preview)
+          );
+          const io = groups.length > 0 ? await writer.writeSupplyOrdersInTx(tx, groups, userId) : { ok: true as const, orders: [] };
+          if (!io.ok) throw new SupplyChangedError(preview);
+          return { preview, manufacturingOrders, createdAudits, warnings, io: io.orders };
+        });
+        return { orderNumber: before.head.orderNumber, written };
+      });
+      const makeRefills = () =>
+        input.refills.length > 0 ? service.createOrdersFromProposals({ proposals: input.refills }, userId) : Promise.resolve(null);
+      const written = done.written;
+      if (written === null) {
+        return {
+          manufacturingOrderId,
+          orderNumber: done.orderNumber,
+          manufacturingOrders: [],
+          purchaseOrders: [],
+          warnings: [],
+          refill: await makeRefills(),
+        };
+      }
+      // The new orders cover proposals — dropped after the commit.
+      cache = null;
+      for (const mo of written.manufacturingOrders) {
+        const createdAudit = written.createdAudits.get(mo.orderNumber);
+        if (createdAudit) await audit.log(createdAudit);
+        await audit.log({ entityType: "manufacturing_order", entityId: mo.orderNumber, action: "released", userId });
+      }
+      await writer.auditSupplyOrders(written.io, userId);
+      const nameOf = new Map(written.preview.groups.map((g) => [g.supplierId, g.supplierName]));
+      const purchaseOrders = written.io.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        supplierId: o.supplierId,
+        supplierName: nameOf.get(o.supplierId) ?? "",
+        kind: o.kind,
+        created: o.created,
+        rowCount: o.rows.length,
+      }));
+      await audit.log({
+        entityType: "manufacturing_order",
+        entityId: done.orderNumber,
+        action: "supply_created",
+        detail: {
+          manufacturingOrders: written.manufacturingOrders.map((mo) => mo.orderNumber).join(", "),
+          purchaseOrders: purchaseOrders.map((o) => o.orderNumber).join(", "),
+          warnings: written.warnings,
+        },
+        userId,
+      });
+      const refill = await makeRefills();
+      return {
+        manufacturingOrderId,
+        orderNumber: done.orderNumber,
+        manufacturingOrders: written.manufacturingOrders,
+        purchaseOrders,
+        warnings: written.warnings,
+        refill,
+      };
+    },
+
     // Skapa saknade halvfabrikat: the preview (GET) — the TOs that would
     // cover what the parent's material needs are left without, the whole
     // structure down. A closed parent has nothing; 404 for an unknown TO.
-    async getMissingComponents(manufacturingOrderId: string): Promise<MissingComponentsPreview> {
+    async getMissingComponents(manufacturingOrderId: string): Promise<MissingComponentsAnswer> {
       const computed = await computeMissingComponents(manufacturingOrderId);
       if (!computed) throw new ManufacturingOrderNotFoundError(manufacturingOrderId);
-      return computed.preview;
+      return missingAnswer(computed.preview);
     },
 
     // Skapa saknade halvfabrikat: the create, all or nothing, in ONE
@@ -4841,7 +5121,7 @@ export function createPlanningService(
         if (!computed.open) throw new InvalidStatusTransitionError(computed.head.orderNumber, computed.head.status);
         const { preview } = computed;
         if (preview.orders.length === 0) throw new NothingToCreateError();
-        if (!sameMissingOrders(preview.orders, input.expected)) throw new MissingComponentsChangedError(preview);
+        if (!sameMissingOrders(preview.orders, input.expected)) throw new MissingComponentsChangedError(missingAnswer(preview));
         const manufacturingOrders: CreateMissingComponentsResult["manufacturingOrders"] = [];
         // Each new TO's `created` entry, logged after the commit (never part of the answer).
         const createdAudits = new Map<string, AuditEntry>();

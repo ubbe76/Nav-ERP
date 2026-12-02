@@ -47,7 +47,7 @@ Andra regelfiler: radernas leveransdatum `order-dates.md`, leveransdagar `delive
 
 ## Skapa det som saknas — IO-sidan (2026-12-01)
 
-- **Utkastregeln (användarens val 4a):** rader för en kundorders material läggs på leverantörens **äldsta** öppna utkast — köp och lego var för sig: ett köputkast har ingen legorad (tomt räknas), ett legoutkast har rader och bara legorader. EN regel i lövet `repository/supply-drafts.ts` (`draftTargetsForSuppliers`, olåst i förhandsvisningen; `lockDraftTargetInTx` under orderlåset).
+- **Utkastregeln (användarens val 4a):** rader för en kundorders eller tillverkningsorders material och lego (båda Skapa det som saknas, etapp 1 och 2) läggs på leverantörens **äldsta** öppna utkast — köp och lego var för sig: ett köputkast har ingen legorad (tomt räknas), ett legoutkast har rader och bara legorader. EN regel i lövet `repository/supply-drafts.ts` (`draftTargetsForSuppliers`, olåst i förhandsvisningen; `lockDraftTargetInTx` under orderlåset).
 - **Skrivningen i anroparens transaktion:** `writeSupplyOrdersInTx` (repot) — ett befintligt utkast låses `FOR UPDATE` och måste fortfarande vara utkast hos samma leverantör, av samma sort och i samma valuta/kurs som raderna prissattes i (annars `target_changed` ⇒ anroparen rullar tillbaka); revisionen +1 en gång på ett befintligt utkast, aldrig på ett nytt. Ett nytt utkast går genom `insertPurchaseOrderInTx` och en rad genom `insertPurchaseOrderRowInTx` — samma funktioner som `createPurchaseOrder`/`addRow` (förvalen, IO-numret, plugin-händelsen). Servicen: `supplyRate` (före transaktionen), `prepareSupplyRows` (`resolveRowInput`), `auditSupplyOrders` (`row_added` efter commit). Planeringssidan: `production-planning.md`.
 
 ## Leverantörens ordernummer (migration 0238, 2026-11-30)
