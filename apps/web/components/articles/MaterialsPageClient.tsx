@@ -28,6 +28,9 @@ import type {
 } from "../../lib/types";
 import shellStyles from "../AppShell.module.css";
 
+// Every FreeCAD card's author and license, and what Nav changes.
+const FREECAD_CREDIT_URL = "https://github.com/ubbe76/Nav-ERP/blob/main/licenses/FreeCAD-materials.md";
+
 // Artiklar → Material: the material register with fysisk densitet and
 // handelsdensitet, imported from FreeCAD or added by hand. A FreeCAD field the
 // user has changed is kept by later imports (editedFields — shown as "Ändrad").
@@ -360,6 +363,19 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
           Hämta från FreeCAD. Återställ bredvid ett ändrat fält hämtar kortets värde igen.
         </FormHint>
       )}
+      {/* The card's credit (licenses/FreeCAD-materials.md): the data is used
+          under each card's own license, not Nav's. */}
+      {material?.freecadCard && (
+        <FormHint>
+          FreeCAD-kortet {material.freecadCard.file}
+          {material.freecadCard.author ? ` av ${material.freecadCard.author}` : ""}, licens {material.freecadCard.license ?? "ej angiven"}{" "}
+          —{" "}
+          <a href={FREECAD_CREDIT_URL} target="_blank" rel="noopener noreferrer">
+            upphovspersoner och licenser
+          </a>
+          .
+        </FormHint>
+      )}
       </fieldset>
       <FormActions style={{ justifyContent: material && isAdmin ? "space-between" : "flex-end" }}>
         {material && isAdmin && (
@@ -465,7 +481,7 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
 
   async function importFreecad() {
     const ok = await confirmDialog(
-      "Hämta materialen ur FreeCADs materialbibliotek? Nya material läggs till och befintliga uppdateras, men fält du har ändrat för hand skrivs aldrig över.",
+      "Hämta materialen ur FreeCADs materialbibliotek? Nya material läggs till och befintliga uppdateras, men fält du har ändrat för hand skrivs aldrig över. Datan används under materialkortens egna licenser (LGPL, CC BY och CC BY-SA).",
       { confirmLabel: "Hämta" }
     );
     if (!ok) return;

@@ -215,6 +215,8 @@ describe("Återställ till FreeCAD", () => {
     const detail = (await artiklar.get(`/materials/${s235.id}`)).json();
     expect(detail.editedFields).toEqual(["name", "physicalDensity", "tradeDensity"]);
     // The card's values beside the user's: densities as the column writes them, the rules' handelsdensitet.
+    // The card's credit, shown in the dialog.
+    expect(detail.freecadCard).toEqual({ file: "Metal/Steel/Steel-S235JR.FCMat", author: "M. Münch", license: "LGPL-2.0-or-later" });
     expect(detail.freecadValues).toMatchObject({
       name: "S235JR",
       materialNumber: "1.0037",
@@ -252,6 +254,7 @@ describe("Återställ till FreeCAD", () => {
     const s235 = await byNumber(artiklar, "1.0037");
     const own = (await artiklar.post("/materials", { name: "Eget stål", physicalDensity: 7.85 })).json();
     expect(own.freecadValues).toBeNull();
+    expect(own.freecadCard).toBeNull();
     const ownReset = await artiklar.post(`/materials/${own.id}/freecad-reset`, { fields: ["name"] });
     expect(ownReset.statusCode).toBe(400);
     expect(ownReset.json().code).toBe("material-not-freecad");
@@ -282,6 +285,8 @@ describe("Återställ till FreeCAD", () => {
     expect((await service([card]).get(row!.id)).freecadValues).toMatchObject({ name: "S355J2", tradeDensity: "7.8500" });
     const withoutCard = service([]);
     expect((await withoutCard.get(row!.id)).freecadValues).toBeNull();
+    expect((await service([card]).get(row!.id)).freecadCard).toEqual({ file: "Metal/Steel/Steel-S355J2.FCMat", author: null, license: "LGPL-2.0-or-later" });
+    expect((await withoutCard.get(row!.id)).freecadCard).toBeNull();
     await expect(withoutCard.resetToFreecad(row!.id, parsed(resetMaterialFreecadSchema, { fields: ["name"] }), null)).rejects.toThrow(
       MaterialFreecadCardMissingError
     );

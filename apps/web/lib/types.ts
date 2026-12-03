@@ -8194,6 +8194,8 @@ export interface MaterialDetail extends Material {
   // The FreeCAD card's value per editable field (Återställ till FreeCAD);
   // null for an own material or a card the data file no longer has.
   freecadValues: Record<MaterialEditableField, string | null> | null;
+  // The card's credit: file, author and license (SPDX id); null as above.
+  freecadCard: { file: string; author: string | null; license: string | null } | null;
 }
 
 export interface FreecadImportResult {

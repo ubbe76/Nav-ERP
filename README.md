@@ -878,6 +878,13 @@ fullständiga licenstexten (SPDX: `GPL-3.0-or-later`).
   under SIL Open Font License 1.1. Licenstexterna finns bredvid filerna
   ([`OFL-SpaceGrotesk.txt`](apps/web/app/fonts/OFL-SpaceGrotesk.txt),
   [`OFL-Figtree.txt`](apps/web/app/fonts/OFL-Figtree.txt)).
+- **FreeCADs materialbibliotek** — materialen som **Hämta från FreeCAD**
+  lägger in (`apps/api/src/modules/material/data/freecad-materials.ts`)
+  kommer ur materialkorten i [FreeCAD](https://www.freecad.org). Varje kort
+  används under sin egen licens — LGPL 2.0 eller 2.1 eller senare, CC BY
+  3.0, CC BY 4.0 eller CC BY-SA 4.0 — med sin upphovsperson. Förteckningen
+  över korten, licenserna och vad Nav ändrar finns i
+  [`licenses/FreeCAD-materials.md`](licenses/FreeCAD-materials.md).
 
 ## Historik
 

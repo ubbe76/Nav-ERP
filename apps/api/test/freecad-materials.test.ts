@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
@@ -10,6 +11,11 @@ import {
 import { AUSTENITIC_STAINLESS_NUMBERS, freecadTradeDensity } from "../src/modules/material/service/trade-density-rules.js";
 import { FREECAD_MATERIALS, FREECAD_SOURCE } from "../src/modules/material/data/freecad-materials.js";
 import { freecadImportValues } from "../src/modules/material/service/material.service.js";
+import {
+  FREECAD_ATTRIBUTION_PATH,
+  FREECAD_CARD_LICENSES,
+  freecadAttributionMarkdown,
+} from "../src/modules/material/service/freecad-attribution.js";
 
 // FreeCAD's material cards → the bundled data file → the import's values.
 // The cards here are made up in FreeCAD's format (YAML despite .FCMat),
@@ -190,5 +196,38 @@ describe("the bundled data file", () => {
     expect(values.get("1.6582")?.tradeDensity).toBeNull();
     expect(values.get("A97075")).toMatchObject({ record: { physicalDensity: 2.81 }, tradeDensity: null });
     expect(values.get("A96061")?.tradeDensity).toBe(2.7);
+  });
+
+  it("is credited in licenses/FreeCAD-materials.md as the generator writes it: every card, author and license with its link", () => {
+    const onDisk = readFileSync(new URL(`../../../${FREECAD_ATTRIBUTION_PATH}`, import.meta.url), "utf8");
+    // Regenerate with `npm run generate:freecad-materials -w apps/api -- --attribution`.
+    expect(onDisk).toBe(freecadAttributionMarkdown(FREECAD_MATERIALS, FREECAD_SOURCE));
+    for (const material of FREECAD_MATERIALS) {
+      // A license FreeCAD starts using needs a name and a link in FREECAD_CARD_LICENSES.
+      expect(Object.keys(FREECAD_CARD_LICENSES)).toContain(material.license);
+      expect(onDisk).toContain(`[${material.file}](https://github.com/FreeCAD/FreeCAD/blob/${FREECAD_SOURCE.commit}/`);
+    }
+    for (const { url } of Object.values(FREECAD_CARD_LICENSES)) expect(onDisk).toContain(url);
+    expect(onDisk).toContain("| X5CrNi18-10 |");
+    expect(onDisk).toContain("| M. Münch | LGPL 2.0 eller senare |");
+  });
+});
+
+describe("the credit (freecad-attribution.ts)", () => {
+  it("counts the cards per license, escapes the table and says when a card has no author or license", () => {
+    const text = freecadAttributionMarkdown(
+      [
+        { ...FREECAD_MATERIALS[0]!, name: "A | B", file: "Metal/Steel/Ett kort.FCMat", author: null, license: "CC-BY-3.0" },
+        { ...FREECAD_MATERIALS[0]!, name: "C", file: "Metal/Steel/C.FCMat", author: "N. N.", license: null },
+      ],
+      { commit: "abc", date: "2026-12-01" }
+    );
+    expect(text).toContain("| [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | 1 |");
+    expect(text).toContain("| ej angiven | 1 |");
+    expect(text).toContain(
+      "| A \\| B | [Metal/Steel/Ett kort.FCMat](https://github.com/FreeCAD/FreeCAD/blob/abc/src/Mod/Material/Resources/Materials/Standard/Metal/Steel/Ett%20kort.FCMat) | ej angiven | CC BY 3.0 |"
+    );
+    expect(text).toContain("| C | [Metal/Steel/C.FCMat]");
+    expect(text).toContain("| N. N. | ej angiven |");
   });
 });
