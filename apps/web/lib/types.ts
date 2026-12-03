@@ -5990,6 +5990,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   updated: "Ändrad",
   corrected: "Rättad",
   markups_changed: "Påslag ändrade",
+  // Navs materiallista (0244); the FreeCAD labels name the rows written
+  // before it replaced FreeCAD's library.
+  library_imported: "Hämtat från Navs materiallista",
+  library_reset: "Återställt till Navs materiallista",
   freecad_imported: "Hämtat från FreeCAD",
   freecad_reset: "Återställt till FreeCAD",
   supplier_density_set: "Leverantörens handelsdensitet satt",
@@ -8182,14 +8186,15 @@ export interface Material {
   standardCode: string | null;
   // Andra beteckningar, in the user's order.
   designations: MaterialDesignation[];
-  // FreeCAD's KindOfMaterial — read only.
+  // The list's kind (Konstruktionsstål, Austenitiskt …) — read only.
   kindOfMaterial: string | null;
   category: string | null;
   // kg/dm³ as the column returns it ("7.8500"), null = not set.
   physicalDensity: string | null;
   tradeDensity: string | null;
-  source: "freecad" | "own";
-  freecadUuid: string | null;
+  // "library" = from Navs materiallista (libraryId = the entry's id).
+  source: "library" | "own";
+  libraryId: string | null;
   editedFields: MaterialEditableField[];
   active: boolean;
   supplierCount: number;
@@ -8206,19 +8211,21 @@ export interface MaterialSupplierDensity {
 
 export interface MaterialDetail extends Material {
   supplierDensities: MaterialSupplierDensity[];
-  // The FreeCAD card's value per editable field (Återställ till FreeCAD);
-  // null for an own material or a card the data file no longer has.
-  // Designations: Nav's starting set for the card.
-  freecadValues: (Record<Exclude<MaterialEditableField, "designations">, string | null> & { designations: MaterialDesignation[] }) | null;
-  // The card's credit: file, author and license (SPDX id); null as above.
-  freecadCard: { file: string; author: string | null; license: string | null } | null;
+  // The list entry's value per editable field (Återställ); null for an own
+  // material or one the list no longer has.
+  libraryValues: (Record<Exclude<MaterialEditableField, "designations">, string | null> & { designations: MaterialDesignation[] }) | null;
 }
 
-export interface FreecadImportResult {
-  cards: number;
+// POST /materials/library-import — Hämta Navs materiallista.
+export interface MaterialLibraryImportResult {
+  materials: number;
   created: number;
   updated: number;
   unchanged: number;
   keptEdited: number;
-  source: { commit: string; date: string };
+  // Rows from FreeCAD's library the list does not have: removed (unused and
+  // unchanged) or made own materials.
+  removed: number;
+  released: number;
+  version: string;
 }

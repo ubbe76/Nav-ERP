@@ -9,13 +9,13 @@ import {
   type MaterialEditableField,
 } from "@navet/shared";
 import { listSortOrder } from "../../system/repository/list-sort.js";
-import type { FreecadMaterialRecord } from "../service/freecad-cards.js";
+import type { MaterialLibraryEntry } from "../service/material-library.js";
 
-// Material och densitet (2026-12-02). Two writers touch a FreeCAD material:
-// the user (PATCH) and the import (Hämta från FreeCAD). Both lock the row
-// FOR UPDATE, so a PATCH that marks a field as edited and an import that
-// would write it are ordered — the import reads edited_fields under the lock
-// and never writes a field listed there.
+// Material och densitet (2026-12-02). Two writers touch a material from Navs
+// materiallista: the user (PATCH) and the import (Hämta Navs materiallista).
+// Both lock the row FOR UPDATE, so a PATCH that marks a field as edited and
+// an import that would write it are ordered — the import reads
+// edited_fields under the lock and never writes a field listed there.
 
 export type MaterialRow = typeof materials.$inferSelect;
 export type MaterialListRow = MaterialRow & { supplierCount: number; articleCount: number };
@@ -34,37 +34,40 @@ export interface SupplierDensityRow {
   tradeDensity: string;
 }
 
-// The import's values for one card (trade density from the rules, the
-// designations from Nav's starting set).
-export interface FreecadMaterialValues {
-  record: FreecadMaterialRecord;
+// The import's values for one list entry (the handelsdensitet from Nav's
+// rules, trade-density-rules.ts).
+export interface LibraryMaterialValues {
+  entry: MaterialLibraryEntry;
   tradeDensity: number | null;
-  designations: MaterialDesignation[];
 }
 
-export interface FreecadImportCounts {
+// What Hämta Navs materiallista did. removed/released name the rows from an
+// earlier list (FreeCAD's library before 0244) that this one does not have.
+export interface LibraryImportOutcome {
   created: number;
   updated: number;
   unchanged: number;
   keptEdited: number;
+  removed: string[];
+  released: string[];
 }
 
 type FieldValue = string | number | null | undefined | readonly MaterialDesignation[];
 
-export type FreecadCardValues = {
+export type LibraryEntryValues = {
   [F in MaterialEditableField]: F extends "designations" ? MaterialDesignation[] : string | number | null;
 };
 
-// The card's value per editable field — what Hämta från FreeCAD writes and
-// Återställ till FreeCAD writes back (one rule for both).
-export function freecadCardValues({ record, tradeDensity, designations }: FreecadMaterialValues): FreecadCardValues {
+// The list entry's value per editable field — what Hämta Navs materiallista
+// writes and Återställ writes back (one rule for both).
+export function libraryEntryValues({ entry, tradeDensity }: LibraryMaterialValues): LibraryEntryValues {
   return {
-    name: record.name,
-    materialNumber: record.materialNumber,
-    standardCode: record.standardCode,
-    designations,
-    category: record.category,
-    physicalDensity: record.physicalDensity,
+    name: entry.name,
+    materialNumber: entry.materialNumber,
+    standardCode: entry.standardCode,
+    designations: entry.designations.map((d) => ({ standard: d.standard, designation: d.designation })),
+    category: entry.category,
+    physicalDensity: entry.physicalDensity,
     tradeDensity,
   };
 }
@@ -92,7 +95,7 @@ function densityColumn(value: number | null | undefined): string | null | undefi
 }
 
 // One editable field's value into the row's columns (PATCH, the import and
-// Återställ till FreeCAD write the same way).
+// Återställ write the same way).
 function setField(set: Partial<typeof materials.$inferInsert>, field: MaterialEditableField, value: FieldValue): void {
   if (field === "designations") set.designations = designationsColumn(value);
   else if (field === "physicalDensity" || field === "tradeDensity") set[field] = densityColumn(value == null ? null : Number(value));
@@ -131,8 +134,8 @@ export function createMaterialRepository(db: Db) {
       );
     }
     if (query.category) conditions.push(eq(materials.category, query.category));
-    if (query.source === "freecad") conditions.push(isNotNull(materials.freecadUuid));
-    if (query.source === "own") conditions.push(isNull(materials.freecadUuid));
+    if (query.source === "library") conditions.push(isNotNull(materials.libraryId));
+    if (query.source === "own") conditions.push(isNull(materials.libraryId));
     if (!query.includeInactive) conditions.push(eq(materials.active, true));
     return and(...conditions);
   }
@@ -220,9 +223,10 @@ export function createMaterialRepository(db: Db) {
       return row!;
     },
 
-    // The patch's fields that differ from the row are written; on a FreeCAD
-    // material each such editable field joins edited_fields (the import keeps
-    // its hands off it from then on). Null when the material does not exist.
+    // The patch's fields that differ from the row are written; on a material
+    // from the list each such editable field joins edited_fields (the import
+    // keeps its hands off it from then on). Null when the material does not
+    // exist.
     async update(
       id: string,
       patch: Partial<Record<MaterialEditableField, FieldValue>> & { active?: boolean }
@@ -238,7 +242,7 @@ export function createMaterialRepository(db: Db) {
         const set: Partial<typeof materials.$inferInsert> = { updatedAt: new Date() };
         for (const field of changedFields) setField(set, field, patch[field]);
         if (activeChanged) set.active = patch.active;
-        if (existing.freecadUuid && changedFields.length > 0) {
+        if (existing.libraryId && changedFields.length > 0) {
           set.editedFields = [...new Set([...existing.editedFields, ...changedFields])].sort();
         }
         const [after] = await tx.update(materials).set(set).where(eq(materials.id, id)).returning();
@@ -246,27 +250,27 @@ export function createMaterialRepository(db: Db) {
       });
     },
 
-    // Återställ till FreeCAD: each listed field gets the card's value (written
-    // only where it differs) and leaves edited_fields — the next import keeps
-    // it in step with the card again. The row is locked FOR UPDATE like PATCH
-    // and the import, so a PATCH that marks the field again is ordered with
-    // it. "not-freecad" = an own material (or a different card under the
+    // Återställ: each listed field gets the list's value (written only where
+    // it differs) and leaves edited_fields — the next import keeps it in step
+    // with the list again. The row is locked FOR UPDATE like PATCH and the
+    // import, so a PATCH that marks the field again is ordered with it.
+    // "not-in-library" = an own material (or a different entry under the
     // lock); null = no such material.
-    async resetToFreecad(
+    async resetToLibrary(
       id: string,
-      freecadUuid: string,
-      card: Record<MaterialEditableField, FieldValue>,
+      libraryId: string,
+      values: Record<MaterialEditableField, FieldValue>,
       fields: readonly MaterialEditableField[]
-    ): Promise<{ before: MaterialRow; after: MaterialRow; changed: string[] } | "not-freecad" | null> {
+    ): Promise<{ before: MaterialRow; after: MaterialRow; changed: string[] } | "not-in-library" | null> {
       return db.transaction(async (tx) => {
         const [existing] = await tx.select().from(materials).where(eq(materials.id, id)).for("update");
         if (!existing) return null;
-        if (existing.freecadUuid !== freecadUuid) return "not-freecad";
+        if (existing.libraryId !== libraryId) return "not-in-library";
         const set: Partial<typeof materials.$inferInsert> = {};
         const changed: string[] = [];
         for (const field of fields) {
-          if (sameValue(field, existing[field], card[field])) continue;
-          setField(set, field, card[field]);
+          if (sameValue(field, existing[field], values[field])) continue;
+          setField(set, field, values[field]);
           changed.push(field);
         }
         const editedFields = existing.editedFields.filter((field) => !fields.includes(field as MaterialEditableField));
@@ -434,38 +438,45 @@ export function createMaterialRepository(db: Db) {
         .where(and(inArray(articles.id, [...articleIds]), isNotNull(articles.profile)));
     },
 
-    // Hämta från FreeCAD: upsert on the card's UUID in ONE transaction under
-    // an advisory lock (two clicks run one after the other). A new card is
-    // inserted; an existing one gets the card's value for every field no
-    // user has changed, and only fields that differ are written — a second
-    // run on the same data writes nothing. kind_of_material is the import's
-    // alone. A FreeCAD material a user deleted comes back on the next run
-    // (the card is still there; deactivate it to hide it).
-    async importFreecad(cards: FreecadMaterialValues[]): Promise<FreecadImportCounts> {
+    // Hämta Navs materiallista: upsert on the entry's id in ONE transaction
+    // under an advisory lock (two clicks run one after the other). A new
+    // entry is inserted; an existing row gets the list's value for every
+    // field no user has changed, and only fields that differ are written — a
+    // second run on the same list writes nothing. kind_of_material is the
+    // import's alone. A material from the list a user deleted comes back on
+    // the next run (deactivate it to hide it).
+    //
+    // A row whose entry the list does not have (FreeCAD's cards before 0244,
+    // or an entry dropped later) is removed when nothing uses it — no
+    // article, no supplier density — and no one has changed it; otherwise it
+    // becomes an own material (library_id, edited_fields and the kind
+    // cleared). Every row with a library_id is locked FOR UPDATE (id order)
+    // before the uses are counted in a later statement: an article or a
+    // supplier density being given the material holds it FOR KEY SHARE until
+    // it commits, so the count sees it, and one that comes later waits.
+    async importLibrary(entries: readonly LibraryMaterialValues[]): Promise<LibraryImportOutcome> {
       return db.transaction(async (tx) => {
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('materials_freecad_import'))`);
-        const uuids = cards.map((c) => c.record.uuid);
-        const existing = uuids.length
-          ? await tx.select().from(materials).where(inArray(materials.freecadUuid, uuids)).orderBy(asc(materials.id)).for("update")
-          : [];
-        const byUuid = new Map(existing.map((row) => [row.freecadUuid!, row]));
-        const counts: FreecadImportCounts = { created: 0, updated: 0, unchanged: 0, keptEdited: 0 };
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('materials_library_import'))`);
+        const existing = await tx.select().from(materials).where(isNotNull(materials.libraryId)).orderBy(asc(materials.id)).for("update");
+        const byLibraryId = new Map(existing.map((row) => [row.libraryId!, row]));
+        const entryIds = new Set(entries.map((values) => values.entry.id));
+        const outcome: LibraryImportOutcome = { created: 0, updated: 0, unchanged: 0, keptEdited: 0, removed: [], released: [] };
         const inserts: (typeof materials.$inferInsert)[] = [];
-        for (const card of cards) {
-          const { record, tradeDensity, designations } = card;
-          const desired: Record<MaterialEditableField, FieldValue> = freecadCardValues(card);
-          const row = byUuid.get(record.uuid);
+        for (const values of entries) {
+          const { entry } = values;
+          const desired: Record<MaterialEditableField, FieldValue> = libraryEntryValues(values);
+          const row = byLibraryId.get(entry.id);
           if (!row) {
             inserts.push({
-              name: record.name,
-              materialNumber: record.materialNumber,
-              standardCode: record.standardCode,
-              designations: designationsColumn(designations),
-              kindOfMaterial: record.kindOfMaterial,
-              category: record.category,
-              physicalDensity: densityColumn(record.physicalDensity),
-              tradeDensity: densityColumn(tradeDensity),
-              freecadUuid: record.uuid,
+              name: entry.name,
+              materialNumber: entry.materialNumber,
+              standardCode: entry.standardCode,
+              designations: designationsColumn(desired.designations),
+              kindOfMaterial: entry.kind,
+              category: entry.category,
+              physicalDensity: densityColumn(entry.physicalDensity),
+              tradeDensity: densityColumn(values.tradeDensity),
+              libraryId: entry.id,
             });
             continue;
           }
@@ -480,23 +491,49 @@ export function createMaterialRepository(db: Db) {
             }
             setField(set, field, desired[field]);
           }
-          if (!sameValue("kindOfMaterial", row.kindOfMaterial, record.kindOfMaterial)) set.kindOfMaterial = record.kindOfMaterial;
-          if (keptEdited) counts.keptEdited += 1;
+          if (!sameValue("kindOfMaterial", row.kindOfMaterial, entry.kind)) set.kindOfMaterial = entry.kind;
+          if (keptEdited) outcome.keptEdited += 1;
           if (Object.keys(set).length === 0) {
-            counts.unchanged += 1;
+            outcome.unchanged += 1;
             continue;
           }
           await tx
             .update(materials)
             .set({ ...set, updatedAt: new Date() })
             .where(eq(materials.id, row.id));
-          counts.updated += 1;
+          outcome.updated += 1;
         }
+
+        const leftovers = existing.filter((row) => !entryIds.has(row.libraryId!));
+        if (leftovers.length > 0) {
+          const ids = leftovers.map((row) => row.id);
+          const used = new Set<string>();
+          const articleUses = await tx.selectDistinct({ id: articles.materialId }).from(articles).where(inArray(articles.materialId, ids));
+          const supplierUses = await tx
+            .selectDistinct({ id: materialSupplierDensities.materialId })
+            .from(materialSupplierDensities)
+            .where(inArray(materialSupplierDensities.materialId, ids));
+          for (const use of [...articleUses, ...supplierUses]) if (use.id) used.add(use.id);
+          const removable = leftovers.filter((row) => row.editedFields.length === 0 && !used.has(row.id));
+          const kept = leftovers.filter((row) => !removable.includes(row));
+          if (removable.length > 0) {
+            await tx.delete(materials).where(inArray(materials.id, removable.map((row) => row.id)));
+          }
+          if (kept.length > 0) {
+            await tx
+              .update(materials)
+              .set({ libraryId: null, editedFields: [], kindOfMaterial: null, updatedAt: new Date() })
+              .where(inArray(materials.id, kept.map((row) => row.id)));
+          }
+          outcome.removed = removable.map((row) => row.name).sort((a, b) => a.localeCompare(b, "sv"));
+          outcome.released = kept.map((row) => row.name).sort((a, b) => a.localeCompare(b, "sv"));
+        }
+
         if (inserts.length > 0) {
           await tx.insert(materials).values(inserts);
-          counts.created = inserts.length;
+          outcome.created = inserts.length;
         }
-        return counts;
+        return outcome;
       });
     },
   };

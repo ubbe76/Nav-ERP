@@ -66,6 +66,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   updated: "Ändrad",
   corrected: "Rättad",
   markups_changed: "Påslag ändrade",
+  // Navs materiallista (0244); the FreeCAD labels name the rows written
+  // before it replaced FreeCAD's library.
+  library_imported: "Hämtat från Navs materiallista",
+  library_reset: "Återställt till Navs materiallista",
   freecad_imported: "Hämtat från FreeCAD",
   supplier_density_set: "Leverantörens handelsdensitet satt",
   supplier_density_removed: "Leverantörens handelsdensitet borttagen",

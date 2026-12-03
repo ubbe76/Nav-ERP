@@ -4,34 +4,33 @@ import {
   resolveDensity,
   type ArticleTradeWeight,
   type CreateMaterialInput,
-  type FreecadImportResult,
   type ListMaterialsQuery,
-  type MaterialDesignation,
   type MaterialDensityQuery,
   type MaterialDensityView,
   type MaterialDetailView,
   type MaterialEditableField,
-  type MaterialFreecadValues,
+  type MaterialLibraryImportResult,
+  type MaterialLibraryValues,
   type MaterialView,
-  type ResetMaterialFreecadInput,
+  type ResetMaterialLibraryInput,
   type UpdateMaterialInput,
 } from "@navet/shared";
 import type { AuditWriter } from "../../system/repository/audit.repository.js";
-import { FREECAD_MATERIALS, FREECAD_SOURCE } from "../data/freecad-materials.js";
-import { FREECAD_MATERIAL_DESIGNATIONS } from "../data/material-designations.js";
+import { MATERIAL_LIBRARY, MATERIAL_LIBRARY_VERSION } from "../data/material-library.js";
 import {
-  freecadCardValues,
-  type FreecadCardValues,
+  libraryEntryValues,
+  type LibraryEntryValues,
+  type LibraryMaterialValues,
   type MaterialListRow,
   type MaterialRepository,
   type MaterialRow,
   type SupplierDensityRow,
 } from "../repository/material.repository.js";
-import type { FreecadMaterialRecord } from "./freecad-cards.js";
-import { freecadTradeDensity } from "./trade-density-rules.js";
+import type { MaterialLibraryEntry } from "./material-library.js";
+import { libraryTradeDensity } from "./trade-density-rules.js";
 
 // Material och densitet (2026-12-02): the register, the supplier's own
-// handelsdensitet, the density lookup and the FreeCAD import. Rules in
+// handelsdensitet, the density lookup and Hämta Navs materiallista. Rules in
 // .claude/rules/material.md.
 
 export class MaterialNotFoundError extends Error {
@@ -73,31 +72,32 @@ export class MaterialReplacementInvalidError extends Error {
   }
 }
 
-// Återställ till FreeCAD on an own material.
-export class MaterialNotFreecadError extends Error {
+// Återställ on an own material.
+export class MaterialNotInLibraryError extends Error {
   constructor() {
-    super("Materialet är ett eget material och kommer inte från FreeCAD.");
-    this.name = "MaterialNotFreecadError";
+    super("Materialet är ett eget material och finns inte i Navs materiallista.");
+    this.name = "MaterialNotInLibraryError";
   }
 }
 
-// The material's FreeCAD card is not in the bundled data file any more.
-export class MaterialFreecadCardMissingError extends Error {
+// The material's entry is not in Navs materiallista any more (the next
+// import removes the material or makes it an own one).
+export class MaterialLibraryEntryMissingError extends Error {
   constructor() {
-    super("FreeCAD-kortet för materialet finns inte längre i Navs materialdata — ändra fältet för hand i stället.");
-    this.name = "MaterialFreecadCardMissingError";
+    super("Materialet finns inte längre i Navs materiallista — ändra fältet för hand i stället.");
+    this.name = "MaterialLibraryEntryMissingError";
   }
 }
 
 // As the detail view carries them: densities as the column writes them.
-function freecadValuesView(values: FreecadCardValues): MaterialFreecadValues {
+function libraryValuesView(values: LibraryEntryValues): MaterialLibraryValues {
   return Object.fromEntries(
     MATERIAL_EDITABLE_FIELDS.map((field) => {
       const value = values[field];
       if (value === null || Array.isArray(value)) return [field, value];
       return [field, typeof value === "number" ? value.toFixed(4) : value];
     })
-  ) as MaterialFreecadValues;
+  ) as MaterialLibraryValues;
 }
 
 export function materialView(row: MaterialListRow): MaterialView {
@@ -111,8 +111,8 @@ export function materialView(row: MaterialListRow): MaterialView {
     category: row.category,
     physicalDensity: row.physicalDensity,
     tradeDensity: row.tradeDensity,
-    source: row.freecadUuid ? "freecad" : "own",
-    freecadUuid: row.freecadUuid,
+    source: row.libraryId ? "library" : "own",
+    libraryId: row.libraryId,
     editedFields: row.editedFields as MaterialEditableField[],
     active: row.active,
     supplierCount: row.supplierCount,
@@ -124,45 +124,25 @@ function auditFields(row: MaterialRow, fields: string[]): Record<string, unknown
   return Object.fromEntries(fields.map((field) => [field, row[field as keyof MaterialRow] ?? null]));
 }
 
-// Nav's starting set of Andra beteckningar per FreeCAD card file.
-export type MaterialDesignationTable = Readonly<Record<string, readonly MaterialDesignation[]>>;
-
-// The import's values for each bundled card: the card itself plus the
-// handelsdensitet the rules give it (null = left empty) and Nav's starting
-// set of designations for it (empty = none).
-export function freecadImportValues(records: readonly FreecadMaterialRecord[], designations: MaterialDesignationTable = FREECAD_MATERIAL_DESIGNATIONS) {
-  return records.map((record) => ({
-    record,
-    tradeDensity: freecadTradeDensity({
-      category: record.category,
-      kindOfMaterial: record.kindOfMaterial,
-      materialNumber: record.materialNumber,
-      physicalDensity: record.physicalDensity,
-    }),
-    designations: (designations[record.file] ?? []).map((d) => ({ standard: d.standard, designation: d.designation })),
-  }));
+// The import's values for each list entry: the entry plus the
+// handelsdensitet Nav's rules give it (null = left empty).
+export function libraryImportValues(entries: readonly MaterialLibraryEntry[]): LibraryMaterialValues[] {
+  return entries.map((entry) => ({ entry, tradeDensity: libraryTradeDensity(entry) }));
 }
 
-export function createMaterialService(
-  repo: MaterialRepository,
-  audit: AuditWriter,
-  cards: readonly FreecadMaterialRecord[] = FREECAD_MATERIALS,
-  designations: MaterialDesignationTable = FREECAD_MATERIAL_DESIGNATIONS
-) {
-  // The bundled cards by UUID, with the handelsdensitet the rules give and
-  // the starting set of designations.
-  const cardValues = freecadImportValues(cards, designations);
-  const cardsByUuid = new Map(cardValues.map((values) => [values.record.uuid, values]));
+export function createMaterialService(repo: MaterialRepository, audit: AuditWriter, library: readonly MaterialLibraryEntry[] = MATERIAL_LIBRARY) {
+  // The list's entries by id, with the handelsdensitet the rules give.
+  const entryValues = libraryImportValues(library);
+  const entriesById = new Map(entryValues.map((values) => [values.entry.id, values]));
 
   async function detail(id: string): Promise<MaterialDetailView> {
     const found = await repo.findById(id);
     if (!found) throw new MaterialNotFoundError(id);
-    const card = found.material.freecadUuid ? cardsByUuid.get(found.material.freecadUuid) : undefined;
+    const entry = found.material.libraryId ? entriesById.get(found.material.libraryId) : undefined;
     return {
       ...materialView(found.material),
       supplierDensities: found.supplierDensities.map(supplierDensityView),
-      freecadValues: card ? freecadValuesView(freecadCardValues(card)) : null,
-      freecadCard: card ? { file: card.record.file, author: card.record.author, license: card.record.license } : null,
+      libraryValues: entry ? libraryValuesView(libraryEntryValues(entry)) : null,
     };
   }
 
@@ -205,24 +185,24 @@ export function createMaterialService(
       return detail(id);
     },
 
-    // Återställ till FreeCAD: the fields get the card's value back and leave
+    // Återställ: the fields get the list's value back and leave
     // edited_fields. Audited only when a value changed or a mark was lifted.
-    async resetToFreecad(id: string, input: ResetMaterialFreecadInput, userId: string | null): Promise<MaterialDetailView> {
+    async resetToLibrary(id: string, input: ResetMaterialLibraryInput, userId: string | null): Promise<MaterialDetailView> {
       const found = await repo.findById(id);
       if (!found) throw new MaterialNotFoundError(id);
-      const uuid = found.material.freecadUuid;
-      if (!uuid) throw new MaterialNotFreecadError();
-      const card = cardsByUuid.get(uuid);
-      if (!card) throw new MaterialFreecadCardMissingError();
-      const result = await repo.resetToFreecad(id, uuid, freecadCardValues(card), input.fields);
+      const libraryId = found.material.libraryId;
+      if (!libraryId) throw new MaterialNotInLibraryError();
+      const entry = entriesById.get(libraryId);
+      if (!entry) throw new MaterialLibraryEntryMissingError();
+      const result = await repo.resetToLibrary(id, libraryId, libraryEntryValues(entry), input.fields);
       if (result === null) throw new MaterialNotFoundError(id);
-      if (result === "not-freecad") throw new MaterialNotFreecadError();
+      if (result === "not-in-library") throw new MaterialNotInLibraryError();
       const unmarked = input.fields.filter((field) => result.before.editedFields.includes(field));
       if (result.changed.length > 0 || unmarked.length > 0) {
         await audit.log({
           entityType: "material",
           entityId: result.after.name,
-          action: "freecad_reset",
+          action: "library_reset",
           detail: {
             fields: input.fields,
             before: auditFields(result.before, result.changed),
@@ -325,19 +305,40 @@ export function createMaterialService(
       return result;
     },
 
-    // Hämta från FreeCAD — idempotent; a field a user has changed is kept.
-    async importFreecad(userId: string | null): Promise<FreecadImportResult> {
-      const counts = await repo.importFreecad(cardValues);
-      if (counts.created + counts.updated > 0) {
+    // Hämta Navs materiallista — idempotent; a field a user has changed is
+    // kept. Audited when anything was written, with the names of the rows
+    // from an earlier list that were removed or made own materials.
+    async importLibrary(userId: string | null): Promise<MaterialLibraryImportResult> {
+      const outcome = await repo.importLibrary(entryValues);
+      const removed = outcome.removed.length;
+      const released = outcome.released.length;
+      if (outcome.created + outcome.updated + removed + released > 0) {
         await audit.log({
           entityType: "material",
-          entityId: "FreeCAD",
-          action: "freecad_imported",
-          detail: { ...counts, commit: FREECAD_SOURCE.commit },
+          entityId: "Navs materiallista",
+          action: "library_imported",
+          detail: {
+            created: outcome.created,
+            updated: outcome.updated,
+            unchanged: outcome.unchanged,
+            keptEdited: outcome.keptEdited,
+            ...(removed > 0 ? { removed: outcome.removed } : {}),
+            ...(released > 0 ? { released: outcome.released } : {}),
+            version: MATERIAL_LIBRARY_VERSION,
+          },
           userId,
         });
       }
-      return { cards: cards.length, ...counts, source: { commit: FREECAD_SOURCE.commit, date: FREECAD_SOURCE.date } };
+      return {
+        materials: library.length,
+        created: outcome.created,
+        updated: outcome.updated,
+        unchanged: outcome.unchanged,
+        keptEdited: outcome.keptEdited,
+        removed,
+        released,
+        version: MATERIAL_LIBRARY_VERSION,
+      };
     },
   };
 }

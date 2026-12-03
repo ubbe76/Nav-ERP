@@ -7,19 +7,20 @@ import { createAuthRepository } from "../src/modules/auth/repository/auth.reposi
 import { createAuthService } from "../src/modules/auth/service/auth.service.js";
 import { createAuditRepository } from "../src/modules/system/repository/audit.repository.js";
 import { createMaterialRepository } from "../src/modules/material/repository/material.repository.js";
-import { createMaterialService, MaterialFreecadCardMissingError } from "../src/modules/material/service/material.service.js";
-import { materialDesignationsSchema, resetMaterialFreecadSchema } from "@navet/shared";
+import { createMaterialService, MaterialLibraryEntryMissingError } from "../src/modules/material/service/material.service.js";
+import { resetMaterialLibrarySchema } from "@navet/shared";
 import { parsed } from "./helpers/parsed.js";
-import type { FreecadMaterialRecord } from "../src/modules/material/service/freecad-cards.js";
-import { FREECAD_MATERIALS } from "../src/modules/material/data/freecad-materials.js";
-import { FREECAD_MATERIAL_DESIGNATIONS } from "../src/modules/material/data/material-designations.js";
+import type { MaterialLibraryEntry } from "../src/modules/material/service/material-library.js";
+import { MATERIAL_LIBRARY, MATERIAL_LIBRARY_VERSION } from "../src/modules/material/data/material-library.js";
 
-// Material och densitet through the real app: the register, the FreeCAD
-// import (idempotent, never over a user's change — also when the change
-// commits while the import waits for the row), the supplier's
+// Material och densitet through the real app: the register, Hämta Navs
+// materiallista (idempotent, never over a user's change — also when the
+// change commits while the import waits for the row — and the rows from
+// FreeCAD's library it does not take over, 0244), the supplier's
 // handelsdensitet and the lookup, permissions, validation, Vikt per meter
 // on the article, the article's material and form (0242) with the delete
 // that moves the articles to a replacement, and Andra beteckningar (0243).
+// The bundled list's own checks: material-library.test.ts.
 
 const authService = createAuthService(createAuthRepository(db), "unused", createAuditRepository(db));
 const PASSWORD = "correcthorsebattery";
@@ -91,113 +92,133 @@ async function byNumber(client: ReturnType<typeof api>, number: string) {
   return res.json().rows.find((r: { materialNumber: string | null }) => r.materialNumber === number);
 }
 
-describe("Hämta från FreeCAD", () => {
-  it("creates every bundled card once; a second run writes nothing (idempotent) and logs nothing", async () => {
+// A bundled entry by its material number (the list is the data; the tests
+// read their expectations from it).
+function libraryEntry(materialNumber: string): MaterialLibraryEntry {
+  const entry = MATERIAL_LIBRARY.find((e) => e.materialNumber === materialNumber);
+  expect(entry, materialNumber).toBeDefined();
+  return entry!;
+}
+
+const density4 = (value: number) => value.toFixed(4);
+
+// An entry of the tests' own (the service takes its list).
+function ownEntry(patch: Partial<MaterialLibraryEntry> & Pick<MaterialLibraryEntry, "id">): MaterialLibraryEntry {
+  return {
+    name: "S275JR",
+    category: "Stål",
+    kind: "Konstruktionsstål",
+    materialNumber: "1.0044",
+    standardCode: "EN 10025-2",
+    physicalDensity: 7.85,
+    designations: [],
+    ...patch,
+  };
+}
+
+const serviceWith = (library: readonly MaterialLibraryEntry[]) => createMaterialService(createMaterialRepository(db), createAuditRepository(db), library);
+
+describe("Hämta Navs materiallista", () => {
+  it("creates every entry once; a second run writes nothing (idempotent) and logs nothing", async () => {
     const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
-    const first = await artiklar.post("/materials/freecad-import");
+    const first = await artiklar.post("/materials/library-import");
     expect(first.statusCode).toBe(200);
-    expect(first.json()).toMatchObject({ cards: FREECAD_MATERIALS.length, created: FREECAD_MATERIALS.length, updated: 0, unchanged: 0, keptEdited: 0 });
-    expect(first.json().source.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(first.json()).toEqual({
+      materials: MATERIAL_LIBRARY.length,
+      created: MATERIAL_LIBRARY.length,
+      updated: 0,
+      unchanged: 0,
+      keptEdited: 0,
+      removed: 0,
+      released: 0,
+      version: MATERIAL_LIBRARY_VERSION,
+    });
 
-    const second = await artiklar.post("/materials/freecad-import");
-    expect(second.json()).toMatchObject({ created: 0, updated: 0, unchanged: FREECAD_MATERIALS.length, keptEdited: 0 });
-    expect(await auditActions("freecad_imported")).toHaveLength(1);
+    const second = await artiklar.post("/materials/library-import");
+    expect(second.json()).toMatchObject({ created: 0, updated: 0, unchanged: MATERIAL_LIBRARY.length, keptEdited: 0 });
+    expect(await auditActions("library_imported")).toHaveLength(1);
 
-    // FreeCAD's density is the physical start value, the rules give the trade one.
+    // The list's facts in Swedish; the handelsdensitet is Nav's rule on top.
+    const stainless = libraryEntry("1.4301");
     expect(await byNumber(artiklar, "1.4301")).toMatchObject({
       name: "X5CrNi18-10",
-      category: "Metal/Steel",
-      kindOfMaterial: "Stainless steel",
-      physicalDensity: "7.8000",
+      category: "Rostfritt stål",
+      kindOfMaterial: "Austenitiskt",
+      physicalDensity: density4(stainless.physicalDensity),
       tradeDensity: "8.0000",
-      source: "freecad",
+      source: "library",
+      libraryId: stainless.id,
       editedFields: [],
-      // Nav's starting set (data/material-designations.ts), not the card's.
-      designations: [
-        { standard: "AISI", designation: "304" },
-        { standard: "UNS", designation: "S30400" },
-        { standard: "SS", designation: "2333" },
-      ],
+      designations: stainless.designations,
     });
-    // The search finds the FreeCAD material by its designation too.
+    // The search finds it by its designation too.
     expect((await artiklar.get("/materials?search=SS2333")).json().rows.map((r: { name: string }) => r.name)).toEqual(["X5CrNi18-10"]);
-    expect(await byNumber(artiklar, "1.0037")).toMatchObject({ name: "S235JR", physicalDensity: "7.8000", tradeDensity: "7.8500" });
-    expect(await byNumber(artiklar, "A97075")).toMatchObject({ physicalDensity: "2.8100", tradeDensity: null });
+    expect(await byNumber(artiklar, "1.0038")).toMatchObject({ name: "S235JR", category: "Stål", kindOfMaterial: "Konstruktionsstål", tradeDensity: "7.8500" });
+    const aw7075 = (await artiklar.get("/materials?search=EN%20AW-7075")).json().rows[0];
+    expect(aw7075).toMatchObject({ name: "EN AW-7075", category: "Aluminium", tradeDensity: null });
   });
 
-  it("never writes a field a user has changed; the others still follow the card", async () => {
+  it("never writes a field a user has changed; the others still follow the list", async () => {
     const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
-    await artiklar.post("/materials/freecad-import");
-    const s235 = await byNumber(artiklar, "1.0037");
+    await artiklar.post("/materials/library-import");
+    const s235 = await byNumber(artiklar, "1.0038");
     const stainless = await byNumber(artiklar, "1.4301");
 
-    // The user's own figures: a real density for S235JR, the trade density cleared on 1.4301.
-    const patched = await artiklar.patch(`/materials/${s235.id}`, { physicalDensity: 7.85, name: "S235JR+AR", tradeDensity: 7.85 });
+    // The user's own figures: a new name and density for S235JR, the trade density cleared on 1.4301.
+    const patched = await artiklar.patch(`/materials/${s235.id}`, { physicalDensity: 7.86, name: "S235JR+AR", tradeDensity: 7.85 });
     expect(patched.statusCode).toBe(200);
     // tradeDensity was already 7,85: not a change, not marked.
-    expect(patched.json()).toMatchObject({ name: "S235JR+AR", physicalDensity: "7.8500", editedFields: ["name", "physicalDensity"] });
+    expect(patched.json()).toMatchObject({ name: "S235JR+AR", physicalDensity: "7.8600", editedFields: ["name", "physicalDensity"] });
     expect((await artiklar.patch(`/materials/${stainless.id}`, { tradeDensity: null })).json().editedFields).toEqual(["tradeDensity"]);
 
-    const again = await artiklar.post("/materials/freecad-import");
+    const again = await artiklar.post("/materials/library-import");
     expect(again.json()).toMatchObject({ created: 0, updated: 0, keptEdited: 2 });
-    expect((await artiklar.get(`/materials/${s235.id}`)).json()).toMatchObject({ name: "S235JR+AR", physicalDensity: "7.8500", tradeDensity: "7.8500" });
-    expect((await artiklar.get(`/materials/${stainless.id}`)).json()).toMatchObject({ tradeDensity: null, physicalDensity: "7.8000" });
+    expect((await artiklar.get(`/materials/${s235.id}`)).json()).toMatchObject({ name: "S235JR+AR", physicalDensity: "7.8600", tradeDensity: "7.8500" });
+    expect((await artiklar.get(`/materials/${stainless.id}`)).json()).toMatchObject({
+      tradeDensity: null,
+      physicalDensity: density4(libraryEntry("1.4301").physicalDensity),
+    });
   });
 
-  it("updates the fields a new FreeCAD version changes, except the edited ones (service with its own cards)", async () => {
-    const card: FreecadMaterialRecord = {
-      uuid: "11111111-2222-4333-8444-555555555555",
-      name: "S275JR",
-      category: "Metal/Steel",
-      materialNumber: "1.0044",
-      standardCode: "EN 10025",
-      kindOfMaterial: "Mild steel",
-      physicalDensity: 7.8,
-      license: "LGPL-2.0-or-later",
-      author: null,
-      file: "Metal/Steel/Steel-S275JR.FCMat",
-    };
-    const service = (cards: FreecadMaterialRecord[]) => createMaterialService(createMaterialRepository(db), createAuditRepository(db), cards);
-    expect(await service([card]).importFreecad(null)).toMatchObject({ created: 1 });
-    const [row] = await db.select().from(materials).where(eq(materials.freecadUuid, card.uuid));
-    await service([card]).update(row!.id, { standardCode: "SS 14 13 06" }, null);
+  it("updates the fields a new list changes, except the edited ones (service with its own list)", async () => {
+    const entry = ownEntry({ id: "11111111-2222-4333-8444-555555555555", physicalDensity: 7.8 });
+    expect(await serviceWith([entry]).importLibrary(null)).toMatchObject({ created: 1 });
+    const [row] = await db.select().from(materials).where(eq(materials.libraryId, entry.id));
+    expect(row).toMatchObject({ kindOfMaterial: "Konstruktionsstål", tradeDensity: "7.8500", category: "Stål" });
+    await serviceWith([entry]).update(row!.id, { standardCode: "SS 14 13 06" }, null);
 
-    const next = { ...card, physicalDensity: 7.85, standardCode: "EN 10025-2", kindOfMaterial: "Structural steel" };
-    expect(await service([next]).importFreecad(null)).toMatchObject({ created: 0, updated: 1, unchanged: 0, keptEdited: 1 });
-    const [after] = await db.select().from(materials).where(eq(materials.freecadUuid, card.uuid));
-    expect(after).toMatchObject({ physicalDensity: "7.8500", standardCode: "SS 14 13 06", kindOfMaterial: "Structural steel", editedFields: ["standardCode"] });
+    const next = { ...entry, physicalDensity: 7.85, standardCode: "EN 10025-2:2019", kind: "Maskinstål" };
+    expect(await serviceWith([next]).importLibrary(null)).toMatchObject({ created: 0, updated: 1, unchanged: 0, keptEdited: 1 });
+    const [after] = await db.select().from(materials).where(eq(materials.libraryId, entry.id));
+    expect(after).toMatchObject({ physicalDensity: "7.8500", standardCode: "SS 14 13 06", kindOfMaterial: "Maskinstål", editedFields: ["standardCode"] });
   });
 
   it("an edit that commits while the import waits for the row is not overwritten (the import reads edited_fields under the lock)", async () => {
-    const card: FreecadMaterialRecord = {
-      uuid: "11111111-2222-4333-8444-666666666666",
-      name: "AlMg3",
-      category: "Metal/Aluminum",
-      materialNumber: "3.3535",
-      standardCode: null,
-      kindOfMaterial: "Aluminium",
+    const entry = ownEntry({
+      id: "11111111-2222-4333-8444-666666666666",
+      name: "EN AW-5754",
+      category: "Aluminium",
+      kind: "Al-Mg-legering",
+      materialNumber: null,
+      standardCode: "EN 573-3",
       physicalDensity: 2.66,
-      license: "LGPL-2.0-or-later",
-      author: null,
-      file: "Metal/Aluminum/AlMg3.FCMat",
-    };
-    const service = (cards: FreecadMaterialRecord[]) => createMaterialService(createMaterialRepository(db), createAuditRepository(db), cards);
-    await service([card]).importFreecad(null);
-    const [row] = await db.select().from(materials).where(eq(materials.freecadUuid, card.uuid));
+    });
+    await serviceWith([entry]).importLibrary(null);
+    const [row] = await db.select().from(materials).where(eq(materials.libraryId, entry.id));
 
     let release!: () => void;
     const mayCommit = new Promise<void>((resolve) => (release = resolve));
     let locked!: () => void;
     const isLocked = new Promise<void>((resolve) => (locked = resolve));
-    // A user's PATCH in flight: holds the row, then marks the density as edited.
+    // A user's PATCH in flight: holds the row, then marks the trade density as edited.
     const edit = db.transaction(async (tx) => {
       await tx.select().from(materials).where(eq(materials.id, row!.id)).for("update");
       locked();
       await mayCommit;
-      await tx.update(materials).set({ physicalDensity: "2.6600", tradeDensity: "2.6600", editedFields: ["tradeDensity"] }).where(eq(materials.id, row!.id));
+      await tx.update(materials).set({ tradeDensity: "2.6600", editedFields: ["tradeDensity"] }).where(eq(materials.id, row!.id));
     });
     await isLocked;
-    const importing = service([{ ...card, physicalDensity: 2.7 }]).importFreecad(null);
+    const importing = serviceWith([{ ...entry, physicalDensity: 2.67 }]).importLibrary(null);
     for (let i = 0; ; i++) {
       const [waiting] = await db.execute<{ n: number }>(
         sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
@@ -208,50 +229,102 @@ describe("Hämta från FreeCAD", () => {
     }
     release();
     await edit;
-    // The new card would give 2,70 as both densities; the trade one is the user's now.
+    // The rules would keep 2,70 as the trade density; it is the user's now.
     expect(await importing).toMatchObject({ updated: 1, keptEdited: 1 });
     const [after] = await db.select().from(materials).where(eq(materials.id, row!.id));
-    expect(after).toMatchObject({ physicalDensity: "2.7000", tradeDensity: "2.6600" });
+    expect(after).toMatchObject({ physicalDensity: "2.6700", tradeDensity: "2.6600" });
+  });
+
+  it("rows from FreeCAD's library the list does not have: removed when unused and unchanged, otherwise made own materials", async () => {
+    const kept = ownEntry({ id: "11111111-2222-4333-8444-000000000001", name: "S355J2", materialNumber: "1.0577" });
+    // As 0244 left them: FreeCAD's names, categories and kinds under library_id.
+    const freecadRow = (name: string, n: number, patch: Partial<typeof materials.$inferInsert> = {}) => ({
+      name,
+      category: "Metal/Steel",
+      kindOfMaterial: "Mild steel",
+      physicalDensity: "7.8000",
+      libraryId: `11111111-2222-4333-8444-00000000010${n}`,
+      ...patch,
+    });
+    await db.insert(materials).values([
+      freecadRow("S355J2G3", 0, { libraryId: kept.id }),
+      freecadRow("Concrete", 1, { category: "Aggregate", kindOfMaterial: null }),
+      freecadRow("Steel-Generic", 2, { active: false }),
+      freecadRow("St 37-2K", 3, { name: "St 37-2K (vår)", editedFields: ["name"] }),
+      freecadRow("St E 255", 4),
+      freecadRow("Copper-647", 5, { category: "Metal/Copper" }),
+    ]);
+    const byName = async (name: string) => (await db.select().from(materials).where(eq(materials.name, name)))[0]!;
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    const used = await byName("St E 255");
+    expect((await artiklar.post("/articles", { name: "Plåt", type: "purchased", materialId: used.id })).statusCode).toBe(201);
+    const trader = await supplier("5004", "Exempel Metall AB");
+    const supplied = await byName("Copper-647");
+    expect((await artiklar.put(`/materials/${supplied.id}/suppliers/${trader.id}`, { tradeDensity: 8.9 })).statusCode).toBe(200);
+
+    expect(await serviceWith([kept]).importLibrary(null)).toEqual({
+      materials: 1,
+      created: 0,
+      updated: 1,
+      unchanged: 0,
+      keptEdited: 0,
+      removed: 2,
+      released: 3,
+      version: MATERIAL_LIBRARY_VERSION,
+    });
+    // The taken-over card follows the list; the unused, unchanged ones are gone.
+    expect(await byName("S355J2")).toMatchObject({ libraryId: kept.id, category: "Stål", kindOfMaterial: "Konstruktionsstål", physicalDensity: "7.8500" });
+    expect((await db.select().from(materials)).map((m) => m.name).sort()).toEqual(["Copper-647", "S355J2", "St 37-2K (vår)", "St E 255"]);
+    // Changed, used by an article or with a supplier's density: own materials now, nothing else touched.
+    for (const name of ["Copper-647", "St 37-2K (vår)", "St E 255"]) {
+      expect(await byName(name), name).toMatchObject({ libraryId: null, editedFields: [], kindOfMaterial: null, physicalDensity: "7.8000" });
+    }
+    expect((await artiklar.get(`/materials/${supplied.id}`)).json()).toMatchObject({ source: "own", supplierDensities: [{ tradeDensity: "8.9000" }] });
+    const [logged] = await auditActions("library_imported");
+    expect(logged!.detail).toMatchObject({ updated: 1, removed: ["Concrete", "Steel-Generic"], released: ["Copper-647", "St 37-2K (vår)", "St E 255"] });
+
+    // Done once: the next run has nothing left to clear.
+    expect(await serviceWith([kept]).importLibrary(null)).toMatchObject({ unchanged: 1, removed: 0, released: 0 });
   });
 });
 
-describe("Återställ till FreeCAD", () => {
-  it("gives the listed fields the card's value back and lifts their mark; the import follows the card again", async () => {
+describe("Återställ (Navs materiallista)", () => {
+  it("gives the listed fields the list's value back and lifts their mark; the import follows the list again", async () => {
     const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
-    await artiklar.post("/materials/freecad-import");
-    const s235 = await byNumber(artiklar, "1.0037");
+    await artiklar.post("/materials/library-import");
+    const entry = libraryEntry("1.0038");
+    const s235 = await byNumber(artiklar, "1.0038");
     await artiklar.patch(`/materials/${s235.id}`, { name: "S235JR+AR", physicalDensity: 7.86, tradeDensity: 7.9 });
     const detail = (await artiklar.get(`/materials/${s235.id}`)).json();
     expect(detail.editedFields).toEqual(["name", "physicalDensity", "tradeDensity"]);
-    // The card's values beside the user's: densities as the column writes them, the rules' handelsdensitet.
-    // The card's credit, shown in the dialog.
-    expect(detail.freecadCard).toEqual({ file: "Metal/Steel/Steel-S235JR.FCMat", author: "M. Münch", license: "LGPL-2.0-or-later" });
-    expect(detail.freecadValues).toMatchObject({
+    // The list's values beside the user's: densities as the column writes them, the rules' handelsdensitet.
+    expect(detail.libraryValues).toMatchObject({
       name: "S235JR",
-      materialNumber: "1.0037",
-      category: "Metal/Steel",
-      physicalDensity: "7.8000",
+      materialNumber: "1.0038",
+      category: "Stål",
+      physicalDensity: density4(entry.physicalDensity),
       tradeDensity: "7.8500",
+      designations: entry.designations,
     });
 
-    const reset = await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields: ["name", "physicalDensity"] });
+    const reset = await artiklar.post(`/materials/${s235.id}/library-reset`, { fields: ["name", "physicalDensity"] });
     expect(reset.statusCode).toBe(200);
-    expect(reset.json()).toMatchObject({ name: "S235JR", physicalDensity: "7.8000", tradeDensity: "7.9000", editedFields: ["tradeDensity"] });
-    const logged = await auditActions("freecad_reset");
+    expect(reset.json()).toMatchObject({ name: "S235JR", physicalDensity: density4(entry.physicalDensity), tradeDensity: "7.9000", editedFields: ["tradeDensity"] });
+    const logged = await auditActions("library_reset");
     expect(logged).toHaveLength(1);
     expect(logged[0]!.detail).toEqual({
       fields: ["name", "physicalDensity"],
       before: { name: "S235JR+AR", physicalDensity: "7.8600" },
-      after: { name: "S235JR", physicalDensity: "7.8000" },
+      after: { name: "S235JR", physicalDensity: density4(entry.physicalDensity) },
     });
 
     // Only the trade density is still the user's.
-    expect((await artiklar.post("/materials/freecad-import")).json()).toMatchObject({ created: 0, updated: 0, keptEdited: 1 });
-    // A field that already is the card's: nothing written, nothing logged.
-    expect((await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields: ["name"] })).statusCode).toBe(200);
-    expect(await auditActions("freecad_reset")).toHaveLength(1);
+    expect((await artiklar.post("/materials/library-import")).json()).toMatchObject({ created: 0, updated: 0, keptEdited: 1 });
+    // A field that already is the list's: nothing written, nothing logged.
+    expect((await artiklar.post(`/materials/${s235.id}/library-reset`, { fields: ["name"] })).statusCode).toBe(200);
+    expect(await auditActions("library_reset")).toHaveLength(1);
     // The last one: back to the rules' 7,85, no marks left.
-    expect((await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields: ["tradeDensity"] })).json()).toMatchObject({
+    expect((await artiklar.post(`/materials/${s235.id}/library-reset`, { fields: ["tradeDensity"] })).json()).toMatchObject({
       tradeDensity: "7.8500",
       editedFields: [],
     });
@@ -259,45 +332,30 @@ describe("Återställ till FreeCAD", () => {
 
   it("refuses an own material (400), a bad field list (400), an unknown material (404) and Inköp (403)", async () => {
     const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
-    await artiklar.post("/materials/freecad-import");
-    const s235 = await byNumber(artiklar, "1.0037");
+    await artiklar.post("/materials/library-import");
+    const s235 = await byNumber(artiklar, "1.0038");
     const own = (await artiklar.post("/materials", { name: "Eget stål", physicalDensity: 7.85 })).json();
-    expect(own.freecadValues).toBeNull();
-    expect(own.freecadCard).toBeNull();
-    const ownReset = await artiklar.post(`/materials/${own.id}/freecad-reset`, { fields: ["name"] });
+    expect(own).toMatchObject({ source: "own", libraryId: null, libraryValues: null });
+    const ownReset = await artiklar.post(`/materials/${own.id}/library-reset`, { fields: ["name"] });
     expect(ownReset.statusCode).toBe(400);
-    expect(ownReset.json().code).toBe("material-not-freecad");
+    expect(ownReset.json().code).toBe("material-not-in-library");
     for (const fields of [[], ["name", "name"], ["kindOfMaterial"]]) {
-      expect((await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields })).statusCode).toBe(400);
+      expect((await artiklar.post(`/materials/${s235.id}/library-reset`, { fields })).statusCode).toBe(400);
     }
-    expect((await artiklar.post(`/materials/${crypto.randomUUID()}/freecad-reset`, { fields: ["name"] })).statusCode).toBe(404);
+    expect((await artiklar.post(`/materials/${crypto.randomUUID()}/library-reset`, { fields: ["name"] })).statusCode).toBe(404);
     const inkop = api(await cookieWith(["inkop"], "Inkop"));
-    expect((await inkop.post(`/materials/${s235.id}/freecad-reset`, { fields: ["tradeDensity"] })).statusCode).toBe(403);
+    expect((await inkop.post(`/materials/${s235.id}/library-reset`, { fields: ["tradeDensity"] })).statusCode).toBe(403);
   });
 
-  it("a FreeCAD material whose card the data file no longer has: no card values, 409 (service with its own cards)", async () => {
-    const card: FreecadMaterialRecord = {
-      uuid: "11111111-2222-4333-8444-777777777777",
-      name: "S355J2",
-      category: "Metal/Steel",
-      materialNumber: "1.0577",
-      standardCode: "EN 10025-2",
-      kindOfMaterial: "Mild steel",
-      physicalDensity: 7.8,
-      license: "LGPL-2.0-or-later",
-      author: null,
-      file: "Metal/Steel/Steel-S355J2.FCMat",
-    };
-    const service = (cards: FreecadMaterialRecord[]) => createMaterialService(createMaterialRepository(db), createAuditRepository(db), cards);
-    await service([card]).importFreecad(null);
-    const [row] = await db.select().from(materials).where(eq(materials.freecadUuid, card.uuid));
-    expect((await service([card]).get(row!.id)).freecadValues).toMatchObject({ name: "S355J2", tradeDensity: "7.8500" });
-    const withoutCard = service([]);
-    expect((await withoutCard.get(row!.id)).freecadValues).toBeNull();
-    expect((await service([card]).get(row!.id)).freecadCard).toEqual({ file: "Metal/Steel/Steel-S355J2.FCMat", author: null, license: "LGPL-2.0-or-later" });
-    expect((await withoutCard.get(row!.id)).freecadCard).toBeNull();
-    await expect(withoutCard.resetToFreecad(row!.id, parsed(resetMaterialFreecadSchema, { fields: ["name"] }), null)).rejects.toThrow(
-      MaterialFreecadCardMissingError
+  it("a material whose entry the list no longer has: no list values, 409 (service with its own list)", async () => {
+    const entry = ownEntry({ id: "11111111-2222-4333-8444-777777777777", name: "S355J2", materialNumber: "1.0577" });
+    await serviceWith([entry]).importLibrary(null);
+    const [row] = await db.select().from(materials).where(eq(materials.libraryId, entry.id));
+    expect((await serviceWith([entry]).get(row!.id)).libraryValues).toMatchObject({ name: "S355J2", tradeDensity: "7.8500" });
+    const withoutEntry = serviceWith([]);
+    expect((await withoutEntry.get(row!.id)).libraryValues).toBeNull();
+    await expect(withoutEntry.resetToLibrary(row!.id, parsed(resetMaterialLibrarySchema, { fields: ["name"] }), null)).rejects.toThrow(
+      MaterialLibraryEntryMissingError
     );
   });
 });
@@ -306,21 +364,23 @@ describe("the register", () => {
   it("own materials: create, list (search, category, source, sort, inactive), edit without edited fields, delete admin only", async () => {
     const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
     const admin = api(await adminCookie());
-    await artiklar.post("/materials/freecad-import");
+    await artiklar.post("/materials/library-import");
 
-    const created = await artiklar.post("/materials", { name: "Hardox 450", materialNumber: "1.8714", category: "Slitstål", physicalDensity: 7.85, tradeDensity: 7.85 });
+    const created = await artiklar.post("/materials", { name: "Slitplåt 450", materialNumber: "1.8714", category: "Slitstål", physicalDensity: 7.85, tradeDensity: 7.85 });
     expect(created.statusCode).toBe(201);
     const own = created.json();
-    expect(own).toMatchObject({ source: "own", freecadUuid: null, physicalDensity: "7.8500", supplierDensities: [], editedFields: [] });
+    expect(own).toMatchObject({ source: "own", libraryId: null, physicalDensity: "7.8500", supplierDensities: [], editedFields: [] });
     expect((await artiklar.patch(`/materials/${own.id}`, { physicalDensity: 7.86 })).json()).toMatchObject({ physicalDensity: "7.8600", editedFields: [] });
 
     const ownOnly = (await artiklar.get("/materials?source=own")).json();
-    expect(ownOnly).toMatchObject({ total: 1, rows: [{ name: "Hardox 450" }] });
-    expect((await artiklar.get("/materials?search=hardox")).json().total).toBe(1);
-    const steel = (await artiklar.get("/materials?category=Metal%2FSteel&limit=1000")).json();
-    expect(steel.rows.every((r: { category: string }) => r.category === "Metal/Steel")).toBe(true);
+    expect(ownOnly).toMatchObject({ total: 1, rows: [{ name: "Slitplåt 450" }] });
+    expect((await artiklar.get("/materials?search=slitplåt")).json().total).toBe(1);
+    expect((await artiklar.get("/materials?source=library&limit=1")).json().total).toBe(MATERIAL_LIBRARY.length);
+    const steel = (await artiklar.get("/materials?category=St%C3%A5l&limit=1000")).json();
+    expect(steel.total).toBe(MATERIAL_LIBRARY.filter((m) => m.category === "Stål").length);
+    expect(steel.rows.every((r: { category: string }) => r.category === "Stål")).toBe(true);
     const heaviest = (await artiklar.get("/materials?sort=-physicalDensity&limit=1")).json().rows[0];
-    expect(Number(heaviest.physicalDensity)).toBe(Math.max(...FREECAD_MATERIALS.map((m) => m.physicalDensity)));
+    expect(Number(heaviest.physicalDensity)).toBe(Math.max(...MATERIAL_LIBRARY.map((m) => m.physicalDensity)));
     expect((await artiklar.get("/materials?sort=bogus")).statusCode).toBe(400);
 
     await artiklar.patch(`/materials/${own.id}`, { active: false });
@@ -350,7 +410,7 @@ describe("the register", () => {
     const inkop = api(await cookieWith(["inkop"], "Inkop"));
     expect((await inkop.get("/materials")).statusCode).toBe(200);
     expect((await inkop.post("/materials", { name: "X" })).statusCode).toBe(403);
-    expect((await inkop.post("/materials/freecad-import")).statusCode).toBe(403);
+    expect((await inkop.post("/materials/library-import")).statusCode).toBe(403);
   });
 });
 
@@ -409,57 +469,42 @@ describe("Andra beteckningar", () => {
     expect((await artiklar.patch(`/materials/${own.id}`, { designations: [] })).json().designations).toEqual([]);
   });
 
-  it("Hämta från FreeCAD writes Nav's starting set, follows a new one and keeps a list the user changed; Återställ writes it back (service with its own cards)", async () => {
-    const card: FreecadMaterialRecord = {
-      uuid: "11111111-2222-4333-8444-888888888888",
+  it("Hämta Navs materiallista writes the list's designations, follows a new list and keeps one the user changed; Återställ writes it back (service with its own list)", async () => {
+    const first = ownEntry({
+      id: "11111111-2222-4333-8444-888888888888",
       name: "X5CrNi18-10",
-      category: "Metal/Steel",
+      category: "Rostfritt stål",
+      kind: "Austenitiskt",
       materialNumber: "1.4301",
-      standardCode: "EN 10088",
-      kindOfMaterial: "Stainless steel",
-      physicalDensity: 7.8,
-      license: "LGPL-2.0-or-later",
-      author: null,
-      file: "Metal/Steel/Steel-X5CrNi18-10.FCMat",
-    };
-    const first = { [card.file]: [{ standard: "AISI", designation: "304" }] };
-    const second = { [card.file]: [{ standard: "AISI", designation: "304" }, { standard: "SS", designation: "2333" }] };
-    const service = (table: Record<string, { standard: string; designation: string }[]>) =>
-      createMaterialService(createMaterialRepository(db), createAuditRepository(db), [card], table);
+      standardCode: "EN 10088-2",
+      physicalDensity: 7.9,
+      designations: [{ standard: "AISI", designation: "304" }],
+    });
+    const second = { ...first, designations: [{ standard: "SS", designation: "2333" }, { standard: "AISI", designation: "304" }] };
 
-    expect(await service(first).importFreecad(null)).toMatchObject({ created: 1 });
-    const [row] = await db.select().from(materials).where(eq(materials.freecadUuid, card.uuid));
-    expect(row!.designations).toEqual([{ standard: "AISI", designation: "304" }]);
-    expect(await service(first).importFreecad(null)).toMatchObject({ created: 0, updated: 0, unchanged: 1 });
-    // A longer starting set in a new Nav version reaches a list nobody changed.
-    expect(await service(second).importFreecad(null)).toMatchObject({ updated: 1 });
-    expect((await service(second).get(row!.id)).designations).toEqual(second[card.file]);
+    expect(await serviceWith([first]).importLibrary(null)).toMatchObject({ created: 1 });
+    const [row] = await db.select().from(materials).where(eq(materials.libraryId, first.id));
+    expect(row!.designations).toEqual(first.designations);
+    expect(await serviceWith([first]).importLibrary(null)).toMatchObject({ created: 0, updated: 0, unchanged: 1 });
+    // A longer list in a new Nav version reaches a list nobody changed.
+    expect(await serviceWith([second]).importLibrary(null)).toMatchObject({ updated: 1 });
+    expect((await serviceWith([second]).get(row!.id)).designations).toEqual(second.designations);
 
     // The user's own list wins from then on.
     const own = [{ standard: "SS", designation: "2333" }, { standard: "UNS", designation: "S30400" }];
-    expect((await service(second).update(row!.id, { designations: own }, null)).editedFields).toEqual(["designations"]);
-    expect(await service(first).importFreecad(null)).toMatchObject({ updated: 0, keptEdited: 1 });
-    const detail = await service(first).get(row!.id);
+    expect((await serviceWith([second]).update(row!.id, { designations: own }, null)).editedFields).toEqual(["designations"]);
+    expect(await serviceWith([first]).importLibrary(null)).toMatchObject({ updated: 0, keptEdited: 1 });
+    const detail = await serviceWith([first]).get(row!.id);
     expect(detail.designations).toEqual(own);
-    expect(detail.freecadValues?.designations).toEqual(first[card.file]);
+    expect(detail.libraryValues?.designations).toEqual(first.designations);
 
-    const reset = await service(first).resetToFreecad(row!.id, parsed(resetMaterialFreecadSchema, { fields: ["designations"] }), null);
-    expect(reset).toMatchObject({ designations: first[card.file], editedFields: [] });
-    expect((await auditActions("freecad_reset"))[0]!.detail).toEqual({
+    const reset = await serviceWith([first]).resetToLibrary(row!.id, parsed(resetMaterialLibrarySchema, { fields: ["designations"] }), null);
+    expect(reset).toMatchObject({ designations: first.designations, editedFields: [] });
+    expect((await auditActions("library_reset"))[0]!.detail).toEqual({
       fields: ["designations"],
       before: { designations: own },
-      after: { designations: first[card.file] },
+      after: { designations: first.designations },
     });
-  });
-
-  it("the bundled starting set: every key is a card in the data file and every list is valid", () => {
-    const files = new Set(FREECAD_MATERIALS.map((m) => m.file));
-    for (const [file, designations] of Object.entries(FREECAD_MATERIAL_DESIGNATIONS)) {
-      expect(files.has(file), file).toBe(true);
-      expect(materialDesignationsSchema.safeParse(designations).success, file).toBe(true);
-      // Written as the schema keeps them: trimmed.
-      expect(materialDesignationsSchema.parse(designations), file).toEqual(designations);
-    }
   });
 });
 
