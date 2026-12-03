@@ -299,7 +299,7 @@ export function PluginDetailClient({
 
       <div className={styles.section}>
         <SectionHeading>Rättigheter</SectionHeading>
-        <FormHint attached>
+        <FormHint attached className={styles.attachedHint}>
           Tilläggets behörighetsgrupp. Ändringen gäller direkt, även för händelser som väntar på leverans.
         </FormHint>
         {notGranted.length > 0 && (
@@ -335,7 +335,7 @@ export function PluginDetailClient({
         >
           Leveranser
         </SectionHeading>
-        <FormHint attached>
+        <FormHint attached className={styles.attachedHint}>
           De senaste 100 händelserna. {plugin.pendingDeliveries > 0 ? `${plugin.pendingDeliveries} väntar på leverans. ` : ""}Misslyckade försök görs om
           automatiskt; efter sju försök ger Nav upp och du kan välja Skicka igen.
         </FormHint>
@@ -383,7 +383,7 @@ export function PluginDetailClient({
 
       <div className={styles.section}>
         <SectionHeading>Avinstallera</SectionHeading>
-        <FormHint attached>
+        <FormHint attached className={styles.attachedHint}>
           Tar bort tillägget, dess händelser och leveranser och behörighetsgruppen. Den tekniska användaren tas bort ur användarregistret.
         </FormHint>
         <div className={styles.actions}>

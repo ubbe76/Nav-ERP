@@ -103,9 +103,18 @@
   margin: 0;
 }
 
-/* A hint that explains the field right above it — pulled up into the stack's
-   gap so it reads as part of that field rather than as its own row. */
+/* A hint that explains the field right above it. In a form stack or row it is
+   pulled up into the gap so it reads as part of that field rather than as its
+   own row. Anywhere else — inside a Field, a plain div, a label — there is no
+   gap to pull into, and the negative margin laid the hint over the field above
+   it (the date fields in the IO's Lägg till rad); there it sits just below. */
 .hintAttached {
+  margin-top: 2px;
+}
+
+.stack > .hintAttached,
+.row > .hintAttached,
+.lineRow > .hintAttached {
   margin-top: -10px;
 }
 
