@@ -5,6 +5,7 @@ import {
   MATERIAL_EDITABLE_FIELDS,
   round4,
   type ListMaterialsQuery,
+  type MaterialDesignation,
   type MaterialEditableField,
 } from "@navet/shared";
 import { listSortOrder } from "../../system/repository/list-sort.js";
@@ -33,10 +34,12 @@ export interface SupplierDensityRow {
   tradeDensity: string;
 }
 
-// The import's values for one card (trade density from the rules).
+// The import's values for one card (trade density from the rules, the
+// designations from Nav's starting set).
 export interface FreecadMaterialValues {
   record: FreecadMaterialRecord;
   tradeDensity: number | null;
+  designations: MaterialDesignation[];
 }
 
 export interface FreecadImportCounts {
@@ -46,15 +49,20 @@ export interface FreecadImportCounts {
   keptEdited: number;
 }
 
-type FieldValue = string | number | null | undefined;
+type FieldValue = string | number | null | undefined | readonly MaterialDesignation[];
+
+export type FreecadCardValues = {
+  [F in MaterialEditableField]: F extends "designations" ? MaterialDesignation[] : string | number | null;
+};
 
 // The card's value per editable field — what Hämta från FreeCAD writes and
 // Återställ till FreeCAD writes back (one rule for both).
-export function freecadCardValues({ record, tradeDensity }: FreecadMaterialValues): Record<MaterialEditableField, string | number | null> {
+export function freecadCardValues({ record, tradeDensity, designations }: FreecadMaterialValues): FreecadCardValues {
   return {
     name: record.name,
     materialNumber: record.materialNumber,
     standardCode: record.standardCode,
+    designations,
     category: record.category,
     physicalDensity: record.physicalDensity,
     tradeDensity,
@@ -63,8 +71,15 @@ export function freecadCardValues({ record, tradeDensity }: FreecadMaterialValue
 
 const DENSITY_FIELDS = new Set<string>(["physicalDensity", "tradeDensity"]);
 
-// Equality as the column stores it: densities in four decimals, text as is.
+// The list as the column stores it: { standard, designation } in order.
+function designationsColumn(value: FieldValue): MaterialDesignation[] {
+  return Array.isArray(value) ? value.map((d: MaterialDesignation) => ({ standard: d.standard, designation: d.designation })) : [];
+}
+
+// Equality as the column stores it: densities in four decimals, the
+// designations in order and as written, text as is.
 function sameValue(field: string, a: FieldValue, b: FieldValue): boolean {
+  if (field === "designations") return JSON.stringify(designationsColumn(a)) === JSON.stringify(designationsColumn(b));
   const left = a ?? null;
   const right = b ?? null;
   if (left === null || right === null) return left === right;
@@ -74,6 +89,23 @@ function sameValue(field: string, a: FieldValue, b: FieldValue): boolean {
 
 function densityColumn(value: number | null | undefined): string | null | undefined {
   return value === undefined ? undefined : value === null ? null : String(round4(value));
+}
+
+// One editable field's value into the row's columns (PATCH, the import and
+// Återställ till FreeCAD write the same way).
+function setField(set: Partial<typeof materials.$inferInsert>, field: MaterialEditableField, value: FieldValue): void {
+  if (field === "designations") set.designations = designationsColumn(value);
+  else if (field === "physicalDensity" || field === "tradeDensity") set[field] = densityColumn(value == null ? null : Number(value));
+  else if (field === "name") set.name = String(value);
+  else set[field] = value == null ? null : String(value);
+}
+
+// Andra beteckningar in the search: "SS 2333", "2333" and "SS2333" all find
+// the material (qualified — the list selects without a join).
+function designationSearchSql(pattern: string): SQL {
+  return sql`exists (select 1 from jsonb_array_elements("materials"."designations") d
+    where ((d->>'standard') || ' ' || (d->>'designation')) ilike ${pattern}
+       or ((d->>'standard') || (d->>'designation')) ilike ${pattern})`;
 }
 
 // The supplier densities and the articles (0242) per material. Written out
@@ -93,7 +125,8 @@ export function createMaterialRepository(db: Db) {
           ilike(materials.materialNumber, pattern),
           ilike(materials.standardCode, pattern),
           ilike(materials.category, pattern),
-          ilike(materials.kindOfMaterial, pattern)
+          ilike(materials.kindOfMaterial, pattern),
+          designationSearchSql(pattern)
         )
       );
     }
@@ -165,6 +198,7 @@ export function createMaterialRepository(db: Db) {
       name: string;
       materialNumber?: string | null;
       standardCode?: string | null;
+      designations?: MaterialDesignation[];
       category?: string | null;
       physicalDensity?: number | null;
       tradeDensity?: number | null;
@@ -176,6 +210,7 @@ export function createMaterialRepository(db: Db) {
           name: values.name,
           materialNumber: values.materialNumber ?? null,
           standardCode: values.standardCode ?? null,
+          designations: designationsColumn(values.designations),
           category: values.category ?? null,
           physicalDensity: densityColumn(values.physicalDensity ?? null),
           tradeDensity: densityColumn(values.tradeDensity ?? null),
@@ -201,16 +236,7 @@ export function createMaterialRepository(db: Db) {
         const activeChanged = patch.active !== undefined && patch.active !== existing.active;
         if (changedFields.length === 0 && !activeChanged) return { before: existing, after: existing, changed: [] };
         const set: Partial<typeof materials.$inferInsert> = { updatedAt: new Date() };
-        for (const field of changedFields) {
-          const value = patch[field];
-          if (DENSITY_FIELDS.has(field)) {
-            set[field as "physicalDensity" | "tradeDensity"] = densityColumn(value == null ? null : Number(value));
-          } else if (field === "name") {
-            set.name = String(value);
-          } else {
-            set[field as "materialNumber" | "standardCode" | "category"] = value == null ? null : String(value);
-          }
-        }
+        for (const field of changedFields) setField(set, field, patch[field]);
         if (activeChanged) set.active = patch.active;
         if (existing.freecadUuid && changedFields.length > 0) {
           set.editedFields = [...new Set([...existing.editedFields, ...changedFields])].sort();
@@ -240,10 +266,7 @@ export function createMaterialRepository(db: Db) {
         const changed: string[] = [];
         for (const field of fields) {
           if (sameValue(field, existing[field], card[field])) continue;
-          const value = card[field];
-          if (DENSITY_FIELDS.has(field)) set[field as "physicalDensity" | "tradeDensity"] = densityColumn(value == null ? null : Number(value));
-          else if (field === "name") set.name = String(value);
-          else set[field as "materialNumber" | "standardCode" | "category"] = value == null ? null : String(value);
+          setField(set, field, card[field]);
           changed.push(field);
         }
         const editedFields = existing.editedFields.filter((field) => !fields.includes(field as MaterialEditableField));
@@ -429,7 +452,7 @@ export function createMaterialRepository(db: Db) {
         const counts: FreecadImportCounts = { created: 0, updated: 0, unchanged: 0, keptEdited: 0 };
         const inserts: (typeof materials.$inferInsert)[] = [];
         for (const card of cards) {
-          const { record, tradeDensity } = card;
+          const { record, tradeDensity, designations } = card;
           const desired: Record<MaterialEditableField, FieldValue> = freecadCardValues(card);
           const row = byUuid.get(record.uuid);
           if (!row) {
@@ -437,6 +460,7 @@ export function createMaterialRepository(db: Db) {
               name: record.name,
               materialNumber: record.materialNumber,
               standardCode: record.standardCode,
+              designations: designationsColumn(designations),
               kindOfMaterial: record.kindOfMaterial,
               category: record.category,
               physicalDensity: densityColumn(record.physicalDensity),
@@ -454,10 +478,7 @@ export function createMaterialRepository(db: Db) {
               keptEdited = true;
               continue;
             }
-            const value = desired[field];
-            if (DENSITY_FIELDS.has(field)) set[field as "physicalDensity" | "tradeDensity"] = densityColumn(value == null ? null : Number(value));
-            else if (field === "name") set.name = String(value);
-            else set[field as "materialNumber" | "standardCode" | "category"] = value == null ? null : String(value);
+            setField(set, field, desired[field]);
           }
           if (!sameValue("kindOfMaterial", row.kindOfMaterial, record.kindOfMaterial)) set.kindOfMaterial = record.kindOfMaterial;
           if (keptEdited) counts.keptEdited += 1;

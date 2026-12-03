@@ -1702,6 +1702,13 @@
       "when": 1796235287882,
       "tag": "0242_article_material",
       "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "7",
+      "when": 1796298522951,
+      "tag": "0243_material_designations",
+      "breakpoints": true
     }
   ]
 }

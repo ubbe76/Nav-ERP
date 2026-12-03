@@ -8160,13 +8160,28 @@ export interface MoveOperationPreview {
 
 // Material och densitet (Artiklar → Material) — mirrors MaterialView & co in
 // @navet/shared material.ts (the web cannot import @navet/shared).
-export type MaterialEditableField = "name" | "materialNumber" | "standardCode" | "category" | "physicalDensity" | "tradeDensity";
+export type MaterialEditableField =
+  | "name"
+  | "materialNumber"
+  | "standardCode"
+  | "designations"
+  | "category"
+  | "physicalDensity"
+  | "tradeDensity";
+
+// Andra beteckningar (0243): "SS" + "2333" is shown as SS 2333.
+export interface MaterialDesignation {
+  standard: string;
+  designation: string;
+}
 
 export interface Material {
   id: string;
   name: string;
   materialNumber: string | null;
   standardCode: string | null;
+  // Andra beteckningar, in the user's order.
+  designations: MaterialDesignation[];
   // FreeCAD's KindOfMaterial — read only.
   kindOfMaterial: string | null;
   category: string | null;
@@ -8193,7 +8208,8 @@ export interface MaterialDetail extends Material {
   supplierDensities: MaterialSupplierDensity[];
   // The FreeCAD card's value per editable field (Återställ till FreeCAD);
   // null for an own material or a card the data file no longer has.
-  freecadValues: Record<MaterialEditableField, string | null> | null;
+  // Designations: Nav's starting set for the card.
+  freecadValues: (Record<Exclude<MaterialEditableField, "designations">, string | null> & { designations: MaterialDesignation[] }) | null;
   // The card's credit: file, author and license (SPDX id); null as above.
   freecadCard: { file: string; author: string | null; license: string | null } | null;
 }

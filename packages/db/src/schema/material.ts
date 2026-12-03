@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, numeric, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, index, jsonb, numeric, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 // No imports from the other schema modules: articles.material_id references
 // this table, so material.ts must not reach article.ts back (the supplier
@@ -12,6 +12,12 @@ import { boolean, check, index, numeric, pgTable, text, timestamp, uuid, varchar
 // (freecad_uuid = the card's UUID, the import's upsert key; null = a material
 // created by hand) or are created in Nav. edited_fields lists the fields a
 // user has changed: the FreeCAD import never writes them again.
+
+// Andra beteckningar (2026-12-03): one of the material's names in another
+// country's standard — { standard: "AISI", designation: "304" } for
+// X5CrNi18-10. Validated by materialDesignationsSchema in @navet/shared.
+export type MaterialDesignationColumn = { standard: string; designation: string };
+
 export const materials = pgTable(
   "materials",
   {
@@ -26,6 +32,10 @@ export const materials = pgTable(
     category: varchar("category", { length: 50 }),
     physicalDensity: numeric("physical_density", { precision: 8, scale: 4 }),
     tradeDensity: numeric("trade_density", { precision: 8, scale: 4 }),
+    // Andra beteckningar (migration 0243), in the user's order: AISI 304,
+    // SS 2333 … Nav's starting set comes with Hämta från FreeCAD
+    // (data/material-designations.ts) until a user changes the list.
+    designations: jsonb("designations").$type<MaterialDesignationColumn[]>().notNull().default(sql`'[]'::jsonb`),
     freecadUuid: uuid("freecad_uuid").unique(),
     editedFields: text("edited_fields").array().notNull().default(sql`'{}'::text[]`),
     active: boolean("active").notNull().default(true),
@@ -35,6 +45,7 @@ export const materials = pgTable(
   (table) => [
     check("materials_physical_density_positive", sql`${table.physicalDensity} IS NULL OR ${table.physicalDensity} > 0`),
     check("materials_trade_density_positive", sql`${table.tradeDensity} IS NULL OR ${table.tradeDensity} > 0`),
+    check("materials_designations_array", sql`jsonb_typeof(${table.designations}) = 'array'`),
     index("idx_materials_name").on(table.name),
   ]
 );

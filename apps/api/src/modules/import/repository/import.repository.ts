@@ -522,10 +522,17 @@ export function createImportRepository(db: Db | Tx) {
     },
 
     // Material (Artiklar → Material): the whole register, keyed by the
-    // lowercased benämning and materialnummer (materialsByKey).
+    // lowercased benämning, materialnummer and andra beteckningar
+    // (materialsByKey).
     async materialsByKey(): Promise<Map<string, ImportMaterial[]>> {
       const rows = await db
-        .select({ id: materials.id, name: materials.name, materialNumber: materials.materialNumber, active: materials.active })
+        .select({
+          id: materials.id,
+          name: materials.name,
+          materialNumber: materials.materialNumber,
+          designations: materials.designations,
+          active: materials.active,
+        })
         .from(materials);
       return materialsByKey(rows);
     },

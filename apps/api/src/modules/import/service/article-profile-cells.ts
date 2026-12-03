@@ -6,12 +6,14 @@
 import {
   ARTICLE_PROFILE_SHAPES,
   articleProfileSchema,
+  formatMaterialDesignation,
   numericMax,
   TUBE_STANDARDS,
   TUBE_STANDARD_LABELS,
   TUBE_STANDARD_NAMES,
   type ArticleProfile,
   type ArticleProfileShape,
+  type MaterialDesignation,
   type TubeStandard,
 } from "@navet/shared";
 import { normalizeDecimal } from "./csv.js";
@@ -267,17 +269,24 @@ export interface ImportMaterial {
   id: string;
   name: string;
   materialNumber: string | null;
+  // Andra beteckningar (0243): the cell may name the material by one.
+  designations: readonly MaterialDesignation[];
   active: boolean;
 }
 
-const materialKey = (text: string): string => text.trim().toLowerCase();
+const materialKey = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, " ");
 
-// Lowercased benämning AND materialnummer -> the materials that carry it:
-// the cell must name exactly one.
+// A designation as a cell may write it: "SS 2333", "SS2333" or "2333".
+function designationTexts(designation: MaterialDesignation): string[] {
+  return [formatMaterialDesignation(designation), `${designation.standard}${designation.designation}`, designation.designation];
+}
+
+// Lowercased benämning, materialnummer AND andra beteckningar -> the
+// materials that carry it: the cell must name exactly one.
 export function materialsByKey(materials: ImportMaterial[]): Map<string, ImportMaterial[]> {
   const map = new Map<string, ImportMaterial[]>();
   for (const material of materials) {
-    for (const text of [material.name, material.materialNumber ?? ""]) {
+    for (const text of [material.name, material.materialNumber ?? "", ...material.designations.flatMap(designationTexts)]) {
       const key = materialKey(text);
       if (key === "") continue;
       const list = map.get(key) ?? [];
@@ -293,8 +302,8 @@ export function findMaterials(byKey: Map<string, ImportMaterial[]>, cell: string
 }
 
 // The export's cell for each material: the benämning, the materialnummer
-// when the benämning is not one material's alone among all names and
-// numbers — and nothing (the importer leaves an empty cell alone) when
+// when the benämning is not one material's alone among all names, numbers
+// and designations — and nothing (the importer leaves an empty cell alone) when
 // neither names it.
 export function materialCellTexts(materials: ImportMaterial[]): Map<string, string | null> {
   const byKey = materialsByKey(materials);
