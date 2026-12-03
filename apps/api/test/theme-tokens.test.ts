@@ -7,7 +7,9 @@ import {
   BUILTIN_THEMES,
   contrastRatio,
   THEME_CONTRAST_PAIRS,
+  THEME_CONTROL_CONTRAST_PAIRS,
   THEME_MIN_CONTRAST,
+  THEME_MIN_CONTROL_CONTRAST,
   THEME_TOKENS,
   validateTheme,
 } from "@navet/shared";
@@ -97,6 +99,25 @@ describe("colour themes", () => {
       for (const [fg, bg] of THEME_CONTRAST_PAIRS) {
         const ratio = contrastRatio(resolve(`--${fg}`), resolve(`--${bg}`));
         if (ratio < THEME_MIN_CONTRAST) failures.push(`${id}: --${fg} on --${bg} = ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("form fields' edges clear 3:1 (WCAG 1.4.11) against what they sit on, in every theme", () => {
+    // The user couldn't find the fields (2026-12-03): the edge was 1.3:1
+    // against the card. For custom themes the same pairs are only advice.
+    const failures: string[] = [];
+    for (const [id, decls] of themeBlocks) {
+      const resolve = (name: string): string => {
+        const value = decls.get(name);
+        if (value === undefined) throw new Error(`${id}: ${name} is not defined`);
+        const ref = /^var\((--[\w-]+)\)$/.exec(value);
+        return ref ? resolve(ref[1]!) : value;
+      };
+      for (const [fg, bg] of THEME_CONTROL_CONTRAST_PAIRS) {
+        const ratio = contrastRatio(resolve(`--${fg}`), resolve(`--${bg}`));
+        if (ratio < THEME_MIN_CONTROL_CONTRAST) failures.push(`${id}: --${fg} on --${bg} = ${ratio.toFixed(2)}`);
       }
     }
     expect(failures).toEqual([]);

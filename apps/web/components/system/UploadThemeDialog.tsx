@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
-import { formatContrastFailure, validateTheme } from "../../lib/themeCore";
+import { formatContrastFailure, themeControlContrastFailures, validateTheme } from "../../lib/themeCore";
 import type { ThemeIssue, ThemeValidationResult } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
@@ -53,6 +53,8 @@ function UploadBody({
   }, [name, fileResult, input]);
 
   const scheme = result.scheme ?? "light";
+  // Advice only: a theme made before the 3:1 rule for field edges installs as it is.
+  const weakEdges = useMemo(() => (result.errors.length === 0 ? themeControlContrastFailures(result.tokens) : []), [result]);
   const canInstall = result.ok && !pending;
 
   async function install() {
@@ -100,6 +102,16 @@ function UploadBody({
             ))}
           </ul>
         </FormError>
+      )}
+      {weakEdges.length > 0 && (
+        <FormNotice>
+          Fältens kanter syns svagt. Temat går att installera, och kanterna kan justeras i redigeraren:
+          <ul className={styles.issues}>
+            {weakEdges.map((f, i) => (
+              <li key={i}>{formatContrastFailure(f)}</li>
+            ))}
+          </ul>
+        </FormNotice>
       )}
       {result.warnings.length > 0 && (
         <FormNotice>

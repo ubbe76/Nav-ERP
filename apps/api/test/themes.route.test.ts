@@ -108,7 +108,7 @@ describe("GET /theme-boot", () => {
     const theme = await createTheme();
     let boot = (await call("GET", "/theme-boot", null)).json();
     expect(boot.themes).toContainEqual({ id: theme.key, label: "Fabriksblå", scheme: "dark", builtIn: false });
-    expect(boot.css).toContain(`:root[data-theme="${theme.key}"] {\n  color-scheme: dark;\n  --color-bg: #15171b;`);
+    expect(boot.css).toContain(`:root[data-theme="${theme.key}"] {\n  color-scheme: dark;\n  --color-bg: #0e1013;`);
     expect(boot.css).toContain("--accent: #2f5f9e;");
 
     await call("PATCH", `/themes/${theme.id}`, admin, { tokens: { ...blue().tokens, accent: "#2a5590" } });

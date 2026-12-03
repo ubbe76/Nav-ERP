@@ -16,6 +16,7 @@
 .input:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+  background: var(--color-input-focus);
 }
 
 /* A manual popover placed by SearchPicker.tsx (top/bottom, left, width,

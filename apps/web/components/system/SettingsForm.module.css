@@ -33,6 +33,7 @@
 .numberInput:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+  background: var(--color-input-focus);
 }
 .numberInput:disabled {
   opacity: 0.6;

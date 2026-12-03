@@ -485,13 +485,14 @@ Klicka på **Ladda upp tema…** och välj en temafil (`.json`, högst 64 kB). N
 - En färg som saknas i filen fylls i automatiskt (en varning visas — saknas fler än tre blir det en enda rad, till exempel "40 av 45 färger saknas i filen och fylls i automatiskt."). En okänd färg ignoreras med en varning — filen kan komma från en nyare version av Nav.
 - Ett ogiltigt färgvärde är ett fel. Filen kan aldrig innehålla annat än färgvärden.
 - Temat måste klara kontrastkravet nedan, annars kan det inte installeras.
+- Har fälten svaga kanter (under 3:1, se nedan) visas "Fältens kanter syns svagt. Temat går att installera, och kanterna kan justeras i redigeraren:" med en rad per brist. Det är ett råd: temat går att installera ändå.
 
 ### Redigeraren
 
 **Nytt tema** (eller **Redigera** på ett eget tema) öppnar redigeraren: inställningarna till vänster och en levande förhandsvisning till höger (under inställningarna på mobil). Välj grundfärgerna så räknar Nav fram alla övriga färger:
 
 - **Namn** och **Utgå från** (Ljust eller Mörkt — mallen som grundfärgerna, skuggor och överlägg utgår från). Att byta återställer grundfärgerna till mallens och tar bort ändringarna under Avancerat, så Nav frågar först om du har ändrat något.
-- **Bakgrund**, **Ytor** (kort och tabeller), **Text** och **Accentfärg** (knappar, aktiv meny och länkar). Varje färg väljs med färgväljaren eller skrivs som hex (`#rrggbb`).
+- **Bakgrund**, **Ytor** (kort och tabeller), **Text** och **Accentfärg** (knappar, aktiv meny, länkar och en svag ton i fältet du skriver i). Varje färg väljs med färgväljaren eller skrivs som hex (`#rrggbb`).
 - **Rubrikfärg** är valfri — tom betyder accentfärgen som text.
 - **Statusfärger**: **Standard** använder mallens kulörer, **Egna** ger fyra färger för Pågår, Försenad, Stoppad och Klar.
 
@@ -500,6 +501,8 @@ Klicka på **Ladda upp tema…** och välj en temafil (`.json`, högst 64 kB). N
 #### Kontrastkravet och Justera
 
 Varje textfärg måste ha kontrasten 4,5:1 mot de ytor den ligger på (WCAG AA), precis som de inbyggda temana. Nav väljer själv läsbara textfärger, men en kombination kan vara omöjlig, och en färg du ändrar för hand kan bryta kravet. Brister listas under **Kontrast**, till exempel "Dämpad text på Indataytor: 3,9:1, kräver 4,5:1". **Justera** flyttar förgrundens ljushet tills kravet klaras (behåller kulören) och lägger resultatet som en egen ändring. **Spara** är avstängd så länge brister finns, och servern kontrollerar alltid kravet igen. Ett färgfält med ett ogiltigt värde (inte på formen #rrggbb) markeras med "Ogiltigt värde" och håller också **Spara** avstängd. Lämnar du redigeraren med osparade ändringar, även med **Tillbaka**, frågar Nav först.
+
+Fältens kanter (**Kantlinjer på kontroller**) bör ha minst 3:1 mot ytorna fälten ligger på, så att det syns var fälten är. De inbyggda temana klarar det, och Nav räknar fram en sådan kant ur grundfärgerna. Ett tema som sparats tidigare, eller en kant du ändrat för hand, kan vara svagare. Då står "Fältens kanter syns svagt. Temat går att spara ändå, men kanterna syns tydligt först vid 3:1." under **Kontrast**, med bristerna och en egen **Justera**. Det är ett råd och hindrar inte **Spara**. Klarar kanterna kravet står det "Fältens kanter klarar 3:1."
 
 #### Avancerat
 
