@@ -41,8 +41,9 @@ utvecklingskonventioner.
 Webben har tre inbyggda färgteman — **Ljust**, **Mörkt** och **Dracula** — som väljs
 uppe till höger och sparas på användaren. Under System → Teman kan
 administratören skapa egna teman i temaredigeraren eller ladda upp en
-temafil, välja förvalt tema och låsa valet. Bilderna visar påhittade
-exempeldata. Klicka på en bild för full storlek.
+temafil, välja förvalt tema och låsa valet. Varje modul har en egen
+dämpad färg i ikonlisten och på flikarna, så det syns var man är.
+Bilderna visar påhittade exempeldata. Klicka på en bild för full storlek.
 
 <table>
   <tr>
@@ -545,7 +546,7 @@ för detaljer, återställning och krav på förvaringsort.
 
 ## Status
 
-**Version 0.8.36 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
+**Version 0.8.37 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
 byggda och testade, men systemet har ännu inte använts i skarp drift.
 
 Backend (Fas 1–5 enligt byggordningen) är klart, testat och kör: Article/BOM,
