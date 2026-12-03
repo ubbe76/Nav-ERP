@@ -186,7 +186,7 @@ function InstallBody({
             <div className={styles.mutedLine}>Adress: {preview.baseUrl}</div>
             <ManifestSummary manifest={manifest} />
             <SectionHeading>Rättigheter att ge tillägget</SectionHeading>
-            <FormHint attached>
+            <FormHint attached className={styles.attachedHint}>
               Förifyllt med det tillägget begär. Du bestämmer — ändra gärna, och ändra senare på tilläggets kort.
             </FormHint>
             <PermissionBoxes value={permissions} onChange={setPermissions} idPrefix="install-perm" />
@@ -194,7 +194,7 @@ function InstallBody({
               <Checkbox checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
               Endast läsning
             </label>
-            <FormHint attached>Med Endast läsning kan tillägget läsa men aldrig ändra något via API:t.</FormHint>
+            <FormHint attached className={styles.attachedHint}>Med Endast läsning kan tillägget läsa men aldrig ändra något via API:t.</FormHint>
           </>
         )}
         <FormActions style={{ justifyContent: "space-between" }}>
@@ -228,7 +228,7 @@ function InstallBody({
           onChange={(e) => setBaseUrl(e.target.value)}
         />
       </Field>
-      <FormHint attached>
+      <FormHint attached className={styles.attachedHint}>
         Tilläggets adress. Nav hämtar manifestet från adressen följt av /nav-plugin.json. Adressen måste skilja sig från Navs egen.
       </FormHint>
       <FormActions style={{ justifyContent: "space-between" }}>

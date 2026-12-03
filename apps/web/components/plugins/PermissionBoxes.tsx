@@ -65,7 +65,7 @@ export function PermissionBoxes({
     <div className={styles.body}>
       <SectionHeading>Menyer</SectionHeading>
       <div className={styles.checks}>{MENU_PERMISSIONS.map(renderBox)}</div>
-      <FormHint attached>En meny ger tillägget rätt att ändra i modulen. Läsa i andra modulers register får alla med minst en meny.</FormHint>
+      <FormHint attached className={styles.attachedHint}>En meny ger tillägget rätt att ändra i modulen. Läsa i andra modulers register får alla med minst en meny.</FormHint>
       <SectionHeading spaced>Verkstad</SectionHeading>
       <div className={styles.checks}>{WORKSHOP_PERMISSIONS.map(renderBox)}</div>
     </div>

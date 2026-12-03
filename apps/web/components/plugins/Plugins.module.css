@@ -20,6 +20,14 @@
   margin-bottom: var(--space-6);
 }
 
+/* An attached FormHint under a heading or field in these columns: pulled up
+   into the gap like the form stack does it (Form.module.css), which only knows
+   its own stack and rows. */
+.body > .attachedHint,
+.section > .attachedHint {
+  margin-top: -10px;
+}
+
 .facts {
   display: flex;
   flex-direction: column;
