@@ -58,6 +58,10 @@ Andra regelfiler: radernas leveransdatum `order-dates.md`, leveransdagar `delive
 - **Varningen spärrar aldrig och räknas i webben:** efter **Bekräfta** och **Bekräfta rader…** läser kortet täckningen igen (`fetchNeedWarnings`) och visar **Kommer för sent för behovet** med `needWarningLines` (`lib/purchaseCoverage.ts`); ett inläst ordererkännande visar samma ruta (`PurchaseNeedWarnings` i `AppliedView`) för orderns rader som de står. API:ts bekräftelser är oförändrade.
 - Test: `purchase-coverage.test.ts` (rent), `purchase-coverage.integration.test.ts` (riktiga appen), `web-purchase-coverage.test.ts`, `web-list-filter.test.ts`, `sales-delivery-risk.test.ts` (`splitLateFilter`).
 
+## Teoretisk vikt och pris per kg på raderna (material etapp 3, 2026-12-02, ingen migration)
+
+- `GET /purchase-orders/:id/rows` (servicens `listRows`) bär `tradeWeight` per rad — artikelns vikt per grundenhet med **orderns leverantörs** handelsdensitet, ur den injicerade `ArticleTradeWeightReader` (materialmodulens `articleTradeWeight`, regeln i `material.md`). Härlett vid läsning, aldrig lagrat; `listRowsByOrder` och PDF:en rörs inte. Webben: raden, ordersumman och **Pris per kg** i Ändra och Lägg till rad (`material.md`). En ny tabell som skriver ut radens fält rakt av måste hålla objektet `tradeWeight` utanför (`GoodsReceiptPageClient`, kortet).
+
 ## Leverantörens ordernummer (migration 0238, 2026-11-30)
 
 Användaren: "Jag vill kunna lägga till Leverantörens ordernummer på inköpsorder". Mina val: en kolumn på huvudet, ingen egen rutin.

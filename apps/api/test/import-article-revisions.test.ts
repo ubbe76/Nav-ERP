@@ -70,6 +70,9 @@ function fakeDeps(existing: ExistingArticle[] = []): ArticleImportDeps {
     async batchTrackingEnabled() {
       return batchTrackingSetting.enabled;
     },
+    async materialsByKey() {
+      throw new Error("not used in this test");
+    },
   };
 }
 

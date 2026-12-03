@@ -59,9 +59,18 @@ export type Profile =
   | { shape: "hex_bar"; acrossFlats: number }
   // Rundrör: outer diameter D × wall t.
   | { shape: "round_tube"; outerDiameter: number; wall: number }
-  // Fyrkant-/rektangelrör B × H × t with rounded corners (EN 10219-2): the
-  // outer and inner corner radii default to 2t and t (cold formed).
-  | { shape: "rect_tube"; width: number; height: number; wall: number; outerRadius?: number; innerRadius?: number };
+  // Fyrkant-/rektangelrör B × H × t with rounded corners: the corner radii
+  // default to the tube standard's for the wall (tubeCornerRadii); no
+  // standard = EN 10219-2.
+  | {
+      shape: "rect_tube";
+      width: number;
+      height: number;
+      wall: number;
+      standard?: TubeStandard;
+      outerRadius?: number;
+      innerRadius?: number;
+    };
 
 export type ProfileShape = Profile["shape"];
 export const PROFILE_SHAPES = [
@@ -79,6 +88,87 @@ export class WeightInputError extends RangeError {
     super(message);
     this.name = "WeightInputError";
   }
+}
+
+// Fyrkant-/rektangelrörets standard — the corner radii the weight is
+// counted with:
+// - en10219 = EN 10219-2, kallformade konstruktionsrör (the default; a
+//   stored tube without a standard is one): ro = 2t / ri = t for t ≤ 6 mm,
+//   2,5t / 1,5t for 6 < t ≤ 10 mm, 3t / 2t over 10 mm; the outer radius
+//   1,6t–2,4t, 2,0t–3,0t, 2,4t–3,6t.
+// - en10210 = EN 10210-2, varmformade konstruktionsrör: ro = 1,5t / ri = t
+//   (the sectional properties' radii, SCI Blue Book); the outer corner
+//   profile at most 3t (EN 10210-2:2019 Table 2), no minimum.
+// - en10305 = EN 10305-5, svetsade kalibrerade precisionsrör: ro = 0,5t /
+//   ri = 0 (a sharp inside corner) for t ≤ 2,5 mm, 1,75t / 0,75t over
+//   (EN 10305-5:2016 formulas (2) and (3), Table 6's masses); the corner
+//   (C1, C2) at most 1,5t up to 2,5 mm and 2,2t up to 4 mm (8.5.4), no
+//   minimum and no bound over 4 mm.
+export type TubeStandard = "en10219" | "en10210" | "en10305";
+export const TUBE_STANDARDS = ["en10219", "en10210", "en10305"] as const satisfies readonly TubeStandard[];
+export const DEFAULT_TUBE_STANDARD: TubeStandard = "en10219";
+export const TUBE_STANDARD_NAMES: Record<TubeStandard, string> = {
+  en10219: "EN 10219-2",
+  en10210: "EN 10210-2",
+  en10305: "EN 10305-5",
+};
+// KKR = kallformade konstruktionsrör, VKR = varmformade — the trade's
+// abbreviations beside the words, since not everyone knows which is which.
+export const TUBE_STANDARD_LABELS: Record<TubeStandard, string> = {
+  en10219: "Kallformat (KKR), EN 10219-2",
+  en10210: "Varmformat (VKR), EN 10210-2",
+  en10305: "Precisionsrör, EN 10305-5",
+};
+
+export function isTubeStandard(value: unknown): value is TubeStandard {
+  return typeof value === "string" && (TUBE_STANDARDS as readonly string[]).includes(value);
+}
+
+// The standard's radii for the wall and the permitted range of the real
+// outer radius (null = the standard sets no bound on that side).
+export interface CornerRadii {
+  outer: number;
+  inner: number;
+  outerMin: number | null;
+  outerMax: number | null;
+}
+
+function radiusFactors(wall: number, standard: TubeStandard): [number, number, number | null, number | null] {
+  switch (standard) {
+    case "en10219":
+      return wall <= 6 ? [2, 1, 1.6, 2.4] : wall <= 10 ? [2.5, 1.5, 2, 3] : [3, 2, 2.4, 3.6];
+    case "en10210":
+      return [1.5, 1, null, 3];
+    case "en10305":
+      return wall <= 2.5 ? [0.5, 0, null, 1.5] : [1.75, 0.75, null, wall <= 4 ? 2.2 : null];
+  }
+}
+
+export function tubeCornerRadii(wall: number, standard: TubeStandard = DEFAULT_TUBE_STANDARD): CornerRadii {
+  const [outer, inner, min, max] = radiusFactors(wall, standard);
+  // Six decimals: 1,6 × 6 is 9,600000000000001 in binary, and a radius of
+  // exactly 9,6 must be inside.
+  const mm = (factor: number) => roundToDecimals(factor * wall, 6);
+  return { outer: mm(outer), inner: mm(inner), outerMin: min === null ? null : mm(min), outerMax: max === null ? null : mm(max) };
+}
+
+// The radii a rect tube is counted with: own radii win; without an outer
+// one the standard's for the wall, at most half the smallest side; an inner
+// one not given keeps the standard's distance from the outer (ri = ro −
+// (the standard's ro − ri): ro − t for EN 10219-2, ro − 0,5t for
+// EN 10210-2), never below 0. Width/height may be Infinity while unknown.
+export function rectTubeCornerRadii(tube: {
+  width: number;
+  height: number;
+  wall: number;
+  standard?: TubeStandard;
+  outerRadius?: number;
+  innerRadius?: number;
+}): { outer: number; inner: number } {
+  const radii = tubeCornerRadii(tube.wall, tube.standard ?? DEFAULT_TUBE_STANDARD);
+  const outer = tube.outerRadius ?? Math.min(radii.outer, Math.min(tube.width, tube.height) / 2);
+  const inner = tube.innerRadius ?? Math.max(0, roundToDecimals(outer - (radii.outer - radii.inner), 6));
+  return { outer, inner };
 }
 
 function dimension(value: number, label: string): number {
@@ -113,13 +203,14 @@ export function crossSectionArea(profile: Profile): number {
       return Math.PI * t * (D - t);
     }
     case "rect_tube": {
-      // EN 10219-2: A = 2t(B + H − 2t) − (4 − π)(ro² − ri²).
+      // A = 2t(B + H − 2t) − (4 − π)(ro² − ri²) (EN 10219-2, EN 10210-2 and
+      // EN 10305-5 alike; only the radii differ).
       const B = dimension(profile.width, "Bredd");
       const H = dimension(profile.height, "Höjd");
       const t = dimension(profile.wall, "Godstjocklek");
       if (t > Math.min(B, H) / 2) throw new WeightInputError("Godstjockleken kan inte vara större än halva den minsta sidan.");
-      const ro = profile.outerRadius ?? 2 * t;
-      const ri = profile.innerRadius ?? t;
+      if (profile.standard !== undefined && !isTubeStandard(profile.standard)) throw new WeightInputError("Okänd standard för röret.");
+      const { outer: ro, inner: ri } = rectTubeCornerRadii(profile);
       if (!Number.isFinite(ro) || !Number.isFinite(ri) || ri < 0 || ro < ri) {
         throw new WeightInputError("Hörnradierna måste vara tal där den yttre är minst lika stor som den inre.");
       }
@@ -241,6 +332,12 @@ const MASS_UNIT_KG = new Map<string, number>([
   ["ton", 1000],
 ]);
 const PIECE_UNITS = new Set(["st", "styck", "pcs"]);
+
+// A mass unit (g, kg, t): the quantity already is the weight — a row in kg
+// needs no theoretical weight to be priced per kg.
+export function isMassUnit(unitCode: string): boolean {
+  return MASS_UNIT_KG.has(unitCode.trim().toLowerCase());
+}
 
 export function weightPerUnit(weights: ProfileWeights, unitCode: string): number | null {
   const code = unitCode.trim().toLowerCase();

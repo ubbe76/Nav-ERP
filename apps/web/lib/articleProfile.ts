@@ -2,7 +2,14 @@ import {
   ARTICLE_PROFILE_SHAPES,
   articleProfileWeights,
   crossSectionArea,
+  DEFAULT_TUBE_STANDARD,
+  isTubeStandard,
+  rectTubeCornerRadii,
   resolveDensity,
+  TUBE_STANDARD_LABELS,
+  TUBE_STANDARD_NAMES,
+  TUBE_STANDARDS,
+  tubeCornerRadii,
   WeightInputError,
   weightPerUnit,
   type ArticleProfile,
@@ -22,10 +29,21 @@ import {
 export interface ProfileField {
   key: string;
   label: string;
-  // Empty is allowed: the piece's length, the rect tube's corner radii.
+  // Empty is allowed: the piece's length, the rect tube's corner radii and
+  // standard.
   optional?: boolean;
   placeholder?: string;
+  // A choice instead of a number (the rect tube's standard): "" is the
+  // default and is left out of the saved form.
+  options?: readonly { value: string; label: string }[];
 }
+
+// The rect tube's standard: empty = EN 10219-2 (what a tube saved without
+// one is counted with).
+export const TUBE_STANDARD_OPTIONS = TUBE_STANDARDS.map((standard) => ({
+  value: standard === DEFAULT_TUBE_STANDARD ? "" : standard,
+  label: TUBE_STANDARD_LABELS[standard],
+}));
 
 const LENGTH_PER_PIECE: ProfileField = { key: "length", label: "Längd per styck (mm)", optional: true, placeholder: "säljs per meter" };
 
@@ -55,8 +73,9 @@ export const PROFILE_SHAPE_FIELDS: Record<ArticleProfileShape, { label: string; 
       { key: "width", label: "Bredd (mm)" },
       { key: "height", label: "Höjd (mm)" },
       { key: "wall", label: "Godstjocklek (mm)" },
-      { key: "outerRadius", label: "Ytterradie (mm)", optional: true, placeholder: "2 × godstjockleken" },
-      { key: "innerRadius", label: "Innerradie (mm)", optional: true, placeholder: "godstjockleken" },
+      { key: "standard", label: "Standard", optional: true, options: TUBE_STANDARD_OPTIONS },
+      { key: "outerRadius", label: "Ytterradie (mm)", optional: true },
+      { key: "innerRadius", label: "Innerradie (mm)", optional: true },
       LENGTH_PER_PIECE,
     ],
   },
@@ -76,7 +95,9 @@ export interface ProfileDraft {
 export function profileDraftOf(profile: ArticleProfile | null): ProfileDraft {
   if (!profile) return { shape: "", values: {} };
   const values: Record<string, string> = {};
-  for (const [key, value] of Object.entries(profile)) if (key !== "shape" && typeof value === "number") values[key] = String(value);
+  for (const [key, value] of Object.entries(profile)) {
+    if (key !== "shape" && (typeof value === "number" || typeof value === "string")) values[key] = String(value);
+  }
   return { shape: profile.shape, values };
 }
 
@@ -92,6 +113,13 @@ export function profileFromDraft(draft: ProfileDraft): { profile: ArticleProfile
   if (draft.shape === "") return { profile: null, error: null };
   const profile: Record<string, string | number> = { shape: draft.shape };
   for (const field of PROFILE_SHAPE_FIELDS[draft.shape].fields) {
+    if (field.options) {
+      const choice = draft.values[field.key] ?? "";
+      if (choice === "") continue;
+      if (!field.options.some((option) => option.value === choice)) return { profile: null, error: `Välj ${field.label.toLowerCase()}.` };
+      profile[field.key] = choice;
+      continue;
+    }
     const text = (draft.values[field.key] ?? "").trim().replace(",", ".");
     if (text === "") {
       if (field.optional) continue;
@@ -114,6 +142,53 @@ export function profileFromDraft(draft: ProfileDraft): { profile: ArticleProfile
     }
   }
   return { profile: result, error: null };
+}
+
+const mm = (value: number) => value.toLocaleString("sv-SE", { maximumFractionDigits: 2 });
+
+function draftNumber(draft: ProfileDraft, key: string): number | null {
+  const text = (draft.values[key] ?? "").trim().replace(",", ".");
+  const value = text === "" ? Number.NaN : Number(text);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+// The rect tube's standard as the draft holds it ("" = EN 10219-2).
+export function draftTubeStandard(draft: ProfileDraft) {
+  const value = draft.values.standard ?? "";
+  return isTubeStandard(value) ? value : DEFAULT_TUBE_STANDARD;
+}
+
+// The rect tube's empty corner radius shows what is counted instead (the
+// field holds 11 characters, so the number alone): the chosen standard's
+// radius for the wall typed so far, weight.ts's rectTubeCornerRadii — the
+// outer one at most half the smallest side, the inner keeping the
+// standard's distance from the outer.
+export function cornerRadiusPlaceholder(draft: ProfileDraft, key: string): string | undefined {
+  if (draft.shape !== "rect_tube" || (key !== "outerRadius" && key !== "innerRadius")) return undefined;
+  const wall = draftNumber(draft, "wall");
+  if (wall === null) return undefined;
+  const radii = rectTubeCornerRadii({
+    width: draftNumber(draft, "width") ?? Number.POSITIVE_INFINITY,
+    height: draftNumber(draft, "height") ?? Number.POSITIVE_INFINITY,
+    wall,
+    standard: draftTubeStandard(draft),
+    outerRadius: draftNumber(draft, "outerRadius") ?? undefined,
+  });
+  return mm(key === "outerRadius" ? radii.outer : radii.inner);
+}
+
+// Kontroll mot standarden: an own outer radius outside the chosen standard's
+// tolerance for the wall (EN 10219-2 1,6t–2,4t up to 6 mm, EN 10210-2 at
+// most 3t, EN 10305-5 at most 1,5t/2,2t …). A hint, never a refusal — a
+// supplier's own section may differ.
+export function cornerRadiusWarning(profile: ArticleProfile | null): string | null {
+  if (!profile || profile.shape !== "rect_tube" || profile.outerRadius === undefined) return null;
+  const standard = profile.standard ?? DEFAULT_TUBE_STANDARD;
+  const { outerMin, outerMax } = tubeCornerRadii(profile.wall, standard);
+  const r = profile.outerRadius;
+  if ((outerMin === null || r >= outerMin) && (outerMax === null || r <= outerMax)) return null;
+  const range = outerMin === null ? `högst ${mm(outerMax!)} mm` : outerMax === null ? `minst ${mm(outerMin)} mm` : `${mm(outerMin)}–${mm(outerMax)} mm`;
+  return `Ytterradien ${mm(r)} mm ligger utanför ${TUBE_STANDARD_NAMES[standard]}:s tolerans för godstjockleken ${mm(profile.wall)} mm (${range}) — stämmer den med leverantörens tabell?`;
 }
 
 export interface MaterialDensities {

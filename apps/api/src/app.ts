@@ -582,6 +582,9 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   // Kommer för sent för behovet is the planning service's pegging, built
   // after the purchase service (planning depends on it) — bound late.
   const needLateRef: { current: PurchaseNeedLateReader | null } = { current: null };
+  // Material och densitet (0241–0242): the register; the IO rows read the
+  // articles' theoretical weight from it (Inköpsraden i kg).
+  const materialService = createMaterialService(createMaterialRepository(database), auditRepository);
   const purchaseService = createPurchaseService(
     purchaseRepository,
     registerService,
@@ -595,7 +598,9 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     exchangeRateService,
     // Kopiera till leverantör: the customer card's data (sales repository).
     { customerCopySource: (id) => salesRepository.customerCopySource(id) },
-    { needLatePurchaseOrderIds: () => needLateRef.current!.needLatePurchaseOrderIds() }
+    { needLatePurchaseOrderIds: () => needLateRef.current!.needLatePurchaseOrderIds() },
+    // Inköpsraden i kg: the material module's articleTradeWeight.
+    { tradeWeights: (articleIds, supplierId) => materialService.tradeWeights(articleIds, supplierId) }
   );
   // Leverantörsfaktura (AP) — its own service in the purchase module, coupled
   // to suppliers/POs/number-series. verificationPoster books the L
@@ -1082,7 +1087,6 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   // Kostnadsställen och projekt (etapp 5 del A): the two dimension registers.
   const dimensionService = createDimensionService(createDimensionRepository(database), auditRepository);
   // Material och densitet: the register, the supplier's handelsdensitet and the FreeCAD import.
-  const materialService = createMaterialService(createMaterialRepository(database), auditRepository);
   // Momsrapport (B5): deklarationsrutor per period + momsomföringen (series
   // M via the shared poster).
   const vatReportService = createVatReportService({

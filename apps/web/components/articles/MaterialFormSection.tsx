@@ -9,6 +9,9 @@ import { GatedLink } from "../ui/GatedLink";
 import { apiFetch } from "../../lib/api";
 import { formatDensity } from "../../lib/format";
 import {
+  cornerRadiusPlaceholder,
+  cornerRadiusWarning,
+  draftTubeStandard,
   isProfileShape,
   PROFILE_SHAPE_FIELDS,
   PROFILE_SHAPE_OPTIONS,
@@ -16,7 +19,7 @@ import {
   realWeightPerUnit,
   type ProfileDraft,
 } from "../../lib/articleProfile";
-import { roundWeight, type ArticleProfile, type ProfileWeights } from "../../lib/weight";
+import { roundWeight, TUBE_STANDARD_NAMES, type ArticleProfile, type ProfileWeights } from "../../lib/weight";
 import type { Article, Material, Paged } from "../../lib/types";
 import styles from "./ArticleForm.module.css";
 
@@ -107,6 +110,7 @@ export function MaterialFormSection({
   }
 
   const fields = draft.shape === "" ? [] : PROFILE_SHAPE_FIELDS[draft.shape].fields;
+  const radiusWarning = cornerRadiusWarning(profile);
   const missing = missingText();
 
   return (
@@ -147,17 +151,31 @@ export function MaterialFormSection({
         </Field>
         {fields.map((field) => (
           <Field key={field.key} label={field.label} htmlFor={`profile-${field.key}`}>
-            <Input
-              id={`profile-${field.key}`}
-              type="number"
-              size="xs"
-              min="0"
-              step="any"
-              required={!field.optional}
-              placeholder={field.placeholder}
-              value={draft.values[field.key] ?? ""}
-              onChange={(e) => onDraftChange({ ...draft, values: { ...draft.values, [field.key]: e.target.value } })}
-            />
+            {field.options ? (
+              <Select
+                id={`profile-${field.key}`}
+                value={draft.values[field.key] ?? ""}
+                onChange={(e) => onDraftChange({ ...draft, values: { ...draft.values, [field.key]: e.target.value } })}
+              >
+                {field.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Input
+                id={`profile-${field.key}`}
+                type="number"
+                size="xs"
+                min="0"
+                step="any"
+                required={!field.optional}
+                placeholder={cornerRadiusPlaceholder(draft, field.key) ?? field.placeholder}
+                value={draft.values[field.key] ?? ""}
+                onChange={(e) => onDraftChange({ ...draft, values: { ...draft.values, [field.key]: e.target.value } })}
+              />
+            )}
           </Field>
         ))}
         <Field label="Vikt per meter (kg/m)" htmlFor="weightPerMeter">
@@ -177,7 +195,13 @@ export function MaterialFormSection({
         räknar med den. Densiteterna står under{" "}
         <GatedLink href="/artiklar/material">Artiklar → Material</GatedLink>.
       </FormHint>
+      {draft.shape === "rect_tube" && (
+        <FormHint>
+          Tomma hörnradier räknas med {TUBE_STANDARD_NAMES[draftTubeStandard(draft)]}:s radier för godstjockleken — talet i fältet.
+        </FormHint>
+      )}
       <FormError margin="above">{profileError}</FormError>
+      {!profileError && radiusWarning && <FormHint>{radiusWarning}</FormHint>}
       {missing && <FormHint>{missing}</FormHint>}
       {byKind.length > 0 && (
         <dl className={styles.weights}>

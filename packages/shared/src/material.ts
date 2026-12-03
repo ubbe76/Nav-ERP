@@ -1,7 +1,21 @@
 import { z } from "zod";
 import { blankSafe, numericMax, numericStep, optionalText } from "./coerce.js";
 import { listQuerySchema, sortParam } from "./list.js";
-import { crossSectionArea, DENSITY_KINDS, WeightInputError, type ArticleProfile, type Profile } from "./weight.js";
+import {
+  articleProfileWeights,
+  crossSectionArea,
+  DENSITY_KINDS,
+  isMassUnit,
+  resolveDensity,
+  DEFAULT_TUBE_STANDARD,
+  TUBE_STANDARDS,
+  WeightInputError,
+  weightPerUnit,
+  type ArticleProfile,
+  type DensityOrigin,
+  type DensitySource,
+  type Profile,
+} from "./weight.js";
 
 // Material och densitet (2026-12-02). Every material has two densities in
 // kg/dm³ (numeric(8,4)):
@@ -100,7 +114,24 @@ export interface MaterialSupplierDensityView {
 
 export interface MaterialDetailView extends MaterialView {
   supplierDensities: MaterialSupplierDensityView[];
+  // A FreeCAD material: the bundled card's value for each editable field
+  // (densities as the column writes them, "7.8000"; the handelsdensitet the
+  // import rules give) — what Återställ till FreeCAD writes. Null for an own
+  // material, or a FreeCAD material whose card the data file no longer has.
+  freecadValues: Record<MaterialEditableField, string | null> | null;
 }
+
+// POST /materials/:id/freecad-reset — Återställ till FreeCAD: the listed
+// fields get the card's value back and leave edited_fields, so the next
+// Hämta från FreeCAD keeps them in step with the card again.
+export const resetMaterialFreecadSchema = z.object({
+  fields: z
+    .array(z.enum(MATERIAL_EDITABLE_FIELDS))
+    .min(1)
+    .max(MATERIAL_EDITABLE_FIELDS.length)
+    .refine((fields) => new Set(fields).size === fields.length, { message: "Samma fält flera gånger" }),
+});
+export type ResetMaterialFreecadInput = z.infer<typeof resetMaterialFreecadSchema>;
 
 // GET /materials/:id/density — which density the lookup gives and where it
 // came from (null = the chain is empty).
@@ -135,8 +166,15 @@ export type DeleteMaterialInput = z.infer<typeof deleteMaterialSchema>;
 // bound, so the bound is ours.
 const profileDimension = blankSafe(z.coerce.number().min(numericStep(3)).max(numericMax(9, 3)));
 const pieceLength = { length: profileDimension.nullable().optional() };
-// Fyrkantrörets hörnradier: empty = EN 10219-2's 2t outside and t inside.
+// Fyrkantrörets hörnradier: empty = the tube standard's for the wall
+// (rectTubeCornerRadii in weight.ts).
 const cornerRadius = blankSafe(z.coerce.number().nonnegative().max(numericMax(9, 3))).nullable().optional();
+// Fyrkantrörets standard: empty or EN 10219-2 (the default) is stored as
+// no standard, so a tube has one form whichever way it came in.
+const tubeStandard = z
+  .enum(TUBE_STANDARDS, { errorMap: () => ({ message: "Standarden ska vara en10219, en10210 eller en10305." }) })
+  .nullable()
+  .optional();
 
 function withoutBlanks<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== undefined)) as T;
@@ -160,6 +198,7 @@ export const articleProfileSchema = z
       width: profileDimension,
       height: profileDimension,
       wall: profileDimension,
+      standard: tubeStandard,
       outerRadius: cornerRadius,
       innerRadius: cornerRadius,
       ...pieceLength,
@@ -167,7 +206,11 @@ export const articleProfileSchema = z
     // Balk/standardprofil: the weight is the article's Vikt per meter.
     z.object({ shape: z.literal("standard_profile"), ...pieceLength }),
   ])
-  .transform((profile) => withoutBlanks(profile) as ArticleProfile)
+  .transform((profile) => {
+    const kept = withoutBlanks(profile);
+    if (kept.shape === "rect_tube" && kept.standard === DEFAULT_TUBE_STANDARD) delete kept.standard;
+    return kept as ArticleProfile;
+  })
   .superRefine((profile, ctx) => {
     if (profile.shape === "standard_profile") return;
     try {
@@ -177,3 +220,39 @@ export const articleProfileSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: err.message });
     }
   });
+
+// --- Inköpsraden i kg (material etapp 3) ---
+
+// An article's theoretical weight per base unit with the supplier's
+// handelsdensitet — what the supplier invoices by the kg. density/origin say
+// which figure the lookup gave (supplier → material → physical); both null
+// for a standard profile, which weighs its Vikt per meter.
+export interface ArticleTradeWeight {
+  kgPerBaseUnit: number;
+  density: number | null;
+  origin: DensityOrigin | null;
+}
+
+// ONE rule for the IO row and the row dialog: the stored form weighed with
+// the trade density in the base unit's terms (weightPerUnit). Null when the
+// article has no (valid) form, the chain has no density, the base unit has
+// no weight (förp, l …) or is a mass unit itself (the quantity is the weight).
+export function articleTradeWeight(input: {
+  profile: unknown;
+  weightPerMeter: number | null;
+  baseUnitCode: string;
+  source: DensitySource;
+}): ArticleTradeWeight | null {
+  if (input.profile == null || isMassUnit(input.baseUnitCode)) return null;
+  const parsed = articleProfileSchema.safeParse(input.profile);
+  if (!parsed.success) return null;
+  const weights = articleProfileWeights(parsed.data, input.source, "trade", input.weightPerMeter);
+  if (!weights) return null;
+  const kgPerBaseUnit = weightPerUnit(weights, input.baseUnitCode);
+  if (kgPerBaseUnit === null || !(kgPerBaseUnit > 0)) return null;
+  const resolved = parsed.data.shape === "standard_profile" ? null : resolveDensity(input.source, "trade");
+  return { kgPerBaseUnit, density: resolved?.density ?? null, origin: resolved?.origin ?? null };
+}
+
+// GET /articles/:id/trade-weight?supplierId= — the row dialog's Pris per kg.
+export const articleTradeWeightQuerySchema = z.object({ supplierId: z.string().uuid().optional() }).strict();

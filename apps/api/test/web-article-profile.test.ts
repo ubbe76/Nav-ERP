@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ARTICLE_PROFILE_SHAPES, articleProfileSchema } from "@navet/shared";
 import {
+  cornerRadiusPlaceholder,
+  cornerRadiusWarning,
   PROFILE_SHAPE_FIELDS,
   profileDraftOf,
   profileFromDraft,
@@ -23,6 +25,7 @@ const SAMPLE: Record<string, string> = {
   acrossFlats: "17",
   outerDiameter: "60.3",
   wall: "3.2",
+  standard: "en10210",
   outerRadius: "6",
   innerRadius: "3",
   length: "6000",
@@ -57,6 +60,11 @@ describe("Allmänt → Material och form (web)", () => {
     const saved = articleProfileSchema.parse({ shape: "rect_tube", width: 50, height: 30, wall: 3, innerRadius: 0, length: 6000 });
     const again = profileFromDraft(profileDraftOf(saved));
     expect(again).toEqual({ profile: saved, error: null });
+    const hot = articleProfileSchema.parse({ shape: "rect_tube", width: 120, height: 80, wall: 8, standard: "en10210" });
+    expect(profileDraftOf(hot).values.standard).toBe("en10210");
+    expect(profileFromDraft(profileDraftOf(hot))).toEqual({ profile: hot, error: null });
+    // EN 10219-2 is the empty choice: nothing is sent.
+    expect(profileDraftOf(saved).values.standard).toBeUndefined();
     expect(profileFromDraft({ shape: "", values: SAMPLE })).toEqual({ profile: null, error: null });
     expect(profileDraftOf(null)).toEqual({ shape: "", values: {} });
   });
@@ -66,6 +74,7 @@ describe("Allmänt → Material och form (web)", () => {
     expect(draft("sheet", { thickness: "0", width: "1000" })).toMatch(/Tjocklek måste vara ett tal större än 0/);
     expect(draft("round_tube", { outerDiameter: "20", wall: "11" })).toMatch(/Godstjockleken/);
     expect(draft("rect_tube", { width: "40", height: "40", wall: "2", outerRadius: "1", innerRadius: "2" })).toMatch(/Hörnradierna/);
+    expect(draft("rect_tube", { width: "40", height: "40", wall: "2", standard: "en10255" })).toBe("Välj standard.");
     for (const [shape, values] of [
       ["sheet", { thickness: "0", width: "1000" }],
       ["round_tube", { outerDiameter: "20", wall: "11" }],
@@ -73,6 +82,54 @@ describe("Allmänt → Material och form (web)", () => {
       const numbers = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v)]));
       expect(articleProfileSchema.safeParse({ shape, ...numbers }).success).toBe(false);
     }
+  });
+
+  it("shows the EN 10219-2 radii an empty corner field counts, and says when an own outer radius is outside the tolerance", () => {
+    const tube = (values: Record<string, string>): ProfileDraft => ({ shape: "rect_tube", values });
+    expect(cornerRadiusPlaceholder(tube({ width: "120", height: "80", wall: "8" }), "outerRadius")).toBe("20");
+    expect(cornerRadiusPlaceholder(tube({ width: "120", height: "80", wall: "8" }), "innerRadius")).toBe("12");
+    expect(cornerRadiusPlaceholder(tube({ width: "100", height: "50", wall: "4" }), "outerRadius")).toBe("8");
+    expect(cornerRadiusPlaceholder(tube({ width: "100", height: "100", wall: "5", outerRadius: "7,5" }), "innerRadius")).toBe("2,5");
+    expect(cornerRadiusPlaceholder(tube({ width: "30", height: "30", wall: "12" }), "outerRadius")).toBe("15");
+    expect(cornerRadiusPlaceholder(tube({ width: "30" }), "outerRadius")).toBeUndefined();
+    expect(cornerRadiusPlaceholder({ shape: "round_tube", values: { wall: "3" } }, "outerRadius")).toBeUndefined();
+
+    const profile = (values: Record<string, string>) => profileFromDraft(tube(values)).profile;
+    expect(cornerRadiusWarning(profile({ width: "100", height: "50", wall: "4" }))).toBeNull();
+    expect(cornerRadiusWarning(profile({ width: "100", height: "50", wall: "4", outerRadius: "8" }))).toBeNull();
+    expect(cornerRadiusWarning(profile({ width: "100", height: "50", wall: "4", outerRadius: "4" }))).toMatch(
+      /Ytterradien 4 mm ligger utanför EN 10219-2:s tolerans för godstjockleken 4 mm \(6,4–9,6 mm\)/
+    );
+    expect(cornerRadiusWarning(profile({ width: "200", height: "200", wall: "12,5", outerRadius: "40" }))).toBeNull();
+    // The tolerance's ends are inside (1,6 × 6 is 9,600000000000001 in binary).
+    expect(cornerRadiusWarning(profile({ width: "100", height: "100", wall: "6", outerRadius: "9,6" }))).toBeNull();
+    expect(cornerRadiusWarning(profile({ width: "100", height: "100", wall: "6", outerRadius: "14,4" }))).toBeNull();
+    expect(cornerRadiusWarning(profileFromDraft({ shape: "sheet", values: { thickness: "2", width: "1000" } }).profile)).toBeNull();
+  });
+
+  it("follows the chosen standard: EN 10210-2's 1,5t/t and at most 3t, EN 10305-5's 0,5t/0 or 1,75t/0,75t and at most 1,5t/2,2t", () => {
+    const tube = (values: Record<string, string>): ProfileDraft => ({ shape: "rect_tube", values });
+    const hot = { width: "120", height: "80", wall: "8", standard: "en10210" };
+    expect(cornerRadiusPlaceholder(tube(hot), "outerRadius")).toBe("12");
+    expect(cornerRadiusPlaceholder(tube(hot), "innerRadius")).toBe("8");
+    // An own outer radius: the inner keeps EN 10210-2's distance (ro − 0,5t).
+    expect(cornerRadiusPlaceholder(tube({ ...hot, outerRadius: "20" }), "innerRadius")).toBe("16");
+    const precision = { width: "40", height: "40", wall: "2", standard: "en10305" };
+    expect(cornerRadiusPlaceholder(tube(precision), "outerRadius")).toBe("1");
+    expect(cornerRadiusPlaceholder(tube(precision), "innerRadius")).toBe("0");
+    expect(cornerRadiusPlaceholder(tube({ ...precision, width: "50", height: "50", wall: "3" }), "outerRadius")).toBe("5,25");
+    expect(cornerRadiusPlaceholder(tube({ ...precision, width: "50", height: "50", wall: "3" }), "innerRadius")).toBe("2,25");
+
+    const profile = (values: Record<string, string>) => profileFromDraft(tube(values)).profile;
+    expect(cornerRadiusWarning(profile({ ...hot, outerRadius: "30" }))).toMatch(
+      /Ytterradien 30 mm ligger utanför EN 10210-2:s tolerans för godstjockleken 8 mm \(högst 24 mm\)/
+    );
+    // EN 10210-2 has no smallest radius.
+    expect(cornerRadiusWarning(profile({ ...hot, outerRadius: "4" }))).toBeNull();
+    expect(cornerRadiusWarning(profile({ ...precision, outerRadius: "4" }))).toMatch(/EN 10305-5:s tolerans för godstjockleken 2 mm \(högst 3 mm\)/);
+    expect(cornerRadiusWarning(profile({ ...precision, outerRadius: "3" }))).toBeNull();
+    // EN 10305-5 bounds the corner up to 4 mm only.
+    expect(cornerRadiusWarning(profile({ width: "100", height: "100", wall: "5", standard: "en10305", outerRadius: "20" }))).toBeNull();
   });
 
   it("weighs theoretical and real, falls back to the physical density, and gives the base unit's weight", () => {

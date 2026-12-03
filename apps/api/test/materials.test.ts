@@ -7,7 +7,9 @@ import { createAuthRepository } from "../src/modules/auth/repository/auth.reposi
 import { createAuthService } from "../src/modules/auth/service/auth.service.js";
 import { createAuditRepository } from "../src/modules/system/repository/audit.repository.js";
 import { createMaterialRepository } from "../src/modules/material/repository/material.repository.js";
-import { createMaterialService } from "../src/modules/material/service/material.service.js";
+import { createMaterialService, MaterialFreecadCardMissingError } from "../src/modules/material/service/material.service.js";
+import { resetMaterialFreecadSchema } from "@navet/shared";
+import { parsed } from "./helpers/parsed.js";
 import type { FreecadMaterialRecord } from "../src/modules/material/service/freecad-cards.js";
 import { FREECAD_MATERIALS } from "../src/modules/material/data/freecad-materials.js";
 
@@ -201,6 +203,88 @@ describe("Hämta från FreeCAD", () => {
     expect(await importing).toMatchObject({ updated: 1, keptEdited: 1 });
     const [after] = await db.select().from(materials).where(eq(materials.id, row!.id));
     expect(after).toMatchObject({ physicalDensity: "2.7000", tradeDensity: "2.6600" });
+  });
+});
+
+describe("Återställ till FreeCAD", () => {
+  it("gives the listed fields the card's value back and lifts their mark; the import follows the card again", async () => {
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    await artiklar.post("/materials/freecad-import");
+    const s235 = await byNumber(artiklar, "1.0037");
+    await artiklar.patch(`/materials/${s235.id}`, { name: "S235JR+AR", physicalDensity: 7.86, tradeDensity: 7.9 });
+    const detail = (await artiklar.get(`/materials/${s235.id}`)).json();
+    expect(detail.editedFields).toEqual(["name", "physicalDensity", "tradeDensity"]);
+    // The card's values beside the user's: densities as the column writes them, the rules' handelsdensitet.
+    expect(detail.freecadValues).toMatchObject({
+      name: "S235JR",
+      materialNumber: "1.0037",
+      category: "Metal/Steel",
+      physicalDensity: "7.8000",
+      tradeDensity: "7.8500",
+    });
+
+    const reset = await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields: ["name", "physicalDensity"] });
+    expect(reset.statusCode).toBe(200);
+    expect(reset.json()).toMatchObject({ name: "S235JR", physicalDensity: "7.8000", tradeDensity: "7.9000", editedFields: ["tradeDensity"] });
+    const logged = await auditActions("freecad_reset");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]!.detail).toEqual({
+      fields: ["name", "physicalDensity"],
+      before: { name: "S235JR+AR", physicalDensity: "7.8600" },
+      after: { name: "S235JR", physicalDensity: "7.8000" },
+    });
+
+    // Only the trade density is still the user's.
+    expect((await artiklar.post("/materials/freecad-import")).json()).toMatchObject({ created: 0, updated: 0, keptEdited: 1 });
+    // A field that already is the card's: nothing written, nothing logged.
+    expect((await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields: ["name"] })).statusCode).toBe(200);
+    expect(await auditActions("freecad_reset")).toHaveLength(1);
+    // The last one: back to the rules' 7,85, no marks left.
+    expect((await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields: ["tradeDensity"] })).json()).toMatchObject({
+      tradeDensity: "7.8500",
+      editedFields: [],
+    });
+  });
+
+  it("refuses an own material (400), a bad field list (400), an unknown material (404) and Inköp (403)", async () => {
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    await artiklar.post("/materials/freecad-import");
+    const s235 = await byNumber(artiklar, "1.0037");
+    const own = (await artiklar.post("/materials", { name: "Eget stål", physicalDensity: 7.85 })).json();
+    expect(own.freecadValues).toBeNull();
+    const ownReset = await artiklar.post(`/materials/${own.id}/freecad-reset`, { fields: ["name"] });
+    expect(ownReset.statusCode).toBe(400);
+    expect(ownReset.json().code).toBe("material-not-freecad");
+    for (const fields of [[], ["name", "name"], ["kindOfMaterial"]]) {
+      expect((await artiklar.post(`/materials/${s235.id}/freecad-reset`, { fields })).statusCode).toBe(400);
+    }
+    expect((await artiklar.post(`/materials/${crypto.randomUUID()}/freecad-reset`, { fields: ["name"] })).statusCode).toBe(404);
+    const inkop = api(await cookieWith(["inkop"], "Inkop"));
+    expect((await inkop.post(`/materials/${s235.id}/freecad-reset`, { fields: ["tradeDensity"] })).statusCode).toBe(403);
+  });
+
+  it("a FreeCAD material whose card the data file no longer has: no card values, 409 (service with its own cards)", async () => {
+    const card: FreecadMaterialRecord = {
+      uuid: "11111111-2222-4333-8444-777777777777",
+      name: "S355J2",
+      category: "Metal/Steel",
+      materialNumber: "1.0577",
+      standardCode: "EN 10025-2",
+      kindOfMaterial: "Mild steel",
+      physicalDensity: 7.8,
+      license: "LGPL-2.0-or-later",
+      author: null,
+      file: "Metal/Steel/Steel-S355J2.FCMat",
+    };
+    const service = (cards: FreecadMaterialRecord[]) => createMaterialService(createMaterialRepository(db), createAuditRepository(db), cards);
+    await service([card]).importFreecad(null);
+    const [row] = await db.select().from(materials).where(eq(materials.freecadUuid, card.uuid));
+    expect((await service([card]).get(row!.id)).freecadValues).toMatchObject({ name: "S355J2", tradeDensity: "7.8500" });
+    const withoutCard = service([]);
+    expect((await withoutCard.get(row!.id)).freecadValues).toBeNull();
+    await expect(withoutCard.resetToFreecad(row!.id, parsed(resetMaterialFreecadSchema, { fields: ["name"] }), null)).rejects.toThrow(
+      MaterialFreecadCardMissingError
+    );
   });
 });
 

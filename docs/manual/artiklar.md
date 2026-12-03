@@ -843,6 +843,8 @@ Observera att FreeCAD kallar S355-stålen **S335JR**, **S335JO** och **S335N** (
 
 **+ Nytt material** lägger till ett eget material med **Benämning**, **Materialnummer**, **Standard**, **Kategori**, **Fysisk densitet (kg/dm³)** och **Handelsdensitet (kg/dm³)**. Klicka på ett material i listan för att ändra det. På ett FreeCAD-material visas också bibliotekets **Typ**, och fält du har ändrat märks **Ändrad**.
 
+Bredvid **Ändrad** står bibliotekets eget värde, till exempel *FreeCAD: 7,80*. **Återställ** skriver tillbaka bibliotekets värde i fältet och tar bort märkningen. Därefter följer fältet biblioteket igen vid nästa **Hämta från FreeCAD**. Handelsdensiteten återställs till det värde reglerna ovan ger, eller blir tom. Står materialet inte längre i biblioteket finns inget att återställa till, och då ändrar du fältet för hand. Återställningen syns i händelseloggen som **Återställt till FreeCAD**.
+
 **Ta bort** i materialets dialog tar bort materialet direkt när ingen artikel är gjord av det. Används det på artiklar säger dialogen hur många och ber dig välja det material artiklarna ska flyttas till — **Flytta och ta bort** flyttar alla artiklarna och tar sedan bort materialet i samma steg. Vill du behålla kopplingarna kan du i stället avmarkera **Aktivt**: materialet står kvar på artiklarna men kan inte väljas på nya.
 
 ### Leverantörernas handelsdensitet
@@ -861,10 +863,39 @@ Under **Material och form** på artikelkortets flik [Allmänt](#allmant) väljer
 | Fyrkantstång | **Sida**, **Längd per styck** |
 | Sexkantstång | **Nyckelvidd**, **Längd per styck** |
 | Rundrör | **Ytterdiameter**, **Godstjocklek**, **Längd per styck** |
-| Fyrkant-/rektangelrör | **Bredd**, **Höjd**, **Godstjocklek**, **Ytterradie**, **Innerradie**, **Längd per styck** |
+| Fyrkant-/rektangelrör | **Bredd**, **Höjd**, **Godstjocklek**, **Standard**, **Ytterradie**, **Innerradie**, **Längd per styck** |
 | Balk/standardprofil | **Längd per styck** — vikten är **Vikt per meter (kg/m)** |
 
-Längden kan lämnas tom när artikeln säljs per meter, per m² eller per kg. Fyrkant- och rektangelrörens hörnradier följer EN 10219-2 när de lämnas tomma: ytterradien är två gånger godstjockleken och innerradien lika med godstjockleken.
+Längden kan lämnas tom när artikeln säljs per meter, per m² eller per kg.
+
+Fyrkant- och rektangelrörens **Standard** avgör vilka hörnradier som räknas när radiefälten lämnas tomma:
+
+- **Kallformat (KKR), EN 10219-2** — kallformade konstruktionsrör, KKR, det vanligaste i stålhandeln. Det är förvalet, och ett rör som sparades innan valet fanns räknas så.
+- **Varmformat (VKR), EN 10210-2** — varmformade konstruktionsrör, VKR. Hörnen är mindre och röret innehåller alltså mer stål: 120 × 80 × 8 väger 22,6 kg/m som VKR mot 21,4 kg/m som KKR.
+- **Precisionsrör, EN 10305-5** — svetsade, kalibrerade precisionsrör med nästan skarpa hörn, oftast med tunt gods.
+
+Radierna beror på godstjockleken t:
+
+| Standard | Godstjocklek | Ytterradie | Innerradie |
+|---|---|---|---|
+| EN 10219-2 (KKR) | upp till 6 mm | 2t | t |
+| EN 10219-2 (KKR) | över 6 upp till 10 mm | 2,5t | 1,5t |
+| EN 10219-2 (KKR) | över 10 mm | 3t | 2t |
+| EN 10210-2 (VKR) | alla | 1,5t | t |
+| EN 10305-5 | upp till 2,5 mm | 0,5t | 0 (skarpt innerhörn) |
+| EN 10305-5 | över 2,5 mm | 1,75t | 0,75t |
+
+Ett tomt radiefält visar det tal som räknas. Ytterradien blir aldrig större än halva den minsta sidan. Fyller du bara i ytterradien behåller innerradien standardens avstånd till ytterradien: godstjockleken för EN 10219-2 och för EN 10305-5 över 2,5 mm, halva godstjockleken för EN 10210-2 och för EN 10305-5 upp till 2,5 mm. Innerradien blir aldrig mindre än 0.
+
+Standarderna tillåter också att den verkliga ytterradien avviker:
+
+| Standard | Tillåten ytterradie |
+|---|---|
+| EN 10219-2 (KKR) | 1,6t–2,4t upp till 6 mm, 2t–3t upp till 10 mm, 2,4t–3,6t däröver |
+| EN 10210-2 (VKR) | högst 3t |
+| EN 10305-5 | högst 1,5t upp till 2,5 mm och högst 2,2t upp till 4 mm; ingen gräns däröver |
+
+En egen ytterradie utanför standardens gränser ger en upplysning under fälten. Den hindrar inte att du sparar, eftersom leverantörers egna profiler kan avvika.
 
 Medan du skriver räknar Nav fram:
 
@@ -874,6 +905,10 @@ Medan du skriver räknar Nav fram:
 Vikten visas per meter (plåt per m²) och, när längden är ifylld, per styck. Ett rundrör 60,3 × 3,2 i kolstål väger till exempel 4,506 kg/m teoretiskt. Raden **Verklig vikt per** grundenhet visar vad en grundenhet väger — per meter när grundenheten är **m**, per m² när den är **m2**, per styck när den är **st** — och **Använd som vikt** skriver den i **Vikt (kg)** under Vikt & mått, som sparas med **Spara**. Med andra grundenheter (förp, l …) räknas ingen vikt per enhet. Vikterna sparas inte på artikeln utan räknas om varje gång, så en ändrad densitet i registret syns direkt. Saknas mått som formen behöver, eller är måtten omöjliga (en godstjocklek över halva diametern), säger Nav det och sparar inte förrän det är rättat.
 
 **Kopiera från** → **Information** tar med material och form.
+
+Material, form och mått och **Vikt per meter (kg/m)** kan också läsas in och exporteras med artikelimporten. Kolumnerna heter **Vikt per meter (kg/m)**, **Material**, **Form**, **Form: standard** och **Form: …** för varje mått, se [Importmallar](/hjalp/importmallar#artiklar).
+
+På inköpsordern visar raden artikelns teoretiska vikt med leverantörens handelsdensitet och priset per kg, se [Teoretisk vikt och pris per kg](/hjalp/inkop#teoretisk-vikt-och-pris-per-kg).
 
 ## Varugrupper
 

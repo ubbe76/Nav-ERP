@@ -293,6 +293,15 @@ describe("weight mirror (apps/web/lib/weight.ts)", () => {
     { shape: "rect_tube", width: 50, height: 30, wall: 3, length: 6000 },
     { shape: "rect_tube", width: 40, height: 40, wall: 2, outerRadius: 3, innerRadius: 1.5 },
     { shape: "rect_tube", width: 20, height: 20, wall: 2, outerRadius: 1, innerRadius: 2 },
+    // EN 10219-2's radii over 6 and 10 mm, the outer only, and the clamp.
+    { shape: "rect_tube", width: 120, height: 80, wall: 8, length: 6000 },
+    { shape: "rect_tube", width: 200, height: 200, wall: 12.5 },
+    { shape: "rect_tube", width: 100, height: 100, wall: 5, outerRadius: 7.5 },
+    { shape: "rect_tube", width: 30, height: 30, wall: 12 },
+    { shape: "rect_tube", width: 120, height: 80, wall: 8, standard: "en10210" },
+    { shape: "rect_tube", width: 120, height: 80, wall: 8, standard: "en10210", outerRadius: 20 },
+    { shape: "rect_tube", width: 40, height: 40, wall: 2, standard: "en10305" },
+    { shape: "rect_tube", width: 50, height: 50, wall: 3, standard: "en10305", length: 6000 },
     { shape: "standard_profile", length: 12000 },
     { shape: "standard_profile" },
     { shape: "sheet", thickness: 0, width: 1000 },
@@ -316,5 +325,17 @@ describe("weight mirror (apps/web/lib/weight.ts)", () => {
           }
       }
     for (const kg of [0, 1.23456, 26.8649, 157.0004999]) expect(webWeight.roundWeight(kg)).toBe(shared.roundWeight(kg));
+    expect(webWeight.TUBE_STANDARDS).toEqual(shared.TUBE_STANDARDS);
+    expect(webWeight.TUBE_STANDARD_NAMES).toEqual(shared.TUBE_STANDARD_NAMES);
+    expect(webWeight.TUBE_STANDARD_LABELS).toEqual(shared.TUBE_STANDARD_LABELS);
+    for (const standard of shared.TUBE_STANDARDS)
+      for (const wall of [1, 2.5, 2.6, 4, 4.1, 6, 6.3, 10, 10.1, 16]) {
+        expect(webWeight.tubeCornerRadii(wall, standard)).toEqual(shared.tubeCornerRadii(wall, standard));
+        for (const outerRadius of [undefined, 3, 20]) {
+          const tube = { width: 120, height: 30, wall, standard, outerRadius };
+          expect(webWeight.rectTubeCornerRadii(tube)).toEqual(shared.rectTubeCornerRadii(tube));
+        }
+      }
+    for (const unit of ["kg", "KG", " g ", "t", "ton", "st", "m", "förp", ""]) expect(webWeight.isMassUnit(unit)).toBe(shared.isMassUnit(unit));
   });
 });

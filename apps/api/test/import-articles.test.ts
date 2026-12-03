@@ -19,6 +19,7 @@ import {
   ImportMappingError,
   ImportValidationError,
 } from "../src/modules/import/service/import.service.js";
+import { materialsByKey, type ImportMaterial } from "../src/modules/import/service/article-profile-cells.js";
 import { createImportRepository } from "../src/modules/import/repository/import.repository.js";
 
 const articleRepo = createArticleRepository(db);
@@ -91,6 +92,8 @@ describe("createArticle — semantik importen beror på (bugfixar)", () => {
 
 // In-memory deps — the plan builder never touches Drizzle directly, so these
 // tests run without any database writes.
+// Material: the register as the fake deps answer it.
+const fakeMaterials: ImportMaterial[] = [];
 // Batch (#8): the system setting as the fake deps answer it.
 const batchTrackingSetting = { enabled: false };
 
@@ -126,6 +129,9 @@ function fakeDeps(
     },
     async batchTrackingEnabled() {
       return batchTrackingSetting.enabled;
+    },
+    async materialsByKey() {
+      return materialsByKey(fakeMaterials);
     },
   };
 }

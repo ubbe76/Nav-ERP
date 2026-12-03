@@ -1,9 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import {
+  articleTradeWeightQuerySchema,
   createMaterialSchema,
   deleteMaterialSchema,
   listMaterialsQuerySchema,
   materialDensityQuerySchema,
+  resetMaterialFreecadSchema,
   supplierDensitySchema,
   updateMaterialSchema,
 } from "@navet/shared";
@@ -11,8 +13,10 @@ import { requireRole } from "../../auth/middleware/auth.middleware.js";
 import { MATERIAL_SUPPLIER_DENSITY_WRITE } from "../../auth/middleware/access-rules.js";
 import { errorBody } from "../../system/service/error-body.js";
 import {
+  MaterialFreecadCardMissingError,
   MaterialInUseError,
   MaterialNotFoundError,
+  MaterialNotFreecadError,
   MaterialReplacementInvalidError,
   MaterialSupplierDensityNotFoundError,
   SupplierNotFoundError,
@@ -35,7 +39,8 @@ export async function materialRoutes(app: FastifyInstance, opts: { service: Mate
     }
     // The 409 carries the count so the web can say how many articles move.
     if (err instanceof MaterialInUseError) return reply.code(409).send({ ...errorBody(err), articleCount: err.articleCount });
-    if (err instanceof MaterialReplacementInvalidError) return reply.code(400).send(errorBody(err));
+    if (err instanceof MaterialReplacementInvalidError || err instanceof MaterialNotFreecadError) return reply.code(400).send(errorBody(err));
+    if (err instanceof MaterialFreecadCardMissingError) return reply.code(409).send(errorBody(err));
     throw err;
   }
 
@@ -66,6 +71,17 @@ export async function materialRoutes(app: FastifyInstance, opts: { service: Mate
     }
   });
 
+  // Återställ till FreeCAD: { fields } get the card's value back and leave
+  // edited_fields (Artiklar, the module's write rule).
+  app.post<{ Params: { id: string } }>("/materials/:id/freecad-reset", async (req, reply) => {
+    const input = resetMaterialFreecadSchema.parse(req.body);
+    try {
+      return await service.resetToFreecad(req.params.id, input, req.user?.id ?? null);
+    } catch (err) {
+      return materialError(err, reply);
+    }
+  });
+
   // Body { replacementId } once articles are made of the material (409
   // material-in-use with articleCount without it).
   app.delete<{ Params: { id: string } }>("/materials/:id", { preHandler: requireRole("admin") }, async (req, reply) => {
@@ -87,6 +103,15 @@ export async function materialRoutes(app: FastifyInstance, opts: { service: Mate
     } catch (err) {
       return materialError(err, reply);
     }
+  });
+
+  // Inköpsraden i kg: the article's theoretical weight per base unit with the
+  // supplier's handelsdensitet (the IO row dialog's Pris per kg). Null when
+  // the article has none (no form, no density, a base unit without weight).
+  app.get<{ Params: { id: string } }>("/articles/:id/trade-weight", async (req) => {
+    const query = articleTradeWeightQuerySchema.parse(req.query);
+    const weights = await service.tradeWeights([req.params.id], query.supplierId ?? null);
+    return { tradeWeight: weights.get(req.params.id) ?? null };
   });
 
   app.put<{ Params: { id: string; supplierId: string } }>(

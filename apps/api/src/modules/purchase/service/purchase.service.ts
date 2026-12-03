@@ -16,6 +16,7 @@ import {
   round4,
   PURCHASE_ORDER_OPEN_STATUSES,
   PURCHASE_ORDER_RECEIVABLE_STATUSES,
+  type ArticleTradeWeight,
 } from "@navet/shared";
 import { linkDeviationInTx } from "../../quality/repository/deviation-link-tx.js";
 import type {
@@ -709,6 +710,13 @@ export interface PurchaseNeedLateReader {
   needLatePurchaseOrderIds(): Promise<Set<string>>;
 }
 
+// Inköpsraden i kg (material etapp 3): each article's theoretical weight per
+// base unit with the supplier's handelsdensitet — the material module's rule
+// (articleTradeWeight), injected in app.ts. Without it no row has a weight.
+export interface ArticleTradeWeightReader {
+  tradeWeights(articleIds: readonly string[], supplierId: string | null): Promise<Map<string, ArticleTradeWeight>>;
+}
+
 export function createPurchaseService(
   repo: PurchaseRepository,
   registers: RegisterReferenceReader,
@@ -742,7 +750,9 @@ export function createPurchaseService(
   // Kommer för sent för behovet (the IO list's filter): the planning
   // module's pegging, bound late in app.ts (planning depends on purchase).
   // Without it the filter finds nothing.
-  needLate: PurchaseNeedLateReader | null = null
+  needLate: PurchaseNeedLateReader | null = null,
+  // Inköpsraden i kg: GET /purchase-orders/:id/rows' tradeWeight.
+  tradeWeights: ArticleTradeWeightReader | null = null
 ) {
   // Valuta: a new order's rate (SEK per 1 unit) — SEK is always 1 (another
   // explicit rate is a 400), an explicit rate wins, else today's rate from
@@ -1844,8 +1854,20 @@ export function createPurchaseService(
       }
     },
 
+    // The card's rows, each with its theoretical weight per base unit at the
+    // order's supplier (null without a form, a density or a weighable unit)
+    // — derived when read, never stored: a changed form or density shows on
+    // the order at once.
     async listRows(purchaseOrderId: string) {
-      return repo.listRowsByOrder(purchaseOrderId);
+      const rows = await repo.listRowsByOrder(purchaseOrderId);
+      const order = tradeWeights && rows.length > 0 ? await repo.findPurchaseOrderById(purchaseOrderId) : null;
+      const weights = order
+        ? await tradeWeights!.tradeWeights(
+            rows.map((r) => r.articleId),
+            order.supplierId
+          )
+        : new Map<string, ArticleTradeWeight>();
+      return rows.map((r) => ({ ...r, tradeWeight: weights.get(r.articleId) ?? null }));
     },
 
     // Rows are editable until the order is fully received/closed/cancelled —

@@ -27,6 +27,7 @@ import {
   customerPrices,
   customers,
   deliveryTerms,
+  materials,
   paymentTerms,
   priceLists,
   productionGroups,
@@ -62,6 +63,7 @@ import {
   type SupplierPriceExportRecord,
   type WorkCenterExportRecord,
 } from "../service/import-export.js";
+import { materialCellTexts } from "../service/article-profile-cells.js";
 
 const CHUNK = 1000;
 
@@ -104,6 +106,9 @@ export function createImportExportRepository(db: Db | Tx) {
             articleCode: articleCodes.code,
             standardCost: articles.standardCost,
             weight: articles.weight,
+            weightPerMeter: articles.weightPerMeter,
+            materialId: articles.materialId,
+            profile: articles.profile,
             surfaceTreatment: articles.surfaceTreatment,
             colour: articles.colour,
             extraDescription: articles.extraDescription,
@@ -140,11 +145,22 @@ export function createImportExportRepository(db: Db | Tx) {
           .leftJoin(suppliers, eq(suppliers.id, primary.supplierId))
           .where(condition)
       );
+      // The material's cell is decided against the WHOLE register (the
+      // importer resolves a cell against every material's name and number).
+      const materialCells = rows.some((row) => row.materialId !== null)
+        ? materialCellTexts(
+            await db
+              .select({ id: materials.id, name: materials.name, materialNumber: materials.materialNumber, active: materials.active })
+              .from(materials)
+          )
+        : new Map<string, string | null>();
       return rows
-        .map((row) => ({
+        .map(({ materialId, ...row }) => ({
           ...row,
+          materialCell: materialId === null ? null : (materialCells.get(materialId) ?? null),
           standardCost: num(row.standardCost),
           weight: num(row.weight),
+          weightPerMeter: num(row.weightPerMeter),
           reorderPoint: num(row.reorderPoint),
           orderQuantity: num(row.orderQuantity),
           rounding: num(row.rounding),

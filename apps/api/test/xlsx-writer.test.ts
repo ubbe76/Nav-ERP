@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { validateXML } from "xmllint-wasm";
-import { db, suppliers } from "@navet/db";
+import { db, materials, suppliers } from "@navet/db";
 import type { ImportEntity } from "@navet/shared";
 import { parseXlsxBuffer } from "../src/modules/import/service/xlsx.js";
 import { noteRows, readStoredZipEntries, writeXlsx, xmlText } from "../src/modules/system/service/xlsx-writer.js";
@@ -218,7 +218,7 @@ const TRUNCATE = sql`
   TRUNCATE bom_components, stock_transactions, articles, article_groups,
     customer_contacts, customer_delivery_addresses, customers,
     supplier_contacts, supplier_delivery_addresses, suppliers,
-    payment_terms, delivery_terms, carriers, price_lists CASCADE
+    payment_terms, delivery_terms, carriers, price_lists, materials CASCADE
 `;
 
 describe("round trip: a template with one row of the examples goes through parse → preview without errors", () => {
@@ -244,6 +244,9 @@ describe("round trip: a template with one row of the examples goes through parse
     // The article template's Leverantörsnummer must name a supplier that exists.
     const supplierExample = IMPORT_FIELD_HELP.articles.find((h) => h.field === "primarySupplierNumber")!.example;
     if (entity === "articles") await db.insert(suppliers).values({ supplierNumber: supplierExample, name: "Exempelleverantören" });
+    // …and its Material a material in the register (Artiklar → Material).
+    const materialExample = IMPORT_FIELD_HELP.articles.find((h) => h.field === "material")!.example;
+    if (entity === "articles") await db.insert(materials).values({ name: materialExample, physicalDensity: "7.8500" });
     const parsed = await importService.parse(entity, filledTemplate(entity));
     expect(parsed.headers).toEqual(IMPORT_FIELD_HELP[entity].map((h) => h.header));
     // Every column of the template is recognised.

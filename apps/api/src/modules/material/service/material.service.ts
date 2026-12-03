@@ -1,5 +1,8 @@
 import {
+  articleTradeWeight,
+  MATERIAL_EDITABLE_FIELDS,
   resolveDensity,
+  type ArticleTradeWeight,
   type CreateMaterialInput,
   type FreecadImportResult,
   type ListMaterialsQuery,
@@ -8,11 +11,18 @@ import {
   type MaterialDetailView,
   type MaterialEditableField,
   type MaterialView,
+  type ResetMaterialFreecadInput,
   type UpdateMaterialInput,
 } from "@navet/shared";
 import type { AuditWriter } from "../../system/repository/audit.repository.js";
 import { FREECAD_MATERIALS, FREECAD_SOURCE } from "../data/freecad-materials.js";
-import type { MaterialListRow, MaterialRepository, MaterialRow, SupplierDensityRow } from "../repository/material.repository.js";
+import {
+  freecadCardValues,
+  type MaterialListRow,
+  type MaterialRepository,
+  type MaterialRow,
+  type SupplierDensityRow,
+} from "../repository/material.repository.js";
 import type { FreecadMaterialRecord } from "./freecad-cards.js";
 import { freecadTradeDensity } from "./trade-density-rules.js";
 
@@ -59,6 +69,33 @@ export class MaterialReplacementInvalidError extends Error {
   }
 }
 
+// Återställ till FreeCAD on an own material.
+export class MaterialNotFreecadError extends Error {
+  constructor() {
+    super("Materialet är ett eget material och kommer inte från FreeCAD.");
+    this.name = "MaterialNotFreecadError";
+  }
+}
+
+// The material's FreeCAD card is not in the bundled data file any more.
+export class MaterialFreecadCardMissingError extends Error {
+  constructor() {
+    super("FreeCAD-kortet för materialet finns inte längre i Navs materialdata — ändra fältet för hand i stället.");
+    this.name = "MaterialFreecadCardMissingError";
+  }
+}
+
+// As the detail view carries them: densities as the column writes them.
+function freecadValuesView(values: Record<MaterialEditableField, string | number | null>): Record<MaterialEditableField, string | null> {
+  return Object.fromEntries(
+    MATERIAL_EDITABLE_FIELDS.map((field) => {
+      const value = values[field];
+      if (value === null) return [field, null];
+      return [field, typeof value === "number" ? value.toFixed(4) : value];
+    })
+  ) as Record<MaterialEditableField, string | null>;
+}
+
 export function materialView(row: MaterialListRow): MaterialView {
   return {
     id: row.id,
@@ -97,10 +134,18 @@ export function freecadImportValues(records: readonly FreecadMaterialRecord[]) {
 }
 
 export function createMaterialService(repo: MaterialRepository, audit: AuditWriter, cards: readonly FreecadMaterialRecord[] = FREECAD_MATERIALS) {
+  // The bundled cards by UUID, with the handelsdensitet the rules give.
+  const cardsByUuid = new Map(freecadImportValues(cards).map((values) => [values.record.uuid, values]));
+
   async function detail(id: string): Promise<MaterialDetailView> {
     const found = await repo.findById(id);
     if (!found) throw new MaterialNotFoundError(id);
-    return { ...materialView(found.material), supplierDensities: found.supplierDensities.map(supplierDensityView) };
+    const card = found.material.freecadUuid ? cardsByUuid.get(found.material.freecadUuid) : undefined;
+    return {
+      ...materialView(found.material),
+      supplierDensities: found.supplierDensities.map(supplierDensityView),
+      freecadValues: card ? freecadValuesView(freecadCardValues(card)) : null,
+    };
   }
 
   function supplierDensityView(row: SupplierDensityRow) {
@@ -136,6 +181,35 @@ export function createMaterialService(repo: MaterialRepository, audit: AuditWrit
           entityId: result.after.name,
           action: "updated",
           detail: { before: auditFields(result.before, result.changed), after: auditFields(result.after, result.changed) },
+          userId,
+        });
+      }
+      return detail(id);
+    },
+
+    // Återställ till FreeCAD: the fields get the card's value back and leave
+    // edited_fields. Audited only when a value changed or a mark was lifted.
+    async resetToFreecad(id: string, input: ResetMaterialFreecadInput, userId: string | null): Promise<MaterialDetailView> {
+      const found = await repo.findById(id);
+      if (!found) throw new MaterialNotFoundError(id);
+      const uuid = found.material.freecadUuid;
+      if (!uuid) throw new MaterialNotFreecadError();
+      const card = cardsByUuid.get(uuid);
+      if (!card) throw new MaterialFreecadCardMissingError();
+      const result = await repo.resetToFreecad(id, uuid, freecadCardValues(card), input.fields);
+      if (result === null) throw new MaterialNotFoundError(id);
+      if (result === "not-freecad") throw new MaterialNotFreecadError();
+      const unmarked = input.fields.filter((field) => result.before.editedFields.includes(field));
+      if (result.changed.length > 0 || unmarked.length > 0) {
+        await audit.log({
+          entityType: "material",
+          entityId: result.after.name,
+          action: "freecad_reset",
+          detail: {
+            fields: input.fields,
+            before: auditFields(result.before, result.changed),
+            after: auditFields(result.after, result.changed),
+          },
           userId,
         });
       }
@@ -209,6 +283,28 @@ export function createMaterialService(repo: MaterialRepository, audit: AuditWrit
       const text =
         resolved.origin === "supplier" ? source.supplierTradeDensity : resolved.origin === "material" ? source.tradeDensity : source.physicalDensity;
       return { kind: query.kind, density: text, origin: resolved.origin };
+    },
+
+    // Inköpsraden i kg: each article's theoretical weight per base unit with
+    // the supplier's handelsdensitet (articleTradeWeight, ONE rule). Articles
+    // without one are absent from the map.
+    async tradeWeights(articleIds: readonly string[], supplierId: string | null): Promise<Map<string, ArticleTradeWeight>> {
+      const number = (value: string | null) => (value === null ? null : Number(value));
+      const result = new Map<string, ArticleTradeWeight>();
+      for (const row of await repo.tradeWeightSources([...new Set(articleIds)], supplierId)) {
+        const weight = articleTradeWeight({
+          profile: row.profile,
+          weightPerMeter: number(row.weightPerMeter),
+          baseUnitCode: row.baseUnitCode,
+          source: {
+            physicalDensity: number(row.physicalDensity),
+            tradeDensity: number(row.tradeDensity),
+            supplierTradeDensity: number(row.supplierTradeDensity),
+          },
+        });
+        if (weight) result.set(row.articleId, weight);
+      }
+      return result;
     },
 
     // Hämta från FreeCAD — idempotent; a field a user has changed is kept.
