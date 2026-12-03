@@ -545,7 +545,7 @@ för detaljer, återställning och krav på förvaringsort.
 
 ## Status
 
-**Version 0.8.34 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
+**Version 0.8.35 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
 byggda och testade, men systemet har ännu inte använts i skarp drift.
 
 Backend (Fas 1–5 enligt byggordningen) är klart, testat och kör: Article/BOM,
@@ -592,7 +592,13 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   operationen; **Streckkod (EAN)** på artikeln, **etiketter** för artiklar
   och lagerplatser (A4-ark eller etikettskrivare, Code 128 eller QR) och
   **prishistorik** för standardkostnad, försäljningspris och
-  leverantörskatalog
+  leverantörskatalog; **material** (Artiklar → Material) med fysisk
+  densitet och stålhandelns **handelsdensitet**, hämtade ur FreeCADs
+  materialbibliotek eller egna, och leverantörens egen handelsdensitet;
+  artikelns **form och mått** (plåt, stång, rör — fyrkantrör efter KKR,
+  VKR eller precisionsrör — eller balk med katalogens vikt per meter)
+  ger teoretisk och verklig vikt, och inköpsraden visar vikten och
+  **priset per kg**
 - **Inköp** — leverantörer med leverantörskort (flikar Allmänt /
   Villkor & frakt / Kontakter: adress med postnummer/postort,
   organisationsnummer, VAT-nummer, leverans-/betalningsvillkor, speditör
