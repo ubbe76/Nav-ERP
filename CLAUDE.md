@@ -28,7 +28,7 @@ Ett öppet källkod-ERP för mindre/medelstora svenska tillverkande företag. By
 5. **API:et ska vara integrationsvänligt** eftersom en extern produktkonfigurator (separat projekt) ska kunna skapa offert/order programmatiskt via REST-API:t med OAuth 2.0 (client credentials).
 6. **Skippa medvetet i v1:** EDI, komplexa multivaluta-flöden, granulär fältnivårättighetsstyrning, inbyggd rapportgenerator. **Planeringen** är ett av huvudområdena (användaren 2026-11-26: "Det är där jag vill lägga stor del av kraften i Nav|ERP"), men den är per dag — ingen timplanering med klockslag och ingen automatisk optimering. Vyer och åtgärder byggs ovanpå de befintliga planeringsreglerna, aldrig som en andra schemaläggare (`production-planning.md`).
 7. **Artikelmodulen följer etablerade svenska ERP-konventioner i uppbyggnad och arbetsflöde** — flikar på artikelkortet, vedertagna svenska begrepp (`article.md`).
-8. **Webben ska klara framtida färgteman.** Varje färg är en temaberoende token i `apps/web/styles/tokens.css`; komponenter använder bara semantiska tokens — inga hex/rgb/hsl, inga `--neutral-*`, inga `var(--x, fallback)`. `theme-tokens.test.ts` vaktar, även WCAG AA (`web-theme.md`).
+8. **Webben ska klara framtida färgteman.** Varje färg är en temaberoende token i `apps/web/styles/tokens.css`; komponenter använder bara semantiska tokens — inga hex/rgb/hsl, inga `--neutral-*`, inga `var(--x, fallback)`. `theme-tokens.test.ts` vaktar, även WCAG AA och 3:1 för fältens kanter (`web-theme.md`).
 
 ## Kodkonventioner
 

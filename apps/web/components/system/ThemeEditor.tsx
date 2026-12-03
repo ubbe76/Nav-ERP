@@ -19,6 +19,7 @@ import {
   formatContrastFailure,
   isBuiltinThemeId,
   isHexColor,
+  themeControlContrastFailures,
   themeSourceFromTokens,
 } from "../../lib/themeCore";
 import type { ThemeDetail, ThemeIssue, ThemeScheme, ThemeSource } from "../../lib/types";
@@ -252,6 +253,8 @@ export function ThemeEditor({ theme, copyOf }: { theme: ThemeDetail | null; copy
 
   const derived = useMemo(() => deriveTheme(source), [source]);
   const hasFailures = derived.unmet.length > 0;
+  // Advice only: a theme saved before the 3:1 rule keeps its own edges.
+  const weakEdges = useMemo(() => themeControlContrastFailures(derived.tokens), [derived.tokens]);
   const canSave = !pending && name.trim().length > 0 && !hasFailures && invalidFields.size === 0;
 
   const patch = (changes: Partial<ThemeSource>) => setSource((s) => ({ ...s, ...changes }));
@@ -436,6 +439,23 @@ export function ThemeEditor({ theme, copyOf }: { theme: ThemeDetail | null; copy
             </ul>
           ) : (
             <div className={styles.ok}>Alla textfärger klarar kontrastkravet (4,5:1).</div>
+          )}
+          {weakEdges.length > 0 ? (
+            <>
+              <FormHint>Fältens kanter syns svagt. Temat går att spara ändå, men kanterna syns tydligt först vid 3:1.</FormHint>
+              <ul className={styles.failures}>
+                {weakEdges.map((f) => (
+                  <li key={`${f.fg}-${f.bg}`} className={styles.failure}>
+                    <span>{formatContrastFailure(f)}</span>
+                    <Button type="button" variant="secondary" size="small" onClick={() => adjust(f.fg)}>
+                      Justera
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className={styles.ok}>Fältens kanter klarar 3:1.</div>
           )}
         </Card>
 

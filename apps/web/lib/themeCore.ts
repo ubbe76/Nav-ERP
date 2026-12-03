@@ -44,6 +44,8 @@ export const THEME_TOKENS: readonly ThemeToken[] = [
   t("color-surface", "color", "Ytor", "Ytor"),
   t("color-elevated", "color", "Ytor", "Upphöjda ytor", "var(--color-surface)"),
   t("color-input-surface", "color", "Ytor", "Indataytor", "var(--color-surface)"),
+  // A theme saved before the token keeps an untinted field (2026-12-03).
+  t("color-input-focus", "color", "Ytor", "Indatayta med markören", "var(--color-input-surface)"),
   t("color-border", "color", "Ytor", "Kantlinjer"),
   t("color-border-control", "color", "Ytor", "Kantlinjer på kontroller", "var(--color-border)"),
   t("color-divider", "color", "Ytor", "Avdelare"),
@@ -121,6 +123,7 @@ export const THEME_SURFACE_TOKENS: readonly string[] = [
   "color-surface",
   "color-elevated",
   "color-input-surface",
+  "color-input-focus",
   "color-divider",
 ];
 
@@ -133,6 +136,19 @@ export const THEME_CONTRAST_PAIRS: readonly (readonly [fg: string, bg: string])[
   ["status-draft-text", "status-draft-bg"],
   ["accent-text", "accent"],
   ["btn-primary-text", "btn-primary-bg"],
+];
+
+// WCAG 1.4.11 (non-text contrast) for a form field's edge, against what the
+// field sits on and its own fill. The built-in themes must clear it
+// (theme-tokens.test.ts) and the editor derives it; for a custom theme it is
+// advice the editor and the upload dialog show, never a reason to refuse a
+// theme — themes saved and exported before the rule (2026-12-03) still load.
+export const THEME_MIN_CONTROL_CONTRAST = 3;
+
+export const THEME_CONTROL_CONTRAST_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
+  ["color-border-control", "color-surface"],
+  ["color-border-control", "color-elevated"],
+  ["color-border-control", "color-input-surface"],
 ];
 
 // --- Built-in themes ------------------------------------------------------
@@ -152,17 +168,18 @@ export function isBuiltinThemeId(value: unknown): value is BuiltinThemeId {
 // the "template" fallback.
 export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Record<string, string>>>> = {
   light: {
-    "color-bg": "#f6f7f9",
+    "color-bg": "#e8ebef",
     "color-surface": "#ffffff",
     "color-elevated": "#ffffff",
     "color-input-surface": "#ffffff",
-    "color-border": "#e7eaef",
-    "color-border-control": "#dce0e7",
+    "color-input-focus": "#eef6f1",
+    "color-border": "#cfd4db",
+    "color-border-control": "#8a929e",
     "color-divider": "#f1f3f6",
     "color-text-primary": "#1c2026",
     "color-text-secondary": "#5c6470",
     "color-text-label": "#444b55",
-    "color-text-muted": "#68707c",
+    "color-text-muted": "#5f6773",
     "color-track": "#f1f3f6",
     "color-track-on-tint": "rgba(0, 0, 0, 0.14)",
     "color-control-on": "#1c2026",
@@ -173,7 +190,7 @@ export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Reco
     "status-running-text": "#2b7552",
     "status-delayed": "#c79a3a",
     "status-delayed-bg": "#f7efdc",
-    "status-delayed-text": "#8a6516",
+    "status-delayed-text": "#835f14",
     "status-stopped": "#c25b52",
     "status-stopped-bg": "#f7e7e5",
     "status-stopped-text": "#a5443c",
@@ -183,7 +200,7 @@ export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Reco
     "status-draft-bg": "#f1f3f6",
     "status-draft-text": "#5c6470",
     accent: "#337a58",
-    "accent-fg": "var(--accent)",
+    "accent-fg": "#2f7553",
     "accent-text": "#ffffff",
     "btn-primary-bg": "var(--accent)",
     "btn-primary-text": "var(--accent-text)",
@@ -199,12 +216,13 @@ export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Reco
     "wordmark-symbol-center": "#1f7a50",
   },
   dark: {
-    "color-bg": "#15171b",
+    "color-bg": "#0e1013",
     "color-surface": "#1b1e24",
     "color-elevated": "#22262e",
     "color-input-surface": "#20242b",
-    "color-border": "#2a2e37",
-    "color-border-control": "#2e333c",
+    "color-input-focus": "#1c2a24",
+    "color-border": "#363b46",
+    "color-border-control": "#6b7381",
     "color-divider": "#2a2e37",
     "color-text-primary": "#edeef1",
     "color-text-secondary": "#a8aeb8",
@@ -246,12 +264,13 @@ export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Reco
     "wordmark-symbol-center": "#8fd8b4",
   },
   dracula: {
-    "color-bg": "#21222c",
+    "color-bg": "#1a1b22",
     "color-surface": "#282a36",
     "color-elevated": "#303241",
     "color-input-surface": "#2d2f3d",
-    "color-border": "#3b3e4f",
-    "color-border-control": "#44475a",
+    "color-input-focus": "#342e48",
+    "color-border": "#474a5f",
+    "color-border-control": "#6d7aa8",
     "color-divider": "#343746",
     "color-text-primary": "#f8f8f2",
     "color-text-secondary": "#c3c6d8",
@@ -726,6 +745,23 @@ export function themeContrastFailures(tokens: Readonly<Record<string, string>>):
 
 const swedishNumber = (value: number) => value.toFixed(1).replace(".", ",");
 
+// The field edges below THEME_MIN_CONTROL_CONTRAST, in
+// THEME_CONTROL_CONTRAST_PAIRS order — advice, not a reason to refuse a theme.
+export function themeControlContrastFailures(tokens: Readonly<Record<string, string>>): ThemeContrastFailure[] {
+  const resolved = resolveThemeTokens(tokens);
+  const failures: ThemeContrastFailure[] = [];
+  for (const [fg, bg] of THEME_CONTROL_CONTRAST_PAIRS) {
+    const a = resolved[fg];
+    const b = resolved[bg];
+    if (!isHexColor(a) || !isHexColor(b)) continue;
+    const ratio = contrastRatio(a, b);
+    if (ratio < THEME_MIN_CONTROL_CONTRAST) {
+      failures.push({ fg, bg, ratio: Math.floor(ratio * 100) / 100, required: THEME_MIN_CONTROL_CONTRAST });
+    }
+  }
+  return failures;
+}
+
 // "Dämpad text på Indataytor: 3,9:1, kräver 4,5:1"
 export function formatContrastFailure(failure: ThemeContrastFailure): string {
   return `${themeTokenLabel(failure.fg)} på ${themeTokenLabel(failure.bg)}: ${swedishNumber(
@@ -739,14 +775,17 @@ export function contrastBackgroundsFor(fg: string): string[] {
 }
 
 // Editor's Justera: the foreground's literal colour moved until it clears
-// every background it is paired with (null when the token isn't a text token).
+// every background it is paired with — 4,5:1 for a text token, 3:1 for the
+// field edge (null for any other token).
 export function fixContrast(tokens: Readonly<Record<string, string>>, fg: string): string | null {
-  const backgrounds = contrastBackgroundsFor(fg);
+  const text = contrastBackgroundsFor(fg);
+  const backgrounds = text.length > 0 ? text : THEME_CONTROL_CONTRAST_PAIRS.filter(([f]) => f === fg).map(([, bg]) => bg);
   if (backgrounds.length === 0) return null;
   const resolved = resolveThemeTokens(tokens);
   const value = resolved[fg];
   if (!isHexColor(value)) return null;
-  return ensureContrast(value, backgrounds.map((bg) => resolved[bg] ?? "").filter(isHexColor));
+  const min = text.length > 0 ? THEME_MIN_CONTRAST : THEME_MIN_CONTROL_CONTRAST;
+  return ensureContrast(value, backgrounds.map((bg) => resolved[bg] ?? "").filter(isHexColor), min);
 }
 
 const issue = (token: string | null, message: string): ThemeIssue => ({
@@ -1074,16 +1113,20 @@ export function deriveTheme(source: ThemeSource): {
   // Surfaces.
   const elevated = dark ? lighten(surface, 0.03) : surface;
   const inputSurface = dark ? mixColors(surface, elevated, 0.6) : surface;
+  // The focused field: a faint tint of the chosen accent.
+  const inputFocus = mixColors(inputSurface, accentBase, 0.08);
   const divider = mixColors(surface, text, 0.06);
   const track = mixColors(surface, text, 0.08);
   out["color-bg"] = bg;
   out["color-surface"] = surface;
   out["color-elevated"] = elevated;
   out["color-input-surface"] = inputSurface;
-  out["color-border"] = mixColors(surface, text, 0.1);
-  out["color-border-control"] = mixColors(surface, text, 0.14);
+  out["color-input-focus"] = inputFocus;
+  out["color-border"] = mixColors(surface, text, 0.16);
+  // A field's edge clears THEME_MIN_CONTROL_CONTRAST on everything it sits on.
+  out["color-border-control"] = ensureContrast(mixColors(surface, text, 0.14), [surface, elevated, inputSurface], THEME_MIN_CONTROL_CONTRAST);
   out["color-divider"] = divider;
-  const surfaces = [bg, surface, elevated, inputSurface, divider];
+  const surfaces = [bg, surface, elevated, inputSurface, inputFocus, divider];
 
   // Text.
   const primary = ensureContrast(text, surfaces);

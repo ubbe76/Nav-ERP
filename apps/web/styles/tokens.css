@@ -24,18 +24,24 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --color-bg: #f6f7f9;
+  /* A step darker than the cards (1.2:1) so cards and sections read as
+     objects on the page (2026-12-03, was #f6f7f9 at 1.07:1). */
+  --color-bg: #e8ebef;
   --color-surface: #ffffff;
   --color-elevated: #ffffff;
   --color-input-surface: #ffffff;
-  --color-border: #e7eaef;
-  --color-border-control: #dce0e7;
+  /* The field that has focus: a faint accent tint on top of the focus ring. */
+  --color-input-focus: #eef6f1;
+  --color-border: #cfd4db;
+  /* Form fields' edge — at least 3:1 against surface, elevated and input
+     surface (WCAG 1.4.11; THEME_CONTROL_CONTRAST_PAIRS). Was 1.3:1. */
+  --color-border-control: #8a929e;
   --color-divider: #f1f3f6;
   --color-text-primary: #1c2026;
   --color-text-secondary: #5c6470;
   /* Form labels and ghost buttons — a step stronger than secondary. */
   --color-text-label: #444b55;
-  --color-text-muted: #68707c;
+  --color-text-muted: #5f6773;
   --color-track: #f1f3f6;
   /* A progress track drawn on top of a --status-*-bg tint. */
   --color-track-on-tint: rgba(0, 0, 0, 0.14);
@@ -57,7 +63,7 @@
   --status-running-text: #2b7552;
   --status-delayed: #c79a3a;
   --status-delayed-bg: #f7efdc;
-  --status-delayed-text: #8a6516;
+  --status-delayed-text: #835f14;
   --status-stopped: #c25b52;
   --status-stopped-bg: #f7e7e5;
   --status-stopped-text: #a5443c;
@@ -70,12 +76,14 @@
   /* Accent — green (chosen). --accent is the FILL and stroke (primary
      buttons, active nav, tabs, focus rings) and carries --accent-text on top;
      --accent-fg is the accent as a TEXT colour (links, section headings via
-     --color-heading-accent). They coincide here but split in dark, where a
-     fill dark enough for white text is too dark to read as text. The logo's
-     greens are separate brand tokens (--wordmark-*) and don't follow this
-     accent. Darkened from #4a9e77 (3.3:1 under white text) to clear AA. */
+     --color-heading-accent). Here the text green is a shade darker than the
+     fill, to clear AA on the darker page background; in dark they split
+     further, where a fill dark enough for white text is too dark to read as
+     text. The logo's greens are separate brand tokens (--wordmark-*) and
+     don't follow this accent. Darkened from #4a9e77 (3.3:1 under white text)
+     to clear AA. */
   --accent: #337a58;
-  --accent-fg: var(--accent);
+  --accent-fg: #2f7553;
   --accent-text: #ffffff;
   --btn-primary-bg: var(--accent);
   --btn-primary-text: var(--accent-text);
@@ -101,12 +109,13 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-bg: #15171b;
+  --color-bg: #0e1013;
   --color-surface: #1b1e24;
   --color-elevated: #22262e;
   --color-input-surface: #20242b;
-  --color-border: #2a2e37;
-  --color-border-control: #2e333c;
+  --color-input-focus: #1c2a24;
+  --color-border: #363b46;
+  --color-border-control: #6b7381;
   --color-divider: #2a2e37;
   --color-text-primary: #edeef1;
   --color-text-secondary: #a8aeb8;
@@ -165,12 +174,13 @@
 :root[data-theme="dracula"] {
   color-scheme: dark;
 
-  --color-bg: #21222c;
+  --color-bg: #1a1b22;
   --color-surface: #282a36;
   --color-elevated: #303241;
   --color-input-surface: #2d2f3d;
-  --color-border: #3b3e4f;
-  --color-border-control: #44475a;
+  --color-input-focus: #342e48;
+  --color-border: #474a5f;
+  --color-border-control: #6d7aa8;
   --color-divider: #343746;
   --color-text-primary: #f8f8f2;
   --color-text-secondary: #c3c6d8;

@@ -21,6 +21,7 @@ import {
   THEME_FILE_MAX_BYTES,
   THEME_TOKENS,
   themeContrastFailures,
+  themeControlContrastFailures,
   themeSourceFromTokens,
   validateTheme,
   type ThemeScheme,
@@ -154,7 +155,9 @@ describe("validateTheme", () => {
   });
 
   it("fills a missing token from its fallback with a warning: a reference, or the template of the scheme", () => {
-    const ref = validateTheme(themeWith(without("accent-fg")));
+    // A light theme saved before the darker background (2026-12-03), where the
+    // fill green was also the text green; on today's background it is not.
+    const ref = validateTheme(themeWith({ ...without("accent-fg"), "color-bg": "#f6f7f9" }));
     expect(ref.ok).toBe(true);
     expect(ref.tokens["accent-fg"]).toBe("var(--accent)");
     expect(ref.warnings).toEqual([{ token: "accent-fg", message: expect.stringContaining("saknas") }]);
@@ -174,11 +177,13 @@ describe("validateTheme", () => {
     expect(tokenErrors(validateTheme(themeWith({ ...light, accent: "var(--accent)" })))).toContain("accent");
 
     // Three levels are fine: heading → accent-fg → accent → color-text-primary.
-    const three = validateTheme(themeWith({ ...light, accent: "var(--color-text-primary)", "accent-text": "#ffffff" }));
+    const three = validateTheme(
+      themeWith({ ...light, accent: "var(--color-text-primary)", "accent-fg": "var(--accent)", "accent-text": "#ffffff" })
+    );
     expect(three.errors).toEqual([]);
     // Four are not: heading → accent-fg → accent → color-control-on → color-text-primary.
     const four = validateTheme(
-      themeWith({ ...light, accent: "var(--color-control-on)", "color-control-on": "var(--color-text-primary)" })
+      themeWith({ ...light, accent: "var(--color-control-on)", "accent-fg": "var(--accent)", "color-control-on": "var(--color-text-primary)" })
     );
     expect(four.errors.map((e) => e.token)).toEqual(["color-heading-accent"]);
     expect(four.errors[0]!.message).toContain("högst 3");
@@ -294,7 +299,8 @@ describe("buildThemeCss", () => {
 
   it("fills tokens a theme saved before they existed, and breaks fallback cycles with template literals", () => {
     // accent points at accent-fg, whose fallback points back at accent.
-    const { tokens, filled } = fillThemeTokens("light", { ...without("accent-fg"), accent: "var(--accent-fg)" });
+    // Saved on the earlier, lighter background (see the fallback test above).
+    const { tokens, filled } = fillThemeTokens("light", { ...without("accent-fg"), "color-bg": "#f6f7f9", accent: "var(--accent-fg)" });
     expect(filled).toEqual(["accent", "accent-fg"]);
     expect(tokens.accent).toBe("#337a58");
     expect(themeContrastFailures(tokens)).toEqual([]);
@@ -361,6 +367,7 @@ describe("deriveTheme", () => {
     const derived = deriveTheme(sourceFrom(base));
     expect(derived.scheme).toBe(base);
     expect(derived.unmet).toEqual([]);
+    expect(themeControlContrastFailures(derived.tokens)).toEqual([]);
     expect(validateTheme({ name: "Prov", scheme: base, tokens: derived.tokens })).toMatchObject({ ok: true, warnings: [] });
     const got = resolveThemeTokens(derived.tokens);
     const want = resolveThemeTokens(BUILTIN_THEME_VALUES[base]);
@@ -397,7 +404,8 @@ describe("deriveTheme", () => {
     });
     expect(derived.tokens["color-border"]).toBe("#123456");
     expect(derived.tokens.accent).toBe("#337a58");
-    expect(derived.tokens["accent-fg"]).toBe("var(--accent)");
+    // The override is skipped: accent-fg stays what the base colours derive.
+    expect(derived.tokens["accent-fg"]).toBe(deriveTheme(sourceFrom("light")).tokens["accent-fg"]);
     expect(derived.tokens).not.toHaveProperty("sparkle");
   });
 
@@ -447,7 +455,7 @@ describe("deriveTheme", () => {
 describe("the editor's helpers", () => {
   it("themeSourceFromTokens takes the base colours from the tokens and keeps every token as an override", () => {
     const source = themeSourceFromTokens("dark", BUILTIN_THEME_VALUES.dracula);
-    expect(source).toMatchObject({ base: "dark", bg: "#21222c", surface: "#282a36", text: "#f8f8f2", accent: "#bd93f9", heading: null, status: null });
+    expect(source).toMatchObject({ base: "dark", bg: "#1a1b22", surface: "#282a36", text: "#f8f8f2", accent: "#bd93f9", heading: null, status: null });
     expect(deriveTheme(source).tokens).toEqual(BUILTIN_THEME_VALUES.dracula);
   });
 
@@ -456,6 +464,50 @@ describe("the editor's helpers", () => {
     const fixed = fixContrast(tokens, "color-text-muted")!;
     expect(themeContrastFailures({ ...tokens, "color-text-muted": fixed })).toEqual([]);
     expect(fixContrast(tokens, "color-bg")).toBeNull();
+  });
+
+  it("fixContrast (Justera) lifts a weak field edge to 3:1, not to the text bar", () => {
+    const tokens = { ...light, "color-border-control": "#dce0e7" };
+    const fixed = fixContrast(tokens, "color-border-control")!;
+    expect(themeControlContrastFailures({ ...tokens, "color-border-control": fixed })).toEqual([]);
+    expect(contrastRatio(fixed, "#ffffff")).toBeLessThan(4.5);
+  });
+});
+
+describe("field edges (3:1) and the focused field", () => {
+  // The light theme's field edge before 2026-12-03.
+  const before = { ...light, "color-border-control": "#dce0e7" };
+
+  it("reports a field edge below 3:1 against each surface it sits on", () => {
+    expect(themeControlContrastFailures(before)).toEqual([
+      { fg: "color-border-control", bg: "color-surface", ratio: 1.32, required: 3 },
+      { fg: "color-border-control", bg: "color-elevated", ratio: 1.32, required: 3 },
+      { fg: "color-border-control", bg: "color-input-surface", ratio: 1.32, required: 3 },
+    ]);
+    for (const theme of BUILTIN_THEMES) expect(themeControlContrastFailures(BUILTIN_THEME_VALUES[theme.id])).toEqual([]);
+  });
+
+  it("is advice: a theme saved before the rule still validates, and keeps an untinted focused field", () => {
+    const saved = Object.fromEntries(Object.entries(before).filter(([name]) => name !== "color-input-focus"));
+    const result = validateTheme(themeWith(saved));
+    expect(result.ok).toBe(true);
+    expect(result.contrastFailures).toEqual([]);
+    expect(result.tokens["color-input-focus"]).toBe("var(--color-input-surface)");
+    expect(themeControlContrastFailures(result.tokens)).toHaveLength(3);
+  });
+
+  it("text must stay legible on the focused field", () => {
+    const result = validateTheme(themeWith({ ...light, "color-input-focus": "#68707c" }));
+    expect(result.ok).toBe(false);
+    expect(result.contrastFailures.some((f) => f.bg === "color-input-focus")).toBe(true);
+  });
+
+  it("deriveTheme tints the focused field with the accent and lifts the edge to 3:1", () => {
+    const derived = deriveTheme({ base: "light", bg: "#eef1f5", surface: "#ffffff", text: "#1a1a2e", accent: "#2f5f9e", heading: null, status: null, overrides: {} });
+    expect(themeControlContrastFailures(derived.tokens)).toEqual([]);
+    const focus = hexToOklch(derived.tokens["color-input-focus"]!);
+    expect(focus.l).toBeGreaterThan(0.9);
+    expect(focus.c).toBeGreaterThan(0.005);
   });
 });
 
