@@ -837,6 +837,8 @@ Listan kan sökas på benämning, materialnummer, standard och kategori, och fil
 - **Handelsdensiteten** fylls i efter stålhandelns regler: 7,85 för konstruktionsstål (S-stål) och olegerade seghärdnings- och sätthärdningsstål (materialnummer 1.0xxx/1.1xxx, t.ex. C45E), 8,00 för austenitiskt rostfritt (1.4301, 1.4401, 1.4404, 1.4541 m.fl.) och 2,70 för aluminium med densiteten 2,70. Legerade stål, gjutstål, gjutjärn, martensitiskt och duplext rostfritt, aluminium 7075 och övriga material lämnas tomma — då gäller den fysiska densiteten.
 - Ett FreeCAD-material som tas bort kommer tillbaka nästa gång knappen trycks. Avmarkera **Aktivt** för att dölja det i stället.
 
+Materialdatan kommer ur FreeCADs materialkort och används under kortens egna licenser (LGPL, CC BY och CC BY-SA), inte under Nav|ERP:s. Ett FreeCAD-materials dialog visar kortet, upphovspersonen och licensen, och länken **upphovspersoner och licenser** öppnar [förteckningen över alla kort](https://github.com/ubbe76/Nav-ERP/blob/main/licenses/FreeCAD-materials.md), med vad Nav ändrar i datan.
+
 Observera att FreeCAD kallar S355-stålen **S335JR**, **S335JO** och **S335N** (materialnummer 1.0045, 1.0553 och 1.0545). Byt benämning om du vill — ändringen står kvar.
 
 ### Egna material och ändringar

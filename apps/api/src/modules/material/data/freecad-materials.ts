@@ -5,6 +5,10 @@
 // Each card keeps its own license and author, listed per entry below
 // (CC-BY-3.0, CC-BY-4.0, CC-BY-SA-4.0, LGPL-2.0-or-later, LGPL-2.1-or-later); FreeCAD's density is the starting value for the physical
 // density, never the trade density (FreeCAD rounds: most steels are 7800 kg/m³).
+// Changed from the cards: only name, number, standard, category, kind and
+// density are kept; the density is converted to kg/dm³ (a card without one
+// inherits its parent's) and short material numbers are padded (1.117 →
+// 1.1170). The credit with every author and license: licenses/FreeCAD-materials.md.
 import type { FreecadMaterialRecord } from "../service/freecad-cards.js";
 
 export const FREECAD_SOURCE = { commit: "b2f7b0e94bddcfd6d9ed7d835ea6482bf7881532", date: "2026-12-01" } as const;

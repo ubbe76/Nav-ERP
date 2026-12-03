@@ -145,6 +145,7 @@ export function createMaterialService(repo: MaterialRepository, audit: AuditWrit
       ...materialView(found.material),
       supplierDensities: found.supplierDensities.map(supplierDensityView),
       freecadValues: card ? freecadValuesView(freecadCardValues(card)) : null,
+      freecadCard: card ? { file: card.record.file, author: card.record.author, license: card.record.license } : null,
     };
   }
 

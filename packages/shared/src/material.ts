@@ -120,6 +120,10 @@ export interface MaterialDetailView extends MaterialView {
   // import rules give) — what Återställ till FreeCAD writes. Null for an own
   // material, or a FreeCAD material whose card the data file no longer has.
   freecadValues: Record<MaterialEditableField, string | null> | null;
+  // The card's credit (licenses/FreeCAD-materials.md): the file under
+  // FreeCAD's Standard/, its author and its license (SPDX id); null like
+  // freecadValues.
+  freecadCard: { file: string; author: string | null; license: string | null } | null;
 }
 
 // POST /materials/:id/freecad-reset — Återställ till FreeCAD: the listed

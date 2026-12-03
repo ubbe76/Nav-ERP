@@ -5,7 +5,9 @@
 //   npm run generate:freecad-materials -w apps/api -- <FreeCAD>/src/Mod/Material/Resources/Materials
 //
 // Output (checked in): apps/api/src/modules/material/data/freecad-materials.ts,
-// which the button Hämta från FreeCAD upserts on each card's UUID. Only
+// which the button Hämta från FreeCAD upserts on each card's UUID, and the
+// credit licenses/FreeCAD-materials.md built from it (freecad-attribution.ts;
+// `-- --attribution` rewrites only the credit from the checked-in data). Only
 // Standard/ is read (Test/, Appearance/, Fluid/, Machining/ and Patterns/ are
 // not materials for a workshop); the cards are YAML, parsed with the failsafe
 // schema so every value stays the text FreeCAD wrote. Re-running on the same
@@ -15,14 +17,25 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { freecadCard, resolveFreecadCards } from "../src/modules/material/service/freecad-cards.js";
+import { FREECAD_ATTRIBUTION_PATH, freecadAttributionMarkdown } from "../src/modules/material/service/freecad-attribution.js";
+import { freecadCard, resolveFreecadCards, type FreecadMaterialRecord } from "../src/modules/material/service/freecad-cards.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..");
 const TARGET = path.join(repoRoot, "apps", "api", "src", "modules", "material", "data", "freecad-materials.ts");
 const SKIPPED_DIRECTORIES = new Set(["Test", "Appearance"]);
 
+function writeAttribution(records: readonly FreecadMaterialRecord[], source: { commit: string; date: string }) {
+  writeFileSync(path.join(repoRoot, FREECAD_ATTRIBUTION_PATH), freecadAttributionMarkdown(records, source));
+  console.log(`wrote ${FREECAD_ATTRIBUTION_PATH}`);
+}
+
 const argument = process.argv[2];
+if (argument === "--attribution") {
+  const data = await import("../src/modules/material/data/freecad-materials.js");
+  writeAttribution(data.FREECAD_MATERIALS, data.FREECAD_SOURCE);
+  process.exit(0);
+}
 if (!argument) {
   console.error("Usage: generate-freecad-materials <FreeCAD>/src/Mod/Material/Resources/Materials");
   process.exit(1);
@@ -69,6 +82,10 @@ const lines = [
   "// Each card keeps its own license and author, listed per entry below",
   `// (${licenses}); FreeCAD's density is the starting value for the physical`,
   "// density, never the trade density (FreeCAD rounds: most steels are 7800 kg/m³).",
+  "// Changed from the cards: only name, number, standard, category, kind and",
+  "// density are kept; the density is converted to kg/dm³ (a card without one",
+  "// inherits its parent's) and short material numbers are padded (1.117 →",
+  "// 1.1170). The credit with every author and license: licenses/FreeCAD-materials.md.",
   'import type { FreecadMaterialRecord } from "../service/freecad-cards.js";',
   "",
   `export const FREECAD_SOURCE = { commit: ${JSON.stringify(commit)}, date: ${JSON.stringify(date)} } as const;`,
@@ -80,3 +97,4 @@ const lines = [
 ];
 writeFileSync(TARGET, lines.join("\n"));
 console.log(`wrote ${path.relative(repoRoot, TARGET)} (${records.length} materials)`);
+writeAttribution(records, { commit, date });
