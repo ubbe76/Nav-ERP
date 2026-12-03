@@ -13,7 +13,7 @@
 // fallback, so themes saved before it existed keep working.
 
 export type ThemeTokenKind = "color" | "alpha" | "shadow";
-export type ThemeTokenGroup = "Ytor" | "Text" | "Kontroller" | "Status" | "Accent" | "Skuggor" | "Logotyp";
+export type ThemeTokenGroup = "Ytor" | "Text" | "Kontroller" | "Status" | "Accent" | "Skuggor" | "Logotyp" | "Moduler";
 export type ThemeScheme = "light" | "dark";
 export type BuiltinThemeId = "light" | "dark" | "dracula";
 
@@ -87,6 +87,18 @@ export const THEME_TOKENS: readonly ThemeToken[] = [
   t("wordmark-erp", "color", "Logotyp", "Logotypens ERP"),
   t("wordmark-symbol", "color", "Logotyp", "Logotypens symbol"),
   t("wordmark-symbol-center", "color", "Logotyp", "Symbolens mitt"),
+  // Module colours (2026-12-03): a theme saved before them gets the built-in
+  // theme's for its scheme.
+  t("module-articles", "color", "Moduler", "Modulfärg, Artiklar"),
+  t("module-purchase", "color", "Moduler", "Modulfärg, Inköp"),
+  t("module-sales", "color", "Moduler", "Modulfärg, Försäljning"),
+  t("module-manufacturing", "color", "Moduler", "Modulfärg, Tillverkning"),
+  t("module-stock", "color", "Moduler", "Modulfärg, Lager"),
+  t("module-staff", "color", "Moduler", "Modulfärg, Personal & lön"),
+  t("module-quality", "color", "Moduler", "Modulfärg, Kvalitet"),
+  t("module-finance", "color", "Moduler", "Modulfärg, Ekonomi"),
+  t("module-reports", "color", "Moduler", "Modulfärg, Rapporter"),
+  t("module-system", "color", "Moduler", "Modulfärg, System"),
 ];
 
 const TOKEN_BY_NAME: ReadonlyMap<string, ThemeToken> = new Map(THEME_TOKENS.map((token) => [token.name, token]));
@@ -151,6 +163,16 @@ export const THEME_CONTROL_CONTRAST_PAIRS: readonly (readonly [fg: string, bg: s
   ["color-border-control", "color-input-surface"],
 ];
 
+// The module colours (2026-12-03): marks, not text — the rail icon on the
+// menu and its hover, the tab's top line on the strip and the page. Same
+// 3:1, same status: a requirement for the built-in themes, advice for a
+// custom one.
+export const THEME_MODULE_TOKENS: readonly string[] = THEME_TOKENS.filter((token) => token.group === "Moduler").map((token) => token.name);
+
+export const THEME_MODULE_CONTRAST_PAIRS: readonly (readonly [fg: string, bg: string])[] = THEME_MODULE_TOKENS.flatMap((fg) =>
+  ["color-surface", "color-bg", "color-divider"].map((bg) => [fg, bg] as const)
+);
+
 // --- Built-in themes ------------------------------------------------------
 
 export const BUILTIN_THEMES: readonly { readonly id: BuiltinThemeId; readonly label: string; readonly scheme: ThemeScheme }[] = [
@@ -214,6 +236,16 @@ export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Reco
     "wordmark-erp": "#6e7d74",
     "wordmark-symbol": "#2e9e6b",
     "wordmark-symbol-center": "#1f7a50",
+    "module-articles": "#007c77",
+    "module-purchase": "#705f9f",
+    "module-sales": "#426da5",
+    "module-manufacturing": "#9b5738",
+    "module-stock": "#846632",
+    "module-staff": "#8f5483",
+    "module-quality": "#9b5164",
+    "module-finance": "#4b7a40",
+    "module-reports": "#34758c",
+    "module-system": "#656d76",
   },
   dark: {
     "color-bg": "#0e1013",
@@ -262,6 +294,16 @@ export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Reco
     "wordmark-erp": "#a7b3aa",
     "wordmark-symbol": "#48c58c",
     "wordmark-symbol-center": "#8fd8b4",
+    "module-articles": "#66c4be",
+    "module-purchase": "#b5a6e5",
+    "module-sales": "#8ab4ea",
+    "module-manufacturing": "#e29f81",
+    "module-stock": "#c9ad7d",
+    "module-staff": "#d59cc8",
+    "module-quality": "#e299a9",
+    "module-finance": "#93c089",
+    "module-reports": "#82bbd2",
+    "module-system": "#aab2bb",
   },
   dracula: {
     "color-bg": "#1a1b22",
@@ -310,6 +352,16 @@ export const BUILTIN_THEME_VALUES: Readonly<Record<BuiltinThemeId, Readonly<Reco
     "wordmark-erp": "#a7b3aa",
     "wordmark-symbol": "#48c58c",
     "wordmark-symbol-center": "#8fd8b4",
+    "module-articles": "#5cd0c9",
+    "module-purchase": "#bfadf7",
+    "module-sales": "#8cbefd",
+    "module-manufacturing": "#f3a582",
+    "module-stock": "#d7b57c",
+    "module-staff": "#e5a1d5",
+    "module-quality": "#f49eb1",
+    "module-finance": "#96cb8b",
+    "module-reports": "#82c6e1",
+    "module-system": "#b3bbc7",
   },
 };
 
@@ -748,9 +800,28 @@ const swedishNumber = (value: number) => value.toFixed(1).replace(".", ",");
 // The field edges below THEME_MIN_CONTROL_CONTRAST, in
 // THEME_CONTROL_CONTRAST_PAIRS order — advice, not a reason to refuse a theme.
 export function themeControlContrastFailures(tokens: Readonly<Record<string, string>>): ThemeContrastFailure[] {
+  return graphicContrastFailures(tokens, THEME_CONTROL_CONTRAST_PAIRS);
+}
+
+// The module colours below THEME_MIN_CONTROL_CONTRAST — the worst surface
+// per colour, in THEME_MODULE_TOKENS order (at most ten lines in the
+// editor). Advice, like the field edges.
+export function themeModuleContrastFailures(tokens: Readonly<Record<string, string>>): ThemeContrastFailure[] {
+  const worst = new Map<string, ThemeContrastFailure>();
+  for (const failure of graphicContrastFailures(tokens, THEME_MODULE_CONTRAST_PAIRS)) {
+    const seen = worst.get(failure.fg);
+    if (!seen || failure.ratio < seen.ratio) worst.set(failure.fg, failure);
+  }
+  return [...worst.values()];
+}
+
+function graphicContrastFailures(
+  tokens: Readonly<Record<string, string>>,
+  pairs: readonly (readonly [fg: string, bg: string])[]
+): ThemeContrastFailure[] {
   const resolved = resolveThemeTokens(tokens);
   const failures: ThemeContrastFailure[] = [];
-  for (const [fg, bg] of THEME_CONTROL_CONTRAST_PAIRS) {
+  for (const [fg, bg] of pairs) {
     const a = resolved[fg];
     const b = resolved[bg];
     if (!isHexColor(a) || !isHexColor(b)) continue;
@@ -779,7 +850,8 @@ export function contrastBackgroundsFor(fg: string): string[] {
 // field edge (null for any other token).
 export function fixContrast(tokens: Readonly<Record<string, string>>, fg: string): string | null {
   const text = contrastBackgroundsFor(fg);
-  const backgrounds = text.length > 0 ? text : THEME_CONTROL_CONTRAST_PAIRS.filter(([f]) => f === fg).map(([, bg]) => bg);
+  const backgrounds =
+    text.length > 0 ? text : [...THEME_CONTROL_CONTRAST_PAIRS, ...THEME_MODULE_CONTRAST_PAIRS].filter(([f]) => f === fg).map(([, bg]) => bg);
   if (backgrounds.length === 0) return null;
   const resolved = resolveThemeTokens(tokens);
   const value = resolved[fg];
@@ -1192,6 +1264,12 @@ export function deriveTheme(source: ThemeSource): {
   // The logo keeps its brand greens; only the wordmark text follows the theme.
   out["wordmark-color"] = primary;
   for (const name of ["wordmark-divider", "wordmark-erp", "wordmark-symbol", "wordmark-symbol-center"]) out[name] = template[name]!;
+
+  // Module colours: the template's hues, moved in lightness only where the
+  // chosen surfaces need it to clear 3:1.
+  for (const name of THEME_MODULE_TOKENS) {
+    out[name] = ensureContrast(template[name]!, [surface, bg, divider], THEME_MIN_CONTROL_CONTRAST);
+  }
 
   // Overrides win, one at a time so a broken reference only drops itself.
   const overrides = isRecord(source.overrides) ? source.overrides : {};

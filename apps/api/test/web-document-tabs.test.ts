@@ -17,7 +17,7 @@ import {
   type AppTab,
   type OpenOptions,
 } from "../../web/lib/documentTabs";
-import { functionOf, functionTitle } from "../../web/lib/navFunctions";
+import { functionOf, functionTitle, moduleKeyOf } from "../../web/lib/navFunctions";
 
 // Flikar per funktion (Programramen, 2026-11-20): which pages go in a tab,
 // which function a page belongs to, opening, closing, the cap and what a
@@ -85,6 +85,31 @@ describe("functionOf", () => {
     expect(functionTitle("/")).toBe("Översikt");
     expect(functionTitle("/inkop")).toBe("Inköp");
     expect(functionTitle("/okand")).toBeNull();
+  });
+});
+
+// Färg per modul (2026-12-03): a tab's colour is its function's module, by
+// the rule the menu marks the page's module with.
+describe("moduleKeyOf", () => {
+  it("a function's module, its documents too", () => {
+    expect(moduleKeyOf(functionOf(`/forsaljning/ordrar/${ID}`))).toBe("sales");
+    expect(moduleKeyOf(functionOf(`/artiklar/${ID}`))).toBe("articles");
+    expect(moduleKeyOf("/tillverkning")).toBe("manufacturing");
+    expect(moduleKeyOf("/personal/attestering")).toBe("staff");
+  });
+
+  it("a function outside its module's path, or under several: the first module in the menu that lists it", () => {
+    expect(moduleKeyOf("/kunder")).toBe("sales");
+    expect(moduleKeyOf("/leverantorer")).toBe("purchase");
+    expect(moduleKeyOf("/grunddata")).toBe("articles");
+    expect(moduleKeyOf("/rapporter/kassation")).toBe("quality");
+    expect(moduleKeyOf("/lager/vardering")).toBe("stock");
+  });
+
+  it("nothing for the pages outside the modules", () => {
+    for (const fn of ["/", "/hjalp", "/aviseringar", "/meddelanden", "/mina-installningar", "/tillagg/lagerkoll/oversikt", "/okand"]) {
+      expect({ fn, module: moduleKeyOf(fn) }).toEqual({ fn, module: null });
+    }
   });
 });
 

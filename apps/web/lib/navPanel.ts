@@ -8,7 +8,7 @@
 import { apiGet } from "./api";
 import { canOpen } from "./pageAccess";
 import { sectionsForUser } from "./moduleNav";
-import { NAV_MODULES } from "./navModules";
+import { NAV_MODULES, type ModuleKey } from "./navModules";
 import { pluginPageHref, type PluginUi } from "./plugins";
 import type { Permission } from "./permissions";
 
@@ -20,6 +20,8 @@ export interface NavPanelItem {
 export interface NavPanelModule {
   // The module page's address — also the module's key.
   href: string;
+  // Its colour (--module-<color>, tokens.css).
+  color: ModuleKey;
   title: string;
   sections: { title: string; items: NavPanelItem[] }[];
 }
@@ -45,6 +47,7 @@ export async function loadNavPanel(
       .map((page) => ({ href: pluginPageHref(page.pluginKey, page.key), title: page.title }));
     return {
       href: m.href,
+      color: m.key,
       title: m.title,
       sections: plugins.length > 0 ? [...sections, { title: "Tillägg", items: plugins }] : sections,
     };

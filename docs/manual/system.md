@@ -486,6 +486,7 @@ Klicka på **Ladda upp tema…** och välj en temafil (`.json`, högst 64 kB). N
 - Ett ogiltigt färgvärde är ett fel. Filen kan aldrig innehålla annat än färgvärden.
 - Temat måste klara kontrastkravet nedan, annars kan det inte installeras.
 - Har fälten svaga kanter (under 3:1, se nedan) visas "Fältens kanter syns svagt. Temat går att installera, och kanterna kan justeras i redigeraren:" med en rad per brist. Det är ett råd: temat går att installera ändå.
+- Har modulfärgerna för svag kontrast (under 3:1, se nedan) visas på samma sätt "Modulfärgerna syns svagt. Temat går att installera, och färgerna kan justeras i redigeraren:".
 
 ### Redigeraren
 
@@ -503,6 +504,8 @@ Klicka på **Ladda upp tema…** och välj en temafil (`.json`, högst 64 kB). N
 Varje textfärg måste ha kontrasten 4,5:1 mot de ytor den ligger på (WCAG AA), precis som de inbyggda temana. Nav väljer själv läsbara textfärger, men en kombination kan vara omöjlig, och en färg du ändrar för hand kan bryta kravet. Brister listas under **Kontrast**, till exempel "Dämpad text på Indataytor: 3,9:1, kräver 4,5:1". **Justera** flyttar förgrundens ljushet tills kravet klaras (behåller kulören) och lägger resultatet som en egen ändring. **Spara** är avstängd så länge brister finns, och servern kontrollerar alltid kravet igen. Ett färgfält med ett ogiltigt värde (inte på formen #rrggbb) markeras med "Ogiltigt värde" och håller också **Spara** avstängd. Lämnar du redigeraren med osparade ändringar, även med **Tillbaka**, frågar Nav först.
 
 Fältens kanter (**Kantlinjer på kontroller**) bör ha minst 3:1 mot ytorna fälten ligger på, så att det syns var fälten är. De inbyggda temana klarar det, och Nav räknar fram en sådan kant ur grundfärgerna. Ett tema som sparats tidigare, eller en kant du ändrat för hand, kan vara svagare. Då står "Fältens kanter syns svagt. Temat går att spara ändå, men kanterna syns tydligt först vid 3:1." under **Kontrast**, med bristerna och en egen **Justera**. Det är ett råd och hindrar inte **Spara**. Klarar kanterna kravet står det "Fältens kanter klarar 3:1."
+
+Modulfärgerna (en per modul, i ikonlisten, på flikarna och i modulpanelen) bör på samma sätt ha minst 3:1 mot menyn, flikraden och sidans bakgrund. Nav räknar fram dem ur de inbyggda temanas färger och ändrar bara ljusheten när temats ytor kräver det, och ett tema som sparats innan modulfärgerna fanns får de inbyggda färgerna för sitt ljusa eller mörka läge. Är någon för svag står "Modulfärgerna syns svagt. Temat går att spara ändå, men färgerna i menyn och på flikarna syns tydligt först vid 3:1." med en rad per modulfärg och **Justera**, annars "Modulfärgerna klarar 3:1." Färgerna kan ändras en och en under **Avancerat**, i gruppen **Moduler**.
 
 #### Avancerat
 

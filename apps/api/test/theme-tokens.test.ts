@@ -10,9 +10,12 @@ import {
   THEME_CONTROL_CONTRAST_PAIRS,
   THEME_MIN_CONTRAST,
   THEME_MIN_CONTROL_CONTRAST,
+  THEME_MODULE_CONTRAST_PAIRS,
+  THEME_MODULE_TOKENS,
   THEME_TOKENS,
   validateTheme,
 } from "@navet/shared";
+import { NAV_MODULES } from "../../web/lib/navModules";
 
 // Guards the web's colour-theme contract (see the header of
 // apps/web/styles/tokens.css): every colour is a theme token declared in
@@ -121,6 +124,39 @@ describe("colour themes", () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  it("module colours clear 3:1 against the menu, the strip and the page, and carry the active entry's name", () => {
+    // Färg per modul (2026-12-03): marks (the rail icon, the tab's line), and
+    // the rail's active module is filled with its colour under a name in the
+    // surface colour — so the built-in themes hold that at 4.5:1 too.
+    const failures: string[] = [];
+    for (const [id, decls] of themeBlocks) {
+      const resolve = (name: string): string => {
+        const value = decls.get(name);
+        if (value === undefined) throw new Error(`${id}: ${name} is not defined`);
+        const ref = /^var\((--[\w-]+)\)$/.exec(value);
+        return ref ? resolve(ref[1]!) : value;
+      };
+      for (const [fg, bg] of THEME_MODULE_CONTRAST_PAIRS) {
+        const ratio = contrastRatio(resolve(`--${fg}`), resolve(`--${bg}`));
+        if (ratio < THEME_MIN_CONTROL_CONTRAST) failures.push(`${id}: --${fg} on --${bg} = ${ratio.toFixed(2)}`);
+      }
+      for (const fg of THEME_MODULE_TOKENS) {
+        const ratio = contrastRatio(resolve("--color-surface"), resolve(`--${fg}`));
+        if (ratio < THEME_MIN_CONTRAST) failures.push(`${id}: --color-surface on --${fg} = ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("every module in the menu has its colour, and globals.css maps data-module to it", () => {
+    const globals = stripComments(readFileSync(join(WEB, "app/globals.css"), "utf8"));
+    expect(NAV_MODULES.map((m) => `module-${m.key}`).sort()).toEqual([...THEME_MODULE_TOKENS].sort());
+    for (const m of NAV_MODULES) {
+      const rule = new RegExp(`\\[data-module="${m.key}"\\]\\s*\\{\\s*--module-color:\\s*var\\(--module-${m.key}\\);\\s*\\}`);
+      expect({ module: m.key, mapped: rule.test(globals) }).toEqual({ module: m.key, mapped: true });
+    }
   });
 
   // Egna teman: the catalogue in packages/shared/src/theme-core.ts is the
