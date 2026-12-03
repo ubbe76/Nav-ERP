@@ -325,6 +325,8 @@ describe("weight mirror (apps/web/lib/weight.ts)", () => {
           }
       }
     for (const kg of [0, 1.23456, 26.8649, 157.0004999]) expect(webWeight.roundWeight(kg)).toBe(shared.roundWeight(kg));
+    for (const figure of [null, undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, 21.4])
+      expect(webWeight.articleKgPerMeter(figure)).toBe(shared.articleKgPerMeter(figure));
     expect(webWeight.TUBE_STANDARDS).toEqual(shared.TUBE_STANDARDS);
     expect(webWeight.TUBE_STANDARD_NAMES).toEqual(shared.TUBE_STANDARD_NAMES);
     expect(webWeight.TUBE_STANDARD_LABELS).toEqual(shared.TUBE_STANDARD_LABELS);

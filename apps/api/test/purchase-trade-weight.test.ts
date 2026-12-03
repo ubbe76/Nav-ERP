@@ -150,6 +150,17 @@ describe("Inköpsraden i kg", () => {
     await created("PUT", `/materials/${stainless.id}/suppliers/${steel.id}`, { tradeDensity: 8.1 });
     const again = (await call("GET", `/purchase-orders/${order.id}/rows`)).json() as typeof rows;
     expect(again.find((r) => r.articleId === sheet.id)!.tradeWeight).toMatchObject({ kgPerBaseUnit: expect.closeTo(24.3, 9), density: 8.1 });
+
+    // The supplier's table on the article (Vikt per meter) wins over the
+    // form × density — also on rows already ordered — and needs no density.
+    expect((await call("PATCH", `/articles/${tube.id}`, { weightPerMeter: 4.6 })).statusCode).toBe(200);
+    const own = (await call("GET", `/purchase-orders/${order.id}/rows`)).json() as typeof rows;
+    expect(own.find((r) => r.articleId === tube.id)!.tradeWeight).toEqual({ kgPerBaseUnit: 4.6, density: null, origin: null });
+    expect((await call("GET", `/articles/${tube.id}/trade-weight?supplierId=${steel.id}`)).json()).toEqual({
+      tradeWeight: { kgPerBaseUnit: 4.6, density: null, origin: null },
+    });
+    expect((await call("PATCH", `/articles/${tube.id}`, { weightPerMeter: null })).statusCode).toBe(200);
+    expect((await call("GET", `/articles/${tube.id}/trade-weight`)).json().tradeWeight).toMatchObject({ density: 7.8, origin: "physical" });
   });
 
   it("articleTradeWeight: the rule in one place", () => {
@@ -178,5 +189,16 @@ describe("Inköpsraden i kg", () => {
       density: null,
       origin: null,
     });
+    // Any other form with a Vikt per meter: the supplier's table, over even
+    // the supplier's own handelsdensitet, and without a density at all.
+    const tube = { shape: "rect_tube", width: 120, height: 80, wall: 8, length: 6000 };
+    const ownTable = { kgPerBaseUnit: 21.4, density: null, origin: null };
+    expect(articleTradeWeight({ profile: tube, weightPerMeter: 21.4, baseUnitCode: "m", source: { ...source, supplierTradeDensity: 7.93 } })).toEqual(ownTable);
+    expect(articleTradeWeight({ profile: tube, weightPerMeter: 21.4, baseUnitCode: "m", source: { physicalDensity: null, tradeDensity: null } })).toEqual(ownTable);
+    expect(articleTradeWeight({ profile: tube, weightPerMeter: 21.4, baseUnitCode: "st", source })?.kgPerBaseUnit).toBeCloseTo(128.4, 9);
+    // A sheet's kg/m runs over its width: 20 kg/m at 1250 mm is 16 kg/m².
+    expect(articleTradeWeight({ profile: strip, weightPerMeter: 20, baseUnitCode: "m2", source })?.kgPerBaseUnit).toBe(16);
+    // 0 is no figure: the density again.
+    expect(articleTradeWeight({ profile: tube, weightPerMeter: 0, baseUnitCode: "m", source })).toMatchObject({ density: 8, origin: "material" });
   });
 });

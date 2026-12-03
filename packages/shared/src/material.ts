@@ -2,6 +2,7 @@ import { z } from "zod";
 import { blankSafe, numericMax, numericStep, optionalText } from "./coerce.js";
 import { listQuerySchema, sortParam } from "./list.js";
 import {
+  articleKgPerMeter,
   articleProfileWeights,
   crossSectionArea,
   DENSITY_KINDS,
@@ -226,7 +227,8 @@ export const articleProfileSchema = z
 // An article's theoretical weight per base unit with the supplier's
 // handelsdensitet — what the supplier invoices by the kg. density/origin say
 // which figure the lookup gave (supplier → material → physical); both null
-// for a standard profile, which weighs its Vikt per meter.
+// when the weight is the article's Vikt per meter (a standard profile
+// always, any other form when it has one — the supplier's table wins).
 export interface ArticleTradeWeight {
   kgPerBaseUnit: number;
   density: number | null;
@@ -250,7 +252,7 @@ export function articleTradeWeight(input: {
   if (!weights) return null;
   const kgPerBaseUnit = weightPerUnit(weights, input.baseUnitCode);
   if (kgPerBaseUnit === null || !(kgPerBaseUnit > 0)) return null;
-  const resolved = parsed.data.shape === "standard_profile" ? null : resolveDensity(input.source, "trade");
+  const resolved = articleKgPerMeter(input.weightPerMeter) != null ? null : resolveDensity(input.source, "trade");
   return { kgPerBaseUnit, density: resolved?.density ?? null, origin: resolved?.origin ?? null };
 }
 
