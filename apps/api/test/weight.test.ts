@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  articleKgPerMeter,
   articleProfileSchema,
   articleProfileWeights,
   crossSectionArea,
@@ -233,6 +234,31 @@ describe("Material och form på artikeln (articleProfileWeights, weightPerUnit)"
     expect(roundWeight(weights.perPiece!)).toBe(507.6);
     expect(articleProfileWeights(beam, CARBON, "physical", null)).toBeNull();
     expect(articleProfileWeights(beam, CARBON, "physical", 0)).toBeNull();
+  });
+
+  it("an own Vikt per meter is the theoretical weight of any form; the real one stays the form's (2026-12-03)", () => {
+    const tube = { shape: "rect_tube" as const, width: 120, height: 80, wall: 8, length: 6000 };
+    const trade = articleProfileWeights(tube, CARBON, "trade", 21.4)!;
+    expect(trade).toMatchObject({ perMeter: 21.4, perSquareMeter: null });
+    expect(trade.perPiece).toBeCloseTo(128.4, 9);
+    expect(articleProfileWeights(tube, CARBON, "physical", 21.4)).toEqual(articleProfileWeights(tube, CARBON, "physical"));
+    // Over the supplier's own handelsdensitet too, and without any density.
+    expect(articleProfileWeights(tube, { ...CARBON, supplierTradeDensity: 7.93 }, "trade", 21.4)!.perMeter).toBe(21.4);
+    const none = { physicalDensity: null, tradeDensity: null };
+    expect(articleProfileWeights(tube, none, "trade", 21.4)!.perMeter).toBe(21.4);
+    expect(articleProfileWeights(tube, none, "physical", 21.4)).toBeNull();
+    // A sheet's kg/m is over its width: kg/m² = kg/m × 1 000 / b.
+    const strip = articleProfileWeights({ shape: "sheet", thickness: 2, width: 1250, length: 2500 }, CARBON, "trade", 20)!;
+    expect(strip).toEqual({ perMeter: 20, perSquareMeter: 16, perPiece: 50 });
+    // 0, negative and NaN are no figure.
+    for (const figure of [0, -1, Number.NaN]) {
+      expect(articleKgPerMeter(figure)).toBeNull();
+      expect(articleProfileWeights(tube, CARBON, "trade", figure)).toEqual(articleProfileWeights(tube, CARBON, "trade"));
+    }
+    expect(articleKgPerMeter(21.4)).toBe(21.4);
+    expect(articleKgPerMeter(null)).toBeNull();
+    // The dimensions must still be a cross section.
+    expect(() => articleProfileWeights({ shape: "round_tube", outerDiameter: 20, wall: 11 }, CARBON, "trade", 5)).toThrow(WeightInputError);
   });
 
   it("null without a density; WeightInputError for dimensions that are no cross section", () => {

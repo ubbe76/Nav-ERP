@@ -8,6 +8,8 @@ import {
   profileFromDraft,
   profileWeightsByKind,
   realWeightPerUnit,
+  weightPerMeterPlaceholder,
+  weightPerMeterWarning,
   type ProfileDraft,
 } from "../../web/lib/articleProfile.js";
 
@@ -152,5 +154,39 @@ describe("Allmänt → Material och form (web)", () => {
     expect(beamWeights).toHaveLength(1);
     expect(realWeightPerUnit(beamWeights, "st")).toBeCloseTo(507.6, 9);
     expect(profileWeightsByKind(beam, null, null)).toEqual([]);
+  });
+
+  it("Vikt per meter: the form's figure in the empty field, an own figure as the theoretical weight, a hint when they part", () => {
+    const steel = { physicalDensity: "7.8000", tradeDensity: "7.8500" };
+    const kkr = profileFromDraft({ shape: "rect_tube", values: { width: "120", height: "80", wall: "8", length: "6000" } }).profile!;
+    // KKR 120 × 80 × 8 with 7,85: the table's 21,4 kg/m.
+    expect(weightPerMeterPlaceholder(kkr, steel)).toBe("21,385");
+    expect(weightPerMeterPlaceholder(kkr, { physicalDensity: "7.8", tradeDensity: null })).toBe("21,249");
+    expect(weightPerMeterPlaceholder(kkr, null)).toBeUndefined();
+    expect(weightPerMeterPlaceholder(null, steel)).toBeUndefined();
+    expect(weightPerMeterPlaceholder({ shape: "standard_profile" }, steel)).toBeUndefined();
+
+    // The supplier's 21,4 is the theoretical weight; the real one is still the form's.
+    const own = profileWeightsByKind(kkr, steel, 21.4);
+    expect(own.map((k) => [k.kind, k.density, k.origin, k.weights.perMeter])).toEqual([
+      ["trade", null, null, 21.4],
+      ["physical", 7.8, "physical", expect.closeTo(21.249, 3)],
+    ]);
+    expect(realWeightPerUnit(own, "m")).toBeCloseTo(21.249, 3);
+    // Without a material only the theoretical weight; 0 is no figure.
+    expect(profileWeightsByKind(kkr, null, 21.4).map((k) => [k.kind, k.density])).toEqual([["trade", null]]);
+    expect(profileWeightsByKind(kkr, steel, 0)).toEqual(profileWeightsByKind(kkr, steel, null));
+
+    // Within 5 % of the form: no hint; further: a hint, never for a standard profile.
+    expect(weightPerMeterWarning(kkr, steel, 21.4)).toBeNull();
+    expect(weightPerMeterWarning(kkr, steel, 22.4)).toBeNull();
+    expect(weightPerMeterWarning(kkr, steel, 2.14)).toBe(
+      "Vikt per meter 2,14 kg/m skiljer sig 90 % från formens 21,385 kg/m — stämmer den med leverantörens tabell?"
+    );
+    // A figure written for another tube (VKR 100 × 100 × 10 is 27,4 kg/m).
+    expect(weightPerMeterWarning(kkr, steel, 27.4)).toMatch(/skiljer sig 28 % från formens 21,385 kg\/m/);
+    expect(weightPerMeterWarning(kkr, steel, null)).toBeNull();
+    expect(weightPerMeterWarning(kkr, null, 2.14)).toBeNull();
+    expect(weightPerMeterWarning({ shape: "standard_profile" }, steel, 2.14)).toBeNull();
   });
 });

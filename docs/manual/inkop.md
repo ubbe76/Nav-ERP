@@ -288,13 +288,13 @@ Kopplingen sparas inte utan räknas fram när kortet visas, på samma sätt som 
 
 Stålhandeln prissätter och fakturerar plåt, rör och stång per kg, efter den teoretiska vikten. Har artikeln **Material och form** ifyllda (se [Material och form på artikeln](/hjalp/artiklar#material-och-form-pa-artikeln)) står det under radens benämning vad raden väger, till exempel *Teoretisk vikt 240 kg · 45,00 SEK/kg*:
 
-- **Vikten** är antalet gånger artikelns vikt per grundenhet. Den räknas med **leverantörens handelsdensitet** för materialet. Saknar leverantören en egen används materialets handelsdensitet, och saknas den också används den fysiska densiteten. När vikten inte bygger på materialets handelsdensitet står densiteten i en parentes, till exempel *(leverantörens 7,93)* eller *(fysisk 7,80)*. Håll muspekaren över raden för att se vilken densitet som användes. En balk eller standardprofil vägs med artikelns **Vikt per meter (kg/m)**.
+- **Vikten** är antalet gånger artikelns vikt per grundenhet. Den räknas med **leverantörens handelsdensitet** för materialet. Saknar leverantören en egen används materialets handelsdensitet, och saknas den också används den fysiska densiteten. När vikten inte bygger på materialets handelsdensitet står densiteten i en parentes, till exempel *(leverantörens 7,93)* eller *(fysisk 7,80)*. Håll muspekaren över raden för att se vilken densitet som användes. Har artikeln en egen **Vikt per meter (kg/m)** — leverantörens tabellvärde — vägs raden med den i stället för med en densitet. En balk eller standardprofil vägs alltid så.
 - **Priset per kg** är á-priset delat med vikten per enhet. Ett ställpris räknas inte in.
 - **Teoretisk vikt för ordern** står under radlistan: summan för raderna som har en vikt, och hur många rader det gäller när inte alla har det.
 
 I radens **Ändra** och i dialogen **Lägg till rad** finns fältet **Pris per kg**. Skriver du där leverantörens kilopris räknar Nav ut á-priset i radens enhet (fyra decimaler). Skriver du i stället ett á-pris visar fältet vilket kilopris det ger. Bredvid fältet står vikten per enhet och densiteten.
 
-Ingen vikt visas när artikeln saknar form, när materialet saknar densitet eller när grundenheten inte har en vikt, till exempel förp eller l. En artikel per styck behöver dessutom en längd. En artikel som lagerförs i kg får heller ingen rad, eftersom antalet då redan är vikten. Vikten sparas inte på ordern utan räknas fram varje gång kortet visas. Ändras formen eller en densitet syns det därför direkt, också på äldre ordrar.
+Ingen vikt visas när artikeln saknar form, när varken materialet har en densitet eller artikeln en Vikt per meter, eller när grundenheten inte har en vikt, till exempel förp eller l. En artikel per styck behöver dessutom en längd. En artikel som lagerförs i kg får heller ingen rad, eftersom antalet då redan är vikten. Vikten sparas inte på ordern utan räknas fram varje gång kortet visas. Ändras formen eller en densitet syns det därför direkt, också på äldre ordrar.
 
 ### Leverantörens ordernummer
 

@@ -13,9 +13,11 @@ import { roundToDecimals } from "./format";
 // steel trade prices and invoices by (handelsdensitet, e.g. 7,85 for carbon
 // steel and 8,00 for austenitic stainless whatever the real density is).
 //
-// Beams and standard profiles (HEA, IPE, UPE, L …) are NOT computed from a
-// density: the catalogue's kg/m is stored on the article (Vikt per meter)
-// and weightFromKgPerMeter multiplies it by the length.
+// The catalogue's kg/m is stored on the article (Vikt per meter) and
+// weightFromKgPerMeter multiplies it by the length. It is the only weight a
+// beam or standard profile (HEA, IPE, UPE, L …) has, and for any other form
+// it wins over the trade density as the theoretical weight (2026-12-03): the
+// supplier invoices by its own table.
 
 export type DensityKind = "physical" | "trade";
 export const DENSITY_KINDS = ["physical", "trade"] as const satisfies readonly DensityKind[];
@@ -32,6 +34,11 @@ export type DensityOrigin = "supplier" | "material" | "physical";
 
 function usable(value: number | null | undefined): number | null {
   return value != null && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+// The article's Vikt per meter when it counts (a positive number), else null.
+export function articleKgPerMeter(value: number | null | undefined): number | null {
+  return usable(value);
 }
 
 // The lookup order (EN regel): fysisk = the material's physical density;
@@ -292,9 +299,13 @@ export interface ProfileWeights {
   perPiece: number | null;
 }
 
-// Null when the weight cannot be had: no density in the chain for the kind
-// (standard_profile: no Vikt per meter). Throws WeightInputError for
-// dimensions that are not a cross section.
+// kgPerMeter is the article's Vikt per meter: a standard profile's weight of
+// either kind, and for any other form the theoretical (trade) weight when it
+// is given — the supplier's table wins over form × handelsdensitet; the real
+// weight is always the form with the physical density. Null when the weight
+// cannot be had: no density in the chain for the kind (standard_profile: no
+// Vikt per meter). Throws WeightInputError for dimensions that are not a
+// cross section.
 export function articleProfileWeights(
   profile: ArticleProfile,
   source: DensitySource,
@@ -302,10 +313,20 @@ export function articleProfileWeights(
   kgPerMeter: number | null = null
 ): ProfileWeights | null {
   const length = profile.length ?? null;
+  const own = articleKgPerMeter(kgPerMeter);
   if (profile.shape === "standard_profile") {
-    const perMeter = usable(kgPerMeter);
-    if (perMeter == null) return null;
-    return { perMeter, perSquareMeter: null, perPiece: length == null ? null : weightFromKgPerMeter(perMeter, length, "mm") };
+    if (own == null) return null;
+    return { perMeter: own, perSquareMeter: null, perPiece: length == null ? null : weightFromKgPerMeter(own, length, "mm") };
+  }
+  if (kind === "trade" && own != null) {
+    // The dimensions must still be a cross section.
+    crossSectionArea(profile);
+    return {
+      perMeter: own,
+      // A sheet's kg/m is over its width b mm: kg/m² = kg/m × 1 000 / b.
+      perSquareMeter: profile.shape === "sheet" ? (own * 1000) / profile.width : null,
+      perPiece: length == null ? null : weightFromKgPerMeter(own, length, "mm"),
+    };
   }
   const density = densityOf(source, kind);
   if (density == null) return null;

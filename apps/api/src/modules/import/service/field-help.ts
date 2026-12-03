@@ -111,7 +111,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Vikt per meter (kg/m)",
       required: false,
       header: "Vikt per meter (kg/m)",
-      description: `Balkens eller standardprofilens vikt i kilogram per meter (ur tabell), ${DECIMAL}, aldrig negativ, högst 4 decimaler (fler avrundas med en varning). 0 tömmer fältet. ${UNTOUCHED}`,
+      description: `Vikt i kilogram per meter ur tabell — balkens eller standardprofilens vikt, och på andra former den teoretiska vikten i stället för den som räknas ur formen och materialets handelsdensitet, ${DECIMAL}, aldrig negativ, högst 4 decimaler (fler avrundas med en varning). 0 tömmer fältet. ${UNTOUCHED}`,
       example: "42,3",
     },
     {

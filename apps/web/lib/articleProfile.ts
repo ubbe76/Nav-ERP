@@ -1,11 +1,13 @@
 import {
   ARTICLE_PROFILE_SHAPES,
+  articleKgPerMeter,
   articleProfileWeights,
   crossSectionArea,
   DEFAULT_TUBE_STANDARD,
   isTubeStandard,
   rectTubeCornerRadii,
   resolveDensity,
+  roundWeight,
   TUBE_STANDARD_LABELS,
   TUBE_STANDARD_NAMES,
   TUBE_STANDARDS,
@@ -16,6 +18,7 @@ import {
   type ArticleProfileShape,
   type DensityKind,
   type DensityOrigin,
+  type DensitySource,
   type Profile,
   type ProfileWeights,
 } from "./weight";
@@ -202,38 +205,84 @@ function densityNumber(value: string | number | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function densitySource(material: MaterialDensities | null): DensitySource {
+  return {
+    physicalDensity: densityNumber(material?.physicalDensity ?? null),
+    tradeDensity: densityNumber(material?.tradeDensity ?? null),
+  };
+}
+
+const kgText = (value: number) => roundWeight(value).toLocaleString("sv-SE", { maximumFractionDigits: 3 });
+
 export interface KindWeights {
   kind: DensityKind;
   // The density used and where it came from (trade without its own figure
-  // falls back to the physical one); null for a standard profile.
+  // falls back to the physical one); null when the weight is the article's
+  // Vikt per meter (a standard profile, or an own figure on another form).
   density: number | null;
   origin: DensityOrigin | null;
   weights: ProfileWeights;
 }
 
-// The theoretical (handelsdensitet) and the real (fysisk densitet) weights
-// of a valid form. A standard profile weighs its Vikt per meter and gives
-// one entry; a kind without a density in the chain is left out.
+// The theoretical and the real (fysisk densitet) weights of a valid form.
+// The theoretical one is the article's own Vikt per meter when it has one,
+// otherwise the form with the handelsdensitet (weight.ts,
+// articleProfileWeights). A standard profile weighs its Vikt per meter and
+// gives one entry; a kind without a figure is left out.
 export function profileWeightsByKind(
   profile: ArticleProfile,
   material: MaterialDensities | null,
   kgPerMeter: number | null
 ): KindWeights[] {
-  const source = {
-    physicalDensity: densityNumber(material?.physicalDensity ?? null),
-    tradeDensity: densityNumber(material?.tradeDensity ?? null),
-  };
+  const source = densitySource(material);
   if (profile.shape === "standard_profile") {
     const weights = articleProfileWeights(profile, source, "physical", kgPerMeter);
     return weights ? [{ kind: "physical", density: null, origin: null, weights }] : [];
   }
+  const own = articleKgPerMeter(kgPerMeter);
   const result: KindWeights[] = [];
   for (const kind of ["trade", "physical"] as const) {
-    const resolved = resolveDensity(source, kind);
     const weights = articleProfileWeights(profile, source, kind, kgPerMeter);
-    if (resolved && weights) result.push({ kind, density: resolved.density, origin: resolved.origin, weights });
+    if (!weights) continue;
+    if (kind === "trade" && own !== null) {
+      result.push({ kind, density: null, origin: null, weights });
+      continue;
+    }
+    const resolved = resolveDensity(source, kind);
+    if (resolved) result.push({ kind, density: resolved.density, origin: resolved.origin, weights });
   }
   return result;
+}
+
+// The empty Vikt per meter shows what the theoretical weight is counted
+// with instead: the form with the material's handelsdensitet, the number
+// alone like the corner radii. None for a standard profile (the field is
+// its only weight) or without a density.
+export function weightPerMeterPlaceholder(profile: ArticleProfile | null, material: MaterialDensities | null): string | undefined {
+  if (!profile || profile.shape === "standard_profile") return undefined;
+  const perMeter = articleProfileWeights(profile, densitySource(material), "trade")?.perMeter ?? null;
+  return perMeter !== null && perMeter > 0 ? kgText(perMeter) : undefined;
+}
+
+// How far an own Vikt per meter may lie from the form's before the card
+// asks: the steel tables and the form agree within a percent or two.
+export const WEIGHT_PER_METER_TOLERANCE = 0.05;
+
+// Kontroll mot formen: an own Vikt per meter that lies more than 5 % from
+// what the form gives with the material's handelsdensitet — a typo, or
+// dimensions changed after the figure was written. A hint, never a refusal.
+export function weightPerMeterWarning(
+  profile: ArticleProfile | null,
+  material: MaterialDensities | null,
+  kgPerMeter: number | null
+): string | null {
+  const own = articleKgPerMeter(kgPerMeter);
+  if (!profile || own === null || profile.shape === "standard_profile") return null;
+  const computed = articleProfileWeights(profile, densitySource(material), "trade")?.perMeter ?? null;
+  if (computed === null || !(computed > 0)) return null;
+  const deviation = Math.abs(own - computed) / computed;
+  if (deviation <= WEIGHT_PER_METER_TOLERANCE) return null;
+  return `Vikt per meter ${kgText(own)} kg/m skiljer sig ${Math.round(deviation * 100)} % från formens ${kgText(computed)} kg/m — stämmer den med leverantörens tabell?`;
 }
 
 // One base unit's real weight — what Använd som vikt writes to Vikt (kg).

@@ -17,6 +17,8 @@ import {
   PROFILE_SHAPE_OPTIONS,
   profileWeightsByKind,
   realWeightPerUnit,
+  weightPerMeterPlaceholder,
+  weightPerMeterWarning,
   type ProfileDraft,
 } from "../../lib/articleProfile";
 import { roundWeight, TUBE_STANDARD_NAMES, type ArticleProfile, type ProfileWeights } from "../../lib/weight";
@@ -25,10 +27,12 @@ import styles from "./ArticleForm.module.css";
 
 // Allmänt → Material och form (0242): the material (Artiklar → Material),
 // the form with its dimensions and the catalogue's Vikt per meter, and the
-// weights they give — theoretical with the handelsdensitet, real with the
-// fysisk densitet — computed here while the user types (lib/weight.ts, the
-// mirror of the API's rule). Nothing computed is stored: Använd som vikt
-// writes the real weight per base unit to Vikt (kg), which Spara saves.
+// weights they give — theoretical with the handelsdensitet (or the article's
+// own Vikt per meter, which wins), real with the fysisk densitet — computed
+// here while the user types (lib/weight.ts, the mirror of the API's rule).
+// Nothing computed is stored: the empty Vikt per meter only shows the
+// form's figure, and Använd som vikt writes the real weight per base unit to
+// Vikt (kg), which Spara saves.
 
 const kg = (value: number) => roundWeight(value).toLocaleString("sv-SE", { maximumFractionDigits: 3 });
 
@@ -87,14 +91,18 @@ export function MaterialFormSection({
   // An inactive material is offered only when it is the one already chosen.
   const choosable = (materials ?? []).filter((m) => m.active || m.id === article.materialId);
   const material = materials?.find((m) => m.id === materialId) ?? null;
-  const kgPerMeter = weightPerMeter.trim() === "" ? null : Number(weightPerMeter);
+  const typedKgPerMeter = weightPerMeter.trim() === "" ? null : Number(weightPerMeter);
+  const kgPerMeter = typedKgPerMeter !== null && Number.isFinite(typedKgPerMeter) ? typedKgPerMeter : null;
+  // Only a positive figure counts (weight.ts, articleKgPerMeter).
+  const hasKgPerMeter = kgPerMeter !== null && kgPerMeter > 0;
+  const validProfile = profileError ? null : profile;
 
-  const byKind = profile && !profileError ? profileWeightsByKind(profile, material, Number.isFinite(kgPerMeter) ? kgPerMeter : null) : [];
+  const byKind = validProfile ? profileWeightsByKind(validProfile, material, kgPerMeter) : [];
   const sheet = profile?.shape === "sheet";
   const perUnit = realWeightPerUnit(byKind, baseUnitCode);
 
   function weightLabel(entry: (typeof byKind)[number]): string {
-    if (entry.density === null) return "Vikt (Vikt per meter)";
+    if (entry.density === null) return entry.kind === "trade" ? "Teoretisk vikt (Vikt per meter)" : "Vikt (Vikt per meter)";
     const density = formatDensity(entry.density);
     if (entry.kind === "physical") return `Verklig vikt (fysisk densitet ${density})`;
     return entry.origin === "physical" ? `Teoretisk vikt (ingen handelsdensitet — fysisk ${density})` : `Teoretisk vikt (handelsdensitet ${density})`;
@@ -103,14 +111,15 @@ export function MaterialFormSection({
   // Why no weight is shown, when the form is filled in but nothing comes out.
   function missingText(): string | null {
     if (!profile || profileError) return null;
-    if (profile.shape === "standard_profile") return kgPerMeter === null ? "Fyll i Vikt per meter (kg/m) för att få vikten." : null;
-    if (!materialId) return "Välj material för att få vikten.";
-    if (material && byKind.length === 0) return "Materialet har ingen densitet — fyll i den under Artiklar → Material.";
+    if (profile.shape === "standard_profile") return hasKgPerMeter ? null : "Fyll i Vikt per meter (kg/m) för att få vikten.";
+    if (!materialId) return hasKgPerMeter ? "Välj material för att få den verkliga vikten." : "Välj material för att få vikten.";
+    if (material && byKind.every((entry) => entry.density === null)) return "Materialet har ingen densitet — fyll i den under Artiklar → Material.";
     return null;
   }
 
   const fields = draft.shape === "" ? [] : PROFILE_SHAPE_FIELDS[draft.shape].fields;
   const radiusWarning = cornerRadiusWarning(profile);
+  const kgPerMeterWarning = weightPerMeterWarning(validProfile, material, kgPerMeter);
   const missing = missingText();
 
   return (
@@ -185,15 +194,16 @@ export function MaterialFormSection({
             size="xs"
             min="0"
             step="any"
+            placeholder={weightPerMeterPlaceholder(validProfile, material)}
             value={weightPerMeter}
             onChange={(e) => onWeightPerMeterChange(e.target.value)}
           />
         </Field>
       </div>
       <FormHint>
-        Vikt per meter: katalogens kg/m för balk och standardprofiler (HEA, IPE, UPE, L-profil …) — formen Balk/standardprofil
-        räknar med den. Densiteterna står under{" "}
-        <GatedLink href="/artiklar/material">Artiklar → Material</GatedLink>.
+        Vikt per meter: tomt räknas den teoretiska vikten ur formen med materialets handelsdensitet — talet i fältet. Skriver du
+        leverantörens kg/m gäller den i stället, även på inköpsraden. Balk/standardprofil (HEA, IPE, UPE, L-profil …) har bara
+        den. Densiteterna står under <GatedLink href="/artiklar/material">Artiklar → Material</GatedLink>.
       </FormHint>
       {draft.shape === "rect_tube" && (
         <FormHint>
@@ -202,6 +212,7 @@ export function MaterialFormSection({
       )}
       <FormError margin="above">{profileError}</FormError>
       {!profileError && radiusWarning && <FormHint>{radiusWarning}</FormHint>}
+      {kgPerMeterWarning && <FormHint>{kgPerMeterWarning}</FormHint>}
       {missing && <FormHint>{missing}</FormHint>}
       {byKind.length > 0 && (
         <dl className={styles.weights}>
