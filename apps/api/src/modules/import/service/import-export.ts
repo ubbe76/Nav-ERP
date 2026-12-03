@@ -31,6 +31,7 @@ import {
 } from "@navet/shared";
 import { IMPORT_FIELD_HELP } from "./field-help.js";
 import { TRACKING_WORDS } from "./articles.js";
+import { PROFILE_DIMENSION_COLUMNS, PROFILE_DIMENSION_KEYS, profileCells } from "./article-profile-cells.js";
 import type { ArticleTracking } from "@navet/shared";
 import { importTemplateInfo } from "./import-template.js";
 import { CSV_CONTENT_TYPE, XLSX_CONTENT_TYPE, tableXlsx } from "../../system/service/table-export.js";
@@ -77,6 +78,11 @@ export interface ArticleExportRecord {
   articleCode: string | null;
   standardCost: number | null;
   weight: number | null;
+  weightPerMeter: number | null;
+  /** The cell that names the material (materialCellTexts), null = none or not nameable. */
+  materialCell: string | null;
+  /** articles.profile as stored. */
+  profile: unknown;
   surfaceTreatment: string | null;
   colour: string | null;
   extraDescription: string | null;
@@ -114,6 +120,15 @@ export function articleTypeCell(type: ArticleType, isPhantom: boolean): string {
   return isPhantom && type === "manufactured" ? "Fiktiv" : ARTICLE_TYPE_WORDS[type];
 }
 
+// The form as the planner reads it: Form (the card's label) and the shape's
+// own dimensions, one column each.
+function profileExportCells(stored: unknown): ImportExportCells {
+  const { shape, dimensions, standard } = profileCells(stored);
+  const cells: ImportExportCells = { profileShape: shape, profileStandard: standard };
+  for (const key of PROFILE_DIMENSION_KEYS) cells[PROFILE_DIMENSION_COLUMNS[key].field] = dimensions[key] ?? null;
+  return cells;
+}
+
 export function articleExportBlocks(records: ArticleExportRecord[]): ImportExportBlock[] {
   return records.map((r) => [
     {
@@ -125,6 +140,9 @@ export function articleExportBlocks(records: ArticleExportRecord[]): ImportExpor
       articleCode: r.articleCode,
       standardCost: r.standardCost,
       weight: r.weight,
+      weightPerMeter: r.weightPerMeter,
+      material: r.materialCell,
+      ...profileExportCells(r.profile),
       surfaceTreatment: r.surfaceTreatment,
       colour: r.colour,
       extraDescription: r.extraDescription,
@@ -836,6 +854,8 @@ export const NUMERIC_FIELDS: Record<ImportEntity, ReadonlySet<string>> = {
   articles: new Set([
     "standardCost",
     "weight",
+    "weightPerMeter",
+    ...PROFILE_DIMENSION_KEYS.map((key) => PROFILE_DIMENSION_COLUMNS[key].field),
     "reorderPoint",
     "orderQuantity",
     "rounding",

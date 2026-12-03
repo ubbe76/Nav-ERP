@@ -44,6 +44,7 @@ import { DimensionFields } from "../economy/DimensionSelect";
 import {
   PURCHASE_ORDER_STATUS_PILL,
   type Article,
+  type ArticleTradeWeight,
   type PurchaseOrder,
   type PurchaseOrderRow,
   type StockLocation,
@@ -58,6 +59,8 @@ import { DocumentTotals } from "../documents/DocumentTotals";
 import { usePurchaseRowEntry } from "./PurchaseRowEntry";
 import { fetchNeedWarnings, NeedWarnings, PurchaseRowTill, usePurchaseCoverage } from "./PurchaseCoverage";
 import { coverageOfRow } from "../../lib/purchaseCoverage";
+import { PurchaseRowWeight, tradeWeightBasis } from "./PurchaseRowWeight";
+import { formatKg, kgPriceFromUnitPrice, kgPriceInput, orderTradeWeight, unitPriceFromKgPrice } from "../../lib/purchaseRowWeight";
 import { SEK } from "../../lib/currency";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow } from "../ui/Form";
 import { stockholmToday } from "../../lib/date";
@@ -149,6 +152,9 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [editQuantity, setEditQuantity] = useState("");
   const [editPrice, setEditPrice] = useState("");
+  // Inköpsraden i kg: the Pris per kg typed while editing (null = shown as
+  // the à-pris gives it; typing it writes the à-pris).
+  const [editKgPrice, setEditKgPrice] = useState<string | null>(null);
   const [editUnitId, setEditUnitId] = useState("");
   // Ställpris — only meaningful on lego rows (moOperationId set) or a row
   // that already has one, see the articleName cell below. Empty = null.
@@ -322,6 +328,8 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
   const rowAmount = (r: PurchaseOrderRow) =>
     Number(r.quantityOrdered) * Number(r.unitPrice) + (r.setupPrice != null ? Number(r.setupPrice) : 0);
   const total = rows.reduce((sum, r) => sum + rowAmount(r), 0);
+  // Inköpsraden i kg: the rows with a theoretical weight.
+  const orderWeight = orderTradeWeight(rows);
   // Rounded to öre like the PDF's printed figure.
   const vatAmount = order.vat ? round2((total * order.vat.rate) / 100) : 0;
 
@@ -350,6 +358,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
     editStoredRef.current = { quantity: Number(row.quantityOrdered), price: Number(row.unitPrice) };
     setEditQuantity(String(toUnitQuantity(Number(row.quantityOrdered), row.unitFactor)));
     setEditPrice(String(toUnitPrice(Number(row.unitPrice), row.unitFactor)));
+    setEditKgPrice(null);
     setEditUnitId(row.unitId ?? "");
     setEditSetupPrice(row.setupPrice != null ? String(Number(row.setupPrice)) : "");
     setEditDeliveryDate(row.expectedDeliveryDate ?? "");
@@ -705,6 +714,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
                       onChange={(e) => {
                         setEditPriceTouched(true);
                         setEditPrice(e.target.value);
+                        setEditKgPrice(null);
                       }}
                     />
                     {editPriceTier !== null && !editPriceTouched && (
@@ -762,6 +772,25 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
                         <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{order.currency}</span>
                       </div>
                     )}
+                    {editingRowId === row.id && row.tradeWeight && (
+                      <KgPriceField
+                        id={`kgPrice-${row.id}`}
+                        weight={row.tradeWeight}
+                        factor={editFactor}
+                        unitCode={editUnitOptions.find((o) => o.value === editUnitId)?.code ?? row.unitCode}
+                        currency={order.currency}
+                        unitPrice={editPrice}
+                        typed={editKgPrice}
+                        onType={(text, unitPrice) => {
+                          setEditKgPrice(text);
+                          if (unitPrice !== null) {
+                            setEditPriceTouched(true);
+                            setEditPrice(String(unitPrice));
+                          }
+                        }}
+                      />
+                    )}
+                    {editingRowId !== row.id && <PurchaseRowWeight row={row} currency={order.currency} />}
                     {/* The row's own Önskat leveransdatum — only shown when it
                         differs from the order's (otherwise the row simply
                         follows the header, like on the PDF). */}
@@ -849,7 +878,8 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
                   </span>
                 );
               default:
-                return row[key as keyof PurchaseOrderRow];
+                // Plain fields only — tradeWeight (an object) has its own line.
+                return key === "tradeWeight" ? null : (row[key as Exclude<keyof PurchaseOrderRow, "tradeWeight">] ?? null);
             }
           }}
         />
@@ -860,6 +890,13 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
         <FormHint>
           Till visar vad raden täcker: behoven i datumordning, som Täcks av på tillverkningsordern. Kopplingen är härledd och kan ändras när ett
           tidigare behov kommer in.
+        </FormHint>
+      )}
+      {orderWeight.weighed > 0 && (
+        <FormHint>
+          Teoretisk vikt för ordern: {formatKg(orderWeight.totalKg)} kg
+          {orderWeight.weighed < rows.length ? ` (${orderWeight.weighed} av ${rows.length} rader)` : ""} — räknad med leverantörens
+          handelsdensitet där den finns, annars materialets, för att stämma av fakturans vikt.
         </FormHint>
       )}
       {/* Under the table, next to the rows' Spara and Ta bort. */}
@@ -1438,9 +1475,26 @@ function AddRowForm({
       });
   }, [articleId, baseQuantity, supplierId, currency, priceTouched, currentFactor]);
 
+  // Inköpsraden i kg: the article's theoretical weight at this supplier, for
+  // Pris per kg (null = none — no form, no density or a unit without weight).
+  const [tradeWeight, setTradeWeight] = useState<ArticleTradeWeight | null>(null);
+  const [kgPrice, setKgPrice] = useState<string | null>(null);
+  const weightSeq = useRef(0);
+  useEffect(() => {
+    const seq = ++weightSeq.current;
+    setTradeWeight(null);
+    if (!articleId) return;
+    apiFetch<{ tradeWeight: ArticleTradeWeight | null }>(`/api/v1/articles/${articleId}/trade-weight?supplierId=${supplierId}`)
+      .then((answer) => {
+        if (seq === weightSeq.current) setTradeWeight(answer.tradeWeight);
+      })
+      .catch(() => {});
+  }, [articleId, supplierId]);
+
   // Picking an article pre-selects its purchase unit; switching unit
   // re-expresses the entered quantity and price (500 kg ⇄ 100 st).
   function handleArticleChange(next: Article | null) {
+    setKgPrice(null);
     setArticle(next);
     setUnitId(next?.purchaseUnitId ?? "");
     // An untouched price starts over: the previous article's catalog price
@@ -1516,6 +1570,7 @@ function AddRowForm({
             onChange={(e) => {
               setPriceTouched(true);
               setUnitPrice(e.target.value);
+              setKgPrice(null);
             }}
           />
           {/* The step's quantity is in the article's base unit, like the staffel itself. */}
@@ -1526,6 +1581,25 @@ function AddRowForm({
           )}
         </Field>
       </FormRow>
+
+      {tradeWeight && (
+        <KgPriceField
+          id="rowKgPrice"
+          weight={tradeWeight}
+          factor={currentFactor}
+          unitCode={unitCode}
+          currency={currency}
+          unitPrice={unitPrice}
+          typed={kgPrice}
+          onType={(text, price) => {
+            setKgPrice(text);
+            if (price !== null) {
+              setPriceTouched(true);
+              setUnitPrice(String(price));
+            }
+          }}
+        />
+      )}
 
       <Field label="Önskat leveransdatum (valfritt)" htmlFor="rowDeliveryDate">
         <DateInput
@@ -1721,5 +1795,55 @@ function ReceiveGoodsForm({
         </Button>
       </FormActions>
     </Form>
+  );
+}
+
+// Inköpsraden i kg: Pris per kg beside the à-pris — the supplier's price by
+// the kg; typing it writes the à-pris in the row's unit (kg per base unit ×
+// price, four decimals). Untyped it shows what the à-pris gives.
+function KgPriceField({
+  id,
+  weight,
+  factor,
+  unitCode,
+  currency,
+  unitPrice,
+  typed,
+  onType,
+}: {
+  id: string;
+  weight: ArticleTradeWeight;
+  factor: number | string | null;
+  unitCode: string | undefined;
+  currency: string;
+  // The à-pris field's text, in the row's unit.
+  unitPrice: string;
+  typed: string | null;
+  onType: (text: string, unitPrice: number | null) => void;
+}) {
+  const shown = typed ?? kgPriceInput(kgPriceFromUnitPrice(Number(unitPrice), weight.kgPerBaseUnit, factor));
+  const kgPerUnit = factor === null || factor === "" ? weight.kgPerBaseUnit : weight.kgPerBaseUnit / Number(factor);
+  return (
+    <div style={{ marginTop: 4, display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+      <label htmlFor={id} style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+        Pris per kg
+      </label>
+      <Input
+        id={id}
+        type="number"
+        min="0"
+        step="any"
+        size="sm"
+        value={shown}
+        onChange={(e) => {
+          const text = e.target.value;
+          const value = text.trim() === "" ? Number.NaN : Number(text);
+          onType(text, Number.isFinite(value) ? unitPriceFromKgPrice(value, weight.kgPerBaseUnit, factor) : null);
+        }}
+      />
+      <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+        {currencyLabel(currency)}/kg · {formatKg(kgPerUnit, 3)} kg{unitCode ? ` per ${unitCode}` : ""} ({tradeWeightBasis(weight)})
+      </span>
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   articleSuppliers,
   articleUnits,
   articles,
+  materials,
   bomComponents,
   carriers,
   customerContacts,
@@ -39,7 +40,9 @@ import { recordStandardCostHistory } from "../../article/repository/article.repo
 import { bomRowCreatedAt } from "../../article/repository/bom-write.js";
 import { getOrCreateDefaultUnitId } from "../../article/repository/default-unit.js";
 import { gtinForms, gtinKey } from "@navet/shared";
+import { isForeignKeyViolation } from "../../system/service/db-errors.js";
 import type { ArticleImportPlan, ExistingArticle } from "../service/articles.js";
+import { materialsByKey, type ImportMaterial } from "../service/article-profile-cells.js";
 import { applyImportedRevisions, type ImportedRevisions } from "./article-revisions.js";
 import { applyPrimarySupplierLeadTimes, applyPrimarySuppliers } from "./article-primary-suppliers.js";
 import {
@@ -481,6 +484,9 @@ export function createImportRepository(db: Db | Tx) {
             shelfLifeDays: articles.shelfLifeDays,
             barcode: articles.barcode,
             weight: articles.weight,
+            weightPerMeter: articles.weightPerMeter,
+            materialId: articles.materialId,
+            profile: articles.profile,
             surfaceTreatment: articles.surfaceTreatment,
             colour: articles.colour,
             active: articles.active,
@@ -515,6 +521,15 @@ export function createImportRepository(db: Db | Tx) {
       return new Map(rows.map((row) => [row.code, row.id]));
     },
 
+    // Material (Artiklar → Material): the whole register, keyed by the
+    // lowercased benämning and materialnummer (materialsByKey).
+    async materialsByKey(): Promise<Map<string, ImportMaterial[]>> {
+      const rows = await db
+        .select({ id: materials.id, name: materials.name, materialNumber: materials.materialNumber, active: materials.active })
+        .from(materials);
+      return materialsByKey(rows);
+    },
+
     // Artikelkoder — exact keys, like the groups.
     async articleCodesByCode(): Promise<Map<string, string>> {
       const rows = await db.select({ id: articleCodes.id, code: articleCodes.code }).from(articleCodes);
@@ -545,7 +560,21 @@ export function createImportRepository(db: Db | Tx) {
     // and updates — any failure rolls everything back. onConflictDoNothing
     // makes the register step race-safe against a concurrent manual create.
     async executeArticlePlan(plan: ArticleImportPlan) {
-      return db.transaction(async (tx) => {
+      // A material deleted between the plan and the write (the delete locks
+      // it; the FK fails after it) — a conflict the user can retry, as the
+      // article card's 400 for the same race, not a 500.
+      const materialGone = (err: unknown): never => {
+        if (isForeignKeyViolation(err, "articles_material_id_materials_id_fk")) {
+          throw new ImportRegisterConflictError(
+            "Ett material i filen togs bort medan importen pågick — förhandsgranska filen igen"
+          );
+        }
+        throw err;
+      };
+      return db
+        .transaction(async (tx) => executeArticlePlanIn(tx))
+        .catch(materialGone);
+      async function executeArticlePlanIn(tx: Tx) {
         // Batchstyrd (#8): the flag's own locks (stock.md, Batch → Låsen),
         // taken before anything else is written. A flag CHANGE holds the
         // article FOR UPDATE (inflows read the flag FOR KEY SHARE, which a
@@ -674,6 +703,9 @@ export function createImportRepository(db: Db | Tx) {
                 tracking: create.tracking ?? "none",
                 shelfLifeDays: create.shelfLifeDays ?? null,
                 manufacturingLeadTimeDays: create.manufacturingLeadTimeDays ?? null,
+                weightPerMeter: create.weightPerMeter != null ? String(create.weightPerMeter) : undefined,
+                materialId: create.materialId ?? null,
+                profile: create.profile ?? null,
               }))
             )
             .returning({ id: articles.id, articleNumber: articles.articleNumber });
@@ -756,6 +788,11 @@ export function createImportRepository(db: Db | Tx) {
               ...(update.patch.manufacturingLeadTimeDays !== undefined
                 ? { manufacturingLeadTimeDays: update.patch.manufacturingLeadTimeDays }
                 : {}),
+              ...(update.patch.weightPerMeter !== undefined
+                ? { weightPerMeter: update.patch.weightPerMeter === null ? null : String(update.patch.weightPerMeter) }
+                : {}),
+              ...(update.patch.materialId !== undefined ? { materialId: update.patch.materialId } : {}),
+              ...(update.patch.profile !== undefined ? { profile: update.patch.profile } : {}),
               ...(update.patch.quantityPerPackage !== undefined
                 ? {
                     quantityPerPackage:
@@ -778,7 +815,7 @@ export function createImportRepository(db: Db | Tx) {
           updated,
           registersCreated: { units: createdUnits, articleGroups: createdGroups, articleCodes: createdArticleCodes },
         };
-      });
+      }
     },
 
     // Everything the customer planner needs about the numbers in the file.

@@ -1,5 +1,5 @@
 import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { articles, materials, materialSupplierDensities, suppliers, type Db, type Tx } from "@navet/db";
+import { articles, materials, materialSupplierDensities, suppliers, units, type Db, type Tx } from "@navet/db";
 import {
   ilikePattern,
   MATERIAL_EDITABLE_FIELDS,
@@ -47,6 +47,19 @@ export interface FreecadImportCounts {
 }
 
 type FieldValue = string | number | null | undefined;
+
+// The card's value per editable field — what Hämta från FreeCAD writes and
+// Återställ till FreeCAD writes back (one rule for both).
+export function freecadCardValues({ record, tradeDensity }: FreecadMaterialValues): Record<MaterialEditableField, string | number | null> {
+  return {
+    name: record.name,
+    materialNumber: record.materialNumber,
+    standardCode: record.standardCode,
+    category: record.category,
+    physicalDensity: record.physicalDensity,
+    tradeDensity,
+  };
+}
 
 const DENSITY_FIELDS = new Set<string>(["physicalDensity", "tradeDensity"]);
 
@@ -207,6 +220,44 @@ export function createMaterialRepository(db: Db) {
       });
     },
 
+    // Återställ till FreeCAD: each listed field gets the card's value (written
+    // only where it differs) and leaves edited_fields — the next import keeps
+    // it in step with the card again. The row is locked FOR UPDATE like PATCH
+    // and the import, so a PATCH that marks the field again is ordered with
+    // it. "not-freecad" = an own material (or a different card under the
+    // lock); null = no such material.
+    async resetToFreecad(
+      id: string,
+      freecadUuid: string,
+      card: Record<MaterialEditableField, FieldValue>,
+      fields: readonly MaterialEditableField[]
+    ): Promise<{ before: MaterialRow; after: MaterialRow; changed: string[] } | "not-freecad" | null> {
+      return db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(materials).where(eq(materials.id, id)).for("update");
+        if (!existing) return null;
+        if (existing.freecadUuid !== freecadUuid) return "not-freecad";
+        const set: Partial<typeof materials.$inferInsert> = {};
+        const changed: string[] = [];
+        for (const field of fields) {
+          if (sameValue(field, existing[field], card[field])) continue;
+          const value = card[field];
+          if (DENSITY_FIELDS.has(field)) set[field as "physicalDensity" | "tradeDensity"] = densityColumn(value == null ? null : Number(value));
+          else if (field === "name") set.name = String(value);
+          else set[field as "materialNumber" | "standardCode" | "category"] = value == null ? null : String(value);
+          changed.push(field);
+        }
+        const editedFields = existing.editedFields.filter((field) => !fields.includes(field as MaterialEditableField));
+        if (editedFields.length !== existing.editedFields.length) set.editedFields = editedFields;
+        if (Object.keys(set).length === 0) return { before: existing, after: existing, changed };
+        const [after] = await tx
+          .update(materials)
+          .set({ ...set, updatedAt: new Date() })
+          .where(eq(materials.id, id))
+          .returning();
+        return { before: existing, after: after!, changed };
+      });
+    },
+
     // Delete, moving the articles made of the material to `replacementId`
     // first — one transaction. Both materials are locked FOR UPDATE in id
     // order (two crossing deletes A → B and B → A wait for each other instead
@@ -318,6 +369,48 @@ export function createMaterialRepository(db: Db) {
       return { ...material, supplierTradeDensity };
     },
 
+    // Inköpsraden i kg: what articleTradeWeight needs per article — the form,
+    // Vikt per meter, the base unit and the densities in the lookup's order
+    // (the supplier's own handelsdensitet for this supplier, the material's,
+    // the physical). Articles without a form are left out.
+    async tradeWeightSources(
+      articleIds: readonly string[],
+      supplierId: string | null
+    ): Promise<
+      {
+        articleId: string;
+        profile: unknown;
+        weightPerMeter: string | null;
+        baseUnitCode: string;
+        physicalDensity: string | null;
+        tradeDensity: string | null;
+        supplierTradeDensity: string | null;
+      }[]
+    > {
+      if (articleIds.length === 0) return [];
+      return db
+        .select({
+          articleId: articles.id,
+          profile: articles.profile,
+          weightPerMeter: articles.weightPerMeter,
+          baseUnitCode: units.code,
+          physicalDensity: materials.physicalDensity,
+          tradeDensity: materials.tradeDensity,
+          supplierTradeDensity: materialSupplierDensities.tradeDensity,
+        })
+        .from(articles)
+        .innerJoin(units, eq(units.id, articles.unitId))
+        .leftJoin(materials, eq(materials.id, articles.materialId))
+        .leftJoin(
+          materialSupplierDensities,
+          and(
+            eq(materialSupplierDensities.materialId, articles.materialId),
+            supplierId ? eq(materialSupplierDensities.supplierId, supplierId) : sql`false`
+          )
+        )
+        .where(and(inArray(articles.id, [...articleIds]), isNotNull(articles.profile)));
+    },
+
     // Hämta från FreeCAD: upsert on the card's UUID in ONE transaction under
     // an advisory lock (two clicks run one after the other). A new card is
     // inserted; an existing one gets the card's value for every field no
@@ -335,15 +428,9 @@ export function createMaterialRepository(db: Db) {
         const byUuid = new Map(existing.map((row) => [row.freecadUuid!, row]));
         const counts: FreecadImportCounts = { created: 0, updated: 0, unchanged: 0, keptEdited: 0 };
         const inserts: (typeof materials.$inferInsert)[] = [];
-        for (const { record, tradeDensity } of cards) {
-          const desired: Record<MaterialEditableField, FieldValue> = {
-            name: record.name,
-            materialNumber: record.materialNumber,
-            standardCode: record.standardCode,
-            category: record.category,
-            physicalDensity: record.physicalDensity,
-            tradeDensity,
-          };
+        for (const card of cards) {
+          const { record, tradeDensity } = card;
+          const desired: Record<MaterialEditableField, FieldValue> = freecadCardValues(card);
           const row = byUuid.get(record.uuid);
           if (!row) {
             inserts.push({

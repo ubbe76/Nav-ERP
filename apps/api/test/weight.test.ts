@@ -5,8 +5,10 @@ import {
   crossSectionArea,
   densityOf,
   profileWeight,
+  rectTubeCornerRadii,
   resolveDensity,
   roundWeight,
+  tubeCornerRadii,
   WeightInputError,
   weightFromKgPerMeter,
   weightFromVolume,
@@ -71,6 +73,77 @@ describe("the cross sections (mm²)", () => {
     // Own radii (a hot-finished tube, or a supplier's figures).
     const custom = crossSectionArea({ shape: "rect_tube", width: 100, height: 100, wall: 5, outerRadius: 7.5, innerRadius: 5 });
     expect(custom).toBeCloseTo(2 * 5 * (200 - 10) - (4 - Math.PI) * (7.5 ** 2 - 5 ** 2), 9);
+  });
+
+  it("EN 10219-2's radii follow the wall: 2t/t up to 6 mm, 2,5t/1,5t up to 10 mm, 3t/2t over — the trade's tables", () => {
+    expect(tubeCornerRadii(6, "en10219")).toEqual({ outer: 12, inner: 6, outerMin: 9.6, outerMax: 14.4 });
+    expect(tubeCornerRadii(8, "en10219")).toEqual({ outer: 20, inner: 12, outerMin: 16, outerMax: 24 });
+    expect(tubeCornerRadii(12.5, "en10219")).toEqual({ outer: 37.5, inner: 25, outerMin: 30, outerMax: 45 });
+    // EN 10219-2 is the default, also for a tube stored without a standard.
+    expect(tubeCornerRadii(8)).toEqual(tubeCornerRadii(8, "en10219"));
+    expect(crossSectionArea({ shape: "rect_tube", width: 120, height: 80, wall: 8, standard: "en10219" })).toBe(
+      crossSectionArea({ shape: "rect_tube", width: 120, height: 80, wall: 8 })
+    );
+    // 120 × 80 × 8 is 21,4 kg/m and 200 × 200 × 12,5 is 68,3 kg/m in the
+    // tables (7,85); 2t/t for every wall gave 21,8 and 69,4.
+    expect(weightPerMeter({ shape: "rect_tube", width: 120, height: 80, wall: 8 }, CARBON, "trade")).toBeCloseTo(21.385, 3);
+    expect(weightPerMeter({ shape: "rect_tube", width: 200, height: 200, wall: 12.5 }, CARBON, "trade")).toBeCloseTo(68.33, 2);
+    // Only the outer radius given: the inner follows it (ri = ro − t).
+    expect(crossSectionArea({ shape: "rect_tube", width: 100, height: 100, wall: 5, outerRadius: 7.5 })).toBeCloseTo(
+      crossSectionArea({ shape: "rect_tube", width: 100, height: 100, wall: 5, outerRadius: 7.5, innerRadius: 2.5 }),
+      9
+    );
+    // The standard's outer radius never exceeds half the smallest side.
+    expect(crossSectionArea({ shape: "rect_tube", width: 30, height: 30, wall: 12 })).toBeCloseTo(
+      crossSectionArea({ shape: "rect_tube", width: 30, height: 30, wall: 12, outerRadius: 15, innerRadius: 3 }),
+      9
+    );
+  });
+
+  it("EN 10210-2 (varmformat): ro = 1,5t / ri = t whatever the wall, the outer corner at most 3t — the hot-finished tables", () => {
+    expect(tubeCornerRadii(8, "en10210")).toEqual({ outer: 12, inner: 8, outerMin: null, outerMax: 24 });
+    expect(tubeCornerRadii(12.5, "en10210")).toEqual({ outer: 18.75, inner: 12.5, outerMin: null, outerMax: 37.5 });
+    // 120 × 80 × 8 is 22,6 kg/m and 100 × 100 × 10 is 27,4 kg/m in the
+    // hot-finished tables (7,85) — the cold-formed 120 × 80 × 8 is 21,4.
+    expect(weightPerMeter({ shape: "rect_tube", width: 120, height: 80, wall: 8, standard: "en10210" }, CARBON, "trade")).toBeCloseTo(22.571, 3);
+    expect(weightPerMeter({ shape: "rect_tube", width: 100, height: 100, wall: 10, standard: "en10210" }, CARBON, "trade")).toBeCloseTo(27.418, 3);
+    // Only the outer radius given: the inner keeps the standard's distance
+    // (ro − 0,5t), not ro − t.
+    expect(rectTubeCornerRadii({ width: 120, height: 80, wall: 8, standard: "en10210", outerRadius: 20 })).toEqual({ outer: 20, inner: 16 });
+    expect(rectTubeCornerRadii({ width: 120, height: 80, wall: 8, outerRadius: 20 })).toEqual({ outer: 20, inner: 12 });
+  });
+
+  it("EN 10305-5 (precisionsrör): 0,5t with a sharp inside corner up to 2,5 mm, 1,75t / 0,75t over — Table 6's masses", () => {
+    expect(tubeCornerRadii(2, "en10305")).toEqual({ outer: 1, inner: 0, outerMin: null, outerMax: 3 });
+    expect(tubeCornerRadii(2.5, "en10305")).toEqual({ outer: 1.25, inner: 0, outerMin: null, outerMax: 3.75 });
+    expect(tubeCornerRadii(3, "en10305")).toEqual({ outer: 5.25, inner: 2.25, outerMin: null, outerMax: 6.6 });
+    // 8.5.4 bounds the corner up to 4 mm only.
+    expect(tubeCornerRadii(5, "en10305")).toEqual({ outer: 8.75, inner: 3.75, outerMin: null, outerMax: null });
+    const kgPerM = (width: number, height: number, wall: number) =>
+      weightPerMeter({ shape: "rect_tube", width, height, wall, standard: "en10305" }, CARBON, "trade");
+    // EN 10305-5:2016 Table 6 (7,85 kg/dm³).
+    expect(kgPerM(20, 20, 1)).toBeCloseTo(0.595, 3);
+    expect(kgPerM(40, 40, 2)).toBeCloseTo(2.38, 2);
+    expect(kgPerM(100, 60, 2.5)).toBeCloseTo(6.07, 2);
+    expect(kgPerM(50, 50, 3)).toBeCloseTo(4.28, 2);
+    expect(kgPerM(100, 60, 4)).toBeCloseTo(9.28, 2);
+  });
+
+  it("the schema keeps the standard, stores EN 10219-2 as none and refuses an unknown one", () => {
+    const tube = { shape: "rect_tube", width: 100, height: 50, wall: 4 };
+    expect(articleProfileSchema.parse({ ...tube, standard: "en10210" })).toEqual({ ...tube, standard: "en10210" });
+    expect(articleProfileSchema.parse({ ...tube, standard: "en10305" })).toEqual({ ...tube, standard: "en10305" });
+    expect(articleProfileSchema.parse({ ...tube, standard: "en10219" })).toEqual(tube);
+    expect(articleProfileSchema.parse({ ...tube, standard: null })).toEqual(tube);
+    const unknown = articleProfileSchema.safeParse({ ...tube, standard: "en10255" });
+    expect(unknown.success).toBe(false);
+    expect(unknown.error?.issues[0]?.message).toMatch(/Standarden ska vara en10219, en10210 eller en10305/);
+    // The standard belongs to the rect tube only (other shapes strip it).
+    expect(articleProfileSchema.parse({ shape: "round_tube", outerDiameter: 60.3, wall: 3.2, standard: "en10210" })).toEqual({
+      shape: "round_tube",
+      outerDiameter: 60.3,
+      wall: 3.2,
+    });
   });
 
   it("refuses dimensions that are no shape (WeightInputError, Swedish text)", () => {

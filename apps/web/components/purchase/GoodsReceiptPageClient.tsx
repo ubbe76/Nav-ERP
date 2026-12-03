@@ -928,7 +928,8 @@ export function GoodsReceiptPageClient({
                     </span>
                   );
                 default:
-                  return row[key as keyof PurchaseOrderRow];
+                  // Plain fields only — tradeWeight (an object) has its own line.
+                  return key === "tradeWeight" ? null : (row[key as Exclude<keyof PurchaseOrderRow, "tradeWeight">] ?? null);
               }
             }}
           />

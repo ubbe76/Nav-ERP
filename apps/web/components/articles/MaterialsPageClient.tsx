@@ -44,11 +44,44 @@ interface DialogProps {
   onSaved: () => void;
 }
 
-function EditedMark({ material, field }: { material: MaterialDetail | null; field: MaterialEditableField }) {
+const DENSITY_FIELDS: readonly MaterialEditableField[] = ["physicalDensity", "tradeDensity"];
+
+// A field's value as the input holds it (densities without the column's
+// trailing zeros).
+function inputValue(field: MaterialEditableField, value: string | null): string {
+  if (value === null) return "";
+  return DENSITY_FIELDS.includes(field) ? String(Number(value)) : value;
+}
+
+// Ändrad: a FreeCAD field the user has changed (the import keeps it), with
+// the card's own value and Återställ — which writes it back and lets the
+// next import keep the field in step again.
+function EditedMark({
+  material,
+  field,
+  canReset,
+  busy,
+  onReset,
+}: {
+  material: MaterialDetail | null;
+  field: MaterialEditableField;
+  canReset: boolean;
+  busy: boolean;
+  onReset: (field: MaterialEditableField) => void;
+}) {
   if (!material || !material.editedFields.includes(field)) return null;
+  const card = material.freecadValues;
+  const cardValue = card?.[field] ?? null;
+  const cardText = cardValue === null ? "tomt" : DENSITY_FIELDS.includes(field) ? formatDensity(cardValue) : cardValue;
   return (
-    <span title="Ändrad för hand — Hämta från FreeCAD skriver inte över den" style={{ marginLeft: 6, fontSize: 12, color: "var(--color-text-muted)" }}>
-      Ändrad
+    <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
+      <span title="Ändrad för hand — Hämta från FreeCAD skriver inte över den">Ändrad</span>
+      {card && <span>FreeCAD: {cardText}</span>}
+      {card && canReset && (
+        <Button type="button" size="small" variant="ghost" disabled={busy} onClick={() => onReset(field)}>
+          Återställ
+        </Button>
+      )}
     </span>
   );
 }
@@ -96,17 +129,19 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
       active,
     };
     let body: Record<string, unknown> = values;
-    if (initial) {
+    if (initial && material) {
       // Only what the user changed — the server marks each changed FreeCAD
-      // field as edited.
+      // field as edited. Compared with the material as it stands now (an
+      // Återställ in the dialog has changed it since it opened), or the
+      // restored field would be sent back and marked again.
       const before: Record<string, unknown> = {
-        name: initial.name,
-        materialNumber: initial.materialNumber,
-        standardCode: initial.standardCode,
-        category: initial.category,
-        physicalDensity: initial.physicalDensity === null ? null : Number(initial.physicalDensity),
-        tradeDensity: initial.tradeDensity === null ? null : Number(initial.tradeDensity),
-        active: initial.active,
+        name: material.name,
+        materialNumber: material.materialNumber,
+        standardCode: material.standardCode,
+        category: material.category,
+        physicalDensity: material.physicalDensity === null ? null : Number(material.physicalDensity),
+        tradeDensity: material.tradeDensity === null ? null : Number(material.tradeDensity),
+        active: material.active,
       };
       body = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== before[key]));
       if (Object.keys(body).length === 0) {
@@ -174,6 +209,36 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
     } catch (err) {
       setError(apiErrorMessage(err, "Kunde inte flytta artiklarna och ta bort materialet"));
       setPending(false);
+    }
+  }
+
+  // Återställ till FreeCAD for one field: the card's value in the field
+  // (what the user typed there is replaced), the mark gone.
+  const [resetting, setResetting] = useState(false);
+  const setters: Record<MaterialEditableField, (value: string) => void> = {
+    name: setName,
+    materialNumber: setMaterialNumber,
+    standardCode: setStandardCode,
+    category: setCategory,
+    physicalDensity: setPhysicalDensity,
+    tradeDensity: setTradeDensity,
+  };
+
+  async function resetField(field: MaterialEditableField) {
+    if (!material) return;
+    setError(null);
+    setResetting(true);
+    try {
+      const updated = await apiFetch<MaterialDetail>(`/api/v1/materials/${material.id}/freecad-reset`, {
+        method: "POST",
+        body: JSON.stringify({ fields: [field] }),
+      });
+      setMaterial(updated);
+      setters[field](inputValue(field, updated[field]));
+    } catch (err) {
+      setError(apiErrorMessage(err, "Kunde inte återställa fältet till FreeCAD"));
+    } finally {
+      setResetting(false);
     }
   }
 
@@ -251,27 +316,27 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
       <FormError>{error}</FormError>
       <Field label="Benämning" htmlFor="materialName">
         <Input id="materialName" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-        <EditedMark material={material} field="name" />
+        <EditedMark material={material} field="name" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
       </Field>
       <Field label="Materialnummer" htmlFor="materialNumber">
         <Input id="materialNumber" size="md" maxLength={20} value={materialNumber} onChange={(e) => setMaterialNumber(e.target.value)} />
-        <EditedMark material={material} field="materialNumber" />
+        <EditedMark material={material} field="materialNumber" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
       </Field>
       <Field label="Standard" htmlFor="materialStandard">
         <Input id="materialStandard" maxLength={50} value={standardCode} onChange={(e) => setStandardCode(e.target.value)} />
-        <EditedMark material={material} field="standardCode" />
+        <EditedMark material={material} field="standardCode" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
       </Field>
       <Field label="Kategori" htmlFor="materialCategory">
         <Input id="materialCategory" maxLength={50} value={category} onChange={(e) => setCategory(e.target.value)} />
-        <EditedMark material={material} field="category" />
+        <EditedMark material={material} field="category" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
       </Field>
       <Field label="Fysisk densitet (kg/dm³)" htmlFor="physicalDensity">
         <Input id="physicalDensity" type="number" size="sm" min="0" step="any" value={physicalDensity} onChange={(e) => setPhysicalDensity(e.target.value)} />
-        <EditedMark material={material} field="physicalDensity" />
+        <EditedMark material={material} field="physicalDensity" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
       </Field>
       <Field label="Handelsdensitet (kg/dm³)" htmlFor="tradeDensity">
         <Input id="tradeDensity" type="number" size="sm" min="0" step="any" value={tradeDensity} onChange={(e) => setTradeDensity(e.target.value)} />
-        <EditedMark material={material} field="tradeDensity" />
+        <EditedMark material={material} field="tradeDensity" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
       </Field>
       <FormHint>
         Fysisk densitet är materialets verkliga densitet (artikelvikt ur CAD-volym, frakt, lyft). Handelsdensitet är stålhandelns
@@ -292,7 +357,7 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
       {freecad && (
         <FormHint>
           Källa: FreeCAD{material?.kindOfMaterial ? ` · Typ: ${material.kindOfMaterial}` : ""}. Fält du ändrar behålls vid nästa
-          Hämta från FreeCAD.
+          Hämta från FreeCAD. Återställ bredvid ett ändrat fält hämtar kortets värde igen.
         </FormHint>
       )}
       </fieldset>

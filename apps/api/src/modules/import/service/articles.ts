@@ -1,4 +1,4 @@
-import { gtinKey, normalizeScanCode, round4, roundToDecimals, SHELF_LIFE_DAYS_MAX } from "@navet/shared";
+import { gtinKey, normalizeScanCode, numericMax, round4, roundToDecimals, SHELF_LIFE_DAYS_MAX } from "@navet/shared";
 // Article import (Monitor G5 CSV): builds an execution plan from mapped
 // rows. The SAME builder runs for preview and commit — commit never trusts
 // the preview round-trip and re-plans from scratch. The customer/supplier
@@ -7,8 +7,24 @@ import { gtinKey, normalizeScanCode, round4, roundToDecimals, SHELF_LIFE_DAYS_MA
 // plan<Entity>Import(input, deps) returning rows/summary/willCreate plus the
 // entity-specific create/update lists that the repository's
 // execute<Entity>Plan consumes in one transaction.
-import type { ArticleTracking, ArticleType, ImportCommitInput } from "@navet/shared";
+import { TUBE_STANDARD_NAMES, type ArticleProfile, type ArticleTracking, type ArticleType, type ImportCommitInput } from "@navet/shared";
 import { normalizeDecimal } from "./csv.js";
+import {
+  findMaterials,
+  parseProfileShapeCell,
+  profileFromCells,
+  sameProfile,
+  PROFILE_CELL_KEYS,
+  PROFILE_DIMENSION_COLUMNS,
+  PROFILE_DIMENSION_KEYS,
+  PROFILE_SHAPE_CELLS,
+  PROFILE_STANDARD_COLUMN,
+  PROFILE_STANDARD_KEY,
+  PROFILE_SHAPE_WORDS,
+  type ImportMaterial,
+  type ProfileCellKey,
+  type ProfileDimensionKey,
+} from "./article-profile-cells.js";
 import { batchTrackableArticle } from "../../stock/service/batch-tracking.js";
 import { resolveTracking } from "../../stock/service/article-tracking.js";
 import {
@@ -30,6 +46,24 @@ export const ARTICLE_IMPORT_FIELDS = [
   "articleCode",
   "standardCost",
   "weight",
+  // Material och form (0241/0242): Vikt per meter, the material (its
+  // benämning or materialnummer) and the form — Form plus one column per
+  // dimension, read together (see planArticleImport).
+  "weightPerMeter",
+  "material",
+  "profileShape",
+  "profileThickness",
+  "profileWidth",
+  "profileHeight",
+  "profileDiameter",
+  "profileSide",
+  "profileAcrossFlats",
+  "profileOuterDiameter",
+  "profileWall",
+  "profileStandard",
+  "profileOuterRadius",
+  "profileInnerRadius",
+  "profileLength",
   "surfaceTreatment",
   "colour",
   // Monitor's "Extra benämning" (Artikellista, Extra fält) — multi-line.
@@ -123,6 +157,38 @@ export const ARTICLE_HEADER_ALIASES: Record<string, string> = {
   // The template's heading "Vikt (kg)" normalizes to "viktkg".
   viktkg: "weight",
   nettovikt: "weight",
+  // The template's "Vikt per meter (kg/m)".
+  viktpermeterkgm: "weightPerMeter",
+  viktpermeter: "weightPerMeter",
+  metervikt: "weightPerMeter",
+  kgm: "weightPerMeter",
+  material: "material",
+  form: "profileShape",
+  // The template's "Form: tjocklek (mm)" … — only with the prefix: a bare
+  // Bredd/Höjd/Längd is a transport dimension, not the form's.
+  formtjocklekmm: "profileThickness",
+  formtjocklek: "profileThickness",
+  formbreddmm: "profileWidth",
+  formbredd: "profileWidth",
+  formhojdmm: "profileHeight",
+  formhojd: "profileHeight",
+  formdiametermm: "profileDiameter",
+  formdiameter: "profileDiameter",
+  formsidamm: "profileSide",
+  formsida: "profileSide",
+  formnyckelviddmm: "profileAcrossFlats",
+  formnyckelvidd: "profileAcrossFlats",
+  formytterdiametermm: "profileOuterDiameter",
+  formytterdiameter: "profileOuterDiameter",
+  formgodstjocklekmm: "profileWall",
+  formgodstjocklek: "profileWall",
+  formstandard: "profileStandard",
+  formytterradiemm: "profileOuterRadius",
+  formytterradie: "profileOuterRadius",
+  forminnerradiemm: "profileInnerRadius",
+  forminnerradie: "profileInnerRadius",
+  formlangdmm: "profileLength",
+  formlangd: "profileLength",
   ytbehandling: "surfaceTreatment",
   farg: "colour",
   kulor: "colour",
@@ -188,6 +254,10 @@ export interface ExistingArticle {
   // Optional: only the article import reads it (Streckkod, #4).
   barcode?: string | null;
   weight: string | null;
+  // Material och form — optional: only the article import reads them.
+  weightPerMeter?: string | null;
+  materialId?: string | null;
+  profile?: unknown;
   surfaceTreatment: string | null;
   colour: string | null;
   active: boolean;
@@ -221,6 +291,10 @@ export interface ArticleImportDeps {
   // Batch (#8): the system setting "Använd batch- och serienummer". Only
   // asked when the file has a Batchstyrd cell that says Ja.
   batchTrackingEnabled(): Promise<boolean>;
+  // Material: lowercased benämning AND materialnummer -> the materials that
+  // carry it (article-profile-cells.ts materialsByKey). Only asked when the
+  // file has a Material cell.
+  materialsByKey(): Promise<Map<string, ImportMaterial[]>>;
 }
 
 // The Revisioner tab's registers, set by one row: the article's active
@@ -272,6 +346,10 @@ export interface ArticleCreatePlan {
   // row (primarySupplierId).
   manufacturingLeadTimeDays?: number | null;
   primarySupplierLeadTimeDays?: number | null;
+  // Material och form — optional like the rest (the bom import has none).
+  weightPerMeter?: number | null;
+  materialId?: string | null;
+  profile?: ArticleProfile | null;
 }
 
 export interface ArticleUpdatePlan {
@@ -304,6 +382,11 @@ export interface ArticleUpdatePlan {
     tracking?: ArticleTracking;
     shelfLifeDays?: number | null;
     manufacturingLeadTimeDays?: number | null;
+    // Material och form: present only when the value really changes. The
+    // import never clears the material or the form; Vikt per meter 0 = null.
+    weightPerMeter?: number | null;
+    materialId?: string;
+    profile?: ArticleProfile;
   };
   revisions?: ArticleRevisionPlan;
   // Becomes the article's primary supplier (article_suppliers), added
@@ -329,6 +412,9 @@ export interface ArticleImportPlan {
 // Ledtid (dagar): whole days; the ceiling only keeps a typo out of the
 // integer columns.
 const LEAD_TIME_MAX_DAYS = 9999;
+
+// articles.weight_per_meter numeric(12,4).
+const WEIGHT_PER_METER_MAX = numericMax(12, 4);
 
 // Varugruppskod: 1–4 digits (Monitor's Varugrupp is a single digit).
 const GROUP_CODE_PATTERN = /^[0-9]{1,4}$/;
@@ -421,6 +507,10 @@ export async function planArticleImport(
     return parsed !== null && parsed !== undefined && (parsed.tracking ?? (parsed.batchTracked ? "batch" : "none")) !== "none";
   });
   const batchTrackingEnabled = wantsBatchTracking ? await deps.batchTrackingEnabled() : false;
+  // Material: the register is only read when some row names one.
+  const materialMap = records.some((r) => (r["material"] ?? "") !== "")
+    ? await deps.materialsByKey()
+    : new Map<string, ImportMaterial[]>();
 
   const rows: ImportRowResult[] = [];
   const creates: ArticleCreatePlan[] = [];
@@ -552,6 +642,83 @@ export async function planArticleImport(
         weight = null;
       } else {
         values["weight"] = weight;
+      }
+    }
+
+    // Vikt per meter (kg/m): 0 clears (undefined = untouched, null =
+    // cleared), numeric(12,4) rounds further decimals with a warning.
+    const weightPerMeterCell = record["weightPerMeter"] ?? "";
+    let weightPerMeter: number | null | undefined;
+    if (weightPerMeterCell !== "") {
+      const parsed = normalizeDecimal(weightPerMeterCell);
+      if (parsed === null) errors.push(`Ogiltig vikt per meter: "${weightPerMeterCell}"`);
+      else if (parsed < 0) errors.push("Vikt per meter kan inte vara negativ");
+      else {
+        const rounded = round4(parsed);
+        if (rounded > WEIGHT_PER_METER_MAX) errors.push(`Vikt per meter är för stor (max ${WEIGHT_PER_METER_MAX})`);
+        else {
+          if (rounded !== parsed) warnings.push(`Vikt per meter ${weightPerMeterCell} avrundas till ${rounded} (högst 4 decimaler)`);
+          weightPerMeter = rounded === 0 ? null : rounded;
+          values["weightPerMeter"] = weightPerMeter;
+        }
+      }
+    }
+
+    // Material — the cell names exactly one material by its benämning or
+    // materialnummer (case-insensitive); the import never creates one. The
+    // card's rule for an inactive material: it may stay where it already is,
+    // but cannot be newly chosen. An empty cell leaves the material alone.
+    const materialCell = record["material"] ?? "";
+    let materialId: string | null = null;
+    if (materialCell !== "") {
+      const hits = findMaterials(materialMap, materialCell);
+      const hit = hits[0];
+      if (hit === undefined) {
+        errors.push(`Okänt material '${materialCell}' — lägg till det under Artiklar → Material`);
+      } else if (hits.length > 1) {
+        errors.push(`Materialet '${materialCell}' är inte entydigt (${hits.length} material har den benämningen eller det numret) — ange materialnumret`);
+      } else if (!hit.active && hit.id !== (existing?.materialId ?? null)) {
+        errors.push(`Materialet ${hit.name} är inaktivt — aktivera det under Artiklar → Material eller välj ett annat`);
+      } else {
+        materialId = hit.id;
+        values["material"] = hit.name;
+      }
+    }
+
+    // Form och mått — written as a whole: with Form filled, the form is
+    // built from Form + the row's dimension cells of that shape and REPLACES
+    // the stored one (an empty optional dimension is then not part of it).
+    // An empty Form leaves the form alone; dimension cells without it are
+    // ignored with a warning. The import never clears the form.
+    const shapeCell = record["profileShape"] ?? "";
+    const dimensionCells: Partial<Record<ProfileCellKey, string>> = {};
+    for (const key of PROFILE_CELL_KEYS) {
+      const cell =
+        record[key === PROFILE_STANDARD_KEY ? PROFILE_STANDARD_COLUMN.field : PROFILE_DIMENSION_COLUMNS[key].field] ?? "";
+      if (cell !== "") dimensionCells[key] = cell;
+    }
+    let profile: ArticleProfile | null = null;
+    if (shapeCell === "") {
+      if (Object.keys(dimensionCells).length > 0) warnings.push("Måtten läses bara tillsammans med Form — de ignoreras");
+    } else {
+      const shape = parseProfileShapeCell(shapeCell);
+      if (shape === null) {
+        errors.push(`Okänd form: "${shapeCell}" (${PROFILE_SHAPE_WORDS})`);
+      } else {
+        const built = profileFromCells(shape, dimensionCells);
+        errors.push(...built.errors);
+        warnings.push(...built.warnings);
+        if (built.profile !== null) {
+          profile = built.profile;
+          values["profileShape"] = PROFILE_SHAPE_CELLS[shape].label;
+          if (built.profile.shape === "rect_tube") {
+            values["profileStandard"] = TUBE_STANDARD_NAMES[built.profile.standard ?? "en10219"];
+          }
+          const dimensions = built.profile as Partial<Record<ProfileDimensionKey, number>>;
+          for (const key of PROFILE_DIMENSION_KEYS) {
+            if (dimensions[key] !== undefined) values[PROFILE_DIMENSION_COLUMNS[key].field] = dimensions[key];
+          }
+        }
       }
     }
 
@@ -930,6 +1097,9 @@ export async function planArticleImport(
         ...(primarySupplierId !== null ? { primarySupplierId } : {}),
         ...(manufacturingLeadTimeDays != null ? { manufacturingLeadTimeDays } : {}),
         ...(primarySupplierLeadTimeDays != null ? { primarySupplierLeadTimeDays } : {}),
+        ...(weightPerMeter != null ? { weightPerMeter } : {}),
+        ...(materialId !== null ? { materialId } : {}),
+        ...(profile !== null ? { profile } : {}),
       });
     } else {
       // Empty cell on update = leave the existing value untouched (never
@@ -972,6 +1142,14 @@ export async function planArticleImport(
       if (tracking !== undefined && tracking !== (existing.tracking ?? "none")) patch.tracking = tracking;
       if (shelfLifeDays !== undefined && shelfLifeDays !== (existing.shelfLifeDays ?? null)) patch.shelfLifeDays = shelfLifeDays;
       if (manufacturingLeadTimeDays !== undefined) patch.manufacturingLeadTimeDays = manufacturingLeadTimeDays;
+      // Material och form: only a real change is staged, so a re-imported
+      // export writes nothing.
+      if (weightPerMeter !== undefined) {
+        const stored = existing.weightPerMeter != null ? Number(existing.weightPerMeter) : null;
+        if (stored !== weightPerMeter) patch.weightPerMeter = weightPerMeter;
+      }
+      if (materialId !== null && materialId !== (existing.materialId ?? null)) patch.materialId = materialId;
+      if (profile !== null && !sameProfile(existing.profile, profile)) patch.profile = profile;
       updates.push({
         id: existing.id,
         patch,

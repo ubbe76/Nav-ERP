@@ -958,6 +958,9 @@ const MESSAGES: Record<string, MessageEntry> = {
   },
   "material-replacement-invalid": serverMessage("Välj ett annat material att flytta artiklarna till."),
   "article-material-inactive": serverMessage("Materialet är inaktivt och kan inte väljas."),
+  // Återställ till FreeCAD
+  "material-not-freecad": serverMessage("Materialet är ett eget material och kommer inte från FreeCAD."),
+  "material-freecad-card-missing": serverMessage("FreeCAD-kortet för materialet finns inte längre i Navs materialdata — ändra fältet för hand i stället."),
   "project-code-taken": "Koden används redan av ett annat projekt — välj en annan kod.",
   "project-closed": "Projektet är stängt och kan inte väljas på nya rader — öppna projektet igen eller välj ett annat.",
   "cost-center-inactive": serverMessage("Kostnadsstället är inaktivt och kan inte väljas på nya rader — välj ett annat."),

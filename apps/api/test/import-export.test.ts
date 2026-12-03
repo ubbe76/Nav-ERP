@@ -19,6 +19,7 @@ import {
   customers,
   db,
   deliveryTerms,
+  materials,
   paymentTerms,
   permissionGroups,
   priceLists,
@@ -93,7 +94,7 @@ const TRUNCATE = sql`TRUNCATE article_standard_cost_history, article_supplier_pr
   customer_prices, customer_contacts, customer_delivery_addresses, customers, article_supplier_price_breaks, article_suppliers,
   bom_components, routing_operations, work_centers, production_groups, article_units, article_drawing_revisions,
   article_drawings, article_revisions, user_copied_articles, articles, article_groups, supplier_contacts,
-  supplier_delivery_addresses, suppliers, audit_log, user_settings, users CASCADE`;
+  supplier_delivery_addresses, suppliers, material_supplier_densities, materials, audit_log, user_settings, users CASCADE`;
 
 // The shared registers keep their seeded rows — only this file's go.
 async function cleanRegisters() {
@@ -126,6 +127,7 @@ const WATCHED = [
   "article_drawing_revisions",
   "article_suppliers",
   "article_groups",
+  "materials",
   // The histories: a re-import of unchanged values must not write a row.
   "article_standard_cost_history",
   "article_supplier_price_history",
@@ -234,6 +236,19 @@ async function seed() {
     { supplierId: s2!.id, label: "Werk 2", address: "Industriestraße 5", postalCode: "20095", city: "Hamburg" },
   ]);
 
+  // Material och form: a material named by its benämning, one whose
+  // benämning another material shares (so the export names it by its
+  // materialnummer), and an inactive one that may stay where it already is.
+  const [steel, stainless, , retired] = await db
+    .insert(materials)
+    .values([
+      { name: "ZX Konstruktionsstål", materialNumber: "1.0038", physicalDensity: "7.8500", tradeDensity: "8.0000" },
+      { name: "ZX Rostfritt", materialNumber: "1.4301", physicalDensity: "7.9000" },
+      { name: "zx rostfritt", materialNumber: "1.4404", physicalDensity: "8.0000" },
+      { name: "ZX Utgånget", active: false },
+    ])
+    .returning();
+
   await db.insert(systemSettings).values({ key: BATCH_TRACKING_ENABLED_KEY, value: "true" }).onConflictDoUpdate({ target: systemSettings.key, set: { value: "true" } });
   const inserted = await db
     .insert(articles)
@@ -262,12 +277,41 @@ async function seed() {
         manufacturingLeadTimeDays: 7,
         quantityPerPackage: "12.0000",
       },
-      { articleNumber: "EX-200", name: "Plåt 1,5 mm", type: "purchased", unitId: st, purchaseUnitId: kartong, standardCost: "10.3333" },
+      {
+        articleNumber: "EX-200",
+        name: "Plåt 1,5 mm",
+        type: "purchased",
+        unitId: st,
+        purchaseUnitId: kartong,
+        standardCost: "10.3333",
+        materialId: steel!.id,
+        profile: { shape: "sheet", thickness: 1.5, width: 1250, length: 2500 },
+      },
       { articleNumber: "EX-300", name: "Montering på plats", type: "service", unitId: st, active: false },
-      { articleNumber: "EX-400", name: "Fantomsats", type: "manufactured", isPhantom: true, unitId: st },
+      // A beam on an inactive material: Vikt per meter and a form without dimensions.
+      {
+        articleNumber: "EX-400",
+        name: "Fantomsats",
+        type: "manufactured",
+        isPhantom: true,
+        unitId: st,
+        materialId: retired!.id,
+        weightPerMeter: "42.3000",
+        profile: { shape: "standard_profile" },
+      },
       // Spårning (#8) — exported as Batch; the import accepts it because the setting is on (below).
       { articleNumber: "-EX-500", name: "=Formel + text", type: "purchased", unitId: st, tracking: "batch" },
-      { articleNumber: "007", name: "Skruv M6", type: "purchased", unitId: st, standardCost: "0.2500" },
+      // A rect tube with its own corner radii and a piece length.
+      {
+        articleNumber: "007",
+        name: "Skruv M6",
+        type: "purchased",
+        unitId: st,
+        standardCost: "0.2500",
+        materialId: stainless!.id,
+        weightPerMeter: "1.6825",
+        profile: { shape: "rect_tube", width: 40, height: 20, wall: 2, standard: "en10210", outerRadius: 4, innerRadius: 0, length: 6000 },
+      },
     ])
     .returning({ id: articles.id, articleNumber: articles.articleNumber });
   const article = new Map(inserted.map((row) => [row.articleNumber, row.id]));
@@ -595,6 +639,38 @@ describe("import exports — the round trip", () => {
       Ritningsnummer: "R-100",
       Ritningsrevision: "2",
     });
+    // Material och form: the material by its benämning — its materialnummer
+    // when another material shares the benämning — the card's word for the
+    // form and only the form's own dimensions.
+    expect(articleRows.find((r) => r["Artikelnummer"] === "EX-200")).toMatchObject({
+      "Vikt per meter (kg/m)": "",
+      Material: "ZX Konstruktionsstål",
+      Form: "Plåt",
+      "Form: tjocklek (mm)": "1,5",
+      "Form: bredd (mm)": "1250",
+      "Form: längd (mm)": "2500",
+      "Form: höjd (mm)": "",
+      "Form: standard": "",
+    });
+    expect(articleRows.find((r) => r["Artikelnummer"] === "007")).toMatchObject({
+      "Vikt per meter (kg/m)": "1,6825",
+      Material: "1.4301",
+      Form: "Fyrkant-/rektangelrör",
+      "Form: bredd (mm)": "40",
+      "Form: höjd (mm)": "20",
+      "Form: godstjocklek (mm)": "2",
+      "Form: standard": "EN 10210-2",
+      "Form: ytterradie (mm)": "4",
+      "Form: innerradie (mm)": "0",
+      "Form: längd (mm)": "6000",
+    });
+    expect(articleRows.find((r) => r["Artikelnummer"] === "EX-400")).toMatchObject({
+      "Vikt per meter (kg/m)": "42,3",
+      Material: "ZX Utgånget",
+      Form: "Balk/standardprofil",
+      "Form: längd (mm)": "",
+    });
+    expect(articleRows.find((r) => r["Artikelnummer"] === "EX-100")).toMatchObject({ Material: "", Form: "" });
     // A purchased article's lead time is its primary supplier's.
     expect(articleRows.find((r) => r["Artikelnummer"] === "EX-200")).toMatchObject({
       Artikeltyp: "Köpt",

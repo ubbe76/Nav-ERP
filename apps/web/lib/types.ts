@@ -1,4 +1,4 @@
-import type { ArticleProfile } from "./weight";
+import type { ArticleProfile, DensityOrigin } from "./weight";
 import type { EInvoiceAutoSendOutcome } from "./einvoice";
 import type { ManufacturingOrderConfiguration, OrderRowConfiguration, VariantOf } from "./configurator";
 import type { ArticleSearchMatch } from "./articleSearchMatch";
@@ -1322,6 +1322,18 @@ export interface PurchaseOrderRow {
   articleSurfaceTreatment: string | null;
   articleColour: string | null;
   createdAt: string;
+  // Inköpsraden i kg: the article's theoretical weight per base unit with
+  // the supplier's handelsdensitet (GET …/rows only; null without a form, a
+  // density or a weighable base unit).
+  tradeWeight: ArticleTradeWeight | null;
+}
+
+// Inköpsraden i kg — @navet/shared ArticleTradeWeight: kg per base unit, and
+// the density the lookup gave (null for a standard profile: Vikt per meter).
+export interface ArticleTradeWeight {
+  kgPerBaseUnit: number;
+  density: number | null;
+  origin: DensityOrigin | null;
 }
 
 // One receipt on a purchase order (GET /purchase-orders/:id/receipts) —
@@ -5979,6 +5991,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   corrected: "Rättad",
   markups_changed: "Påslag ändrade",
   freecad_imported: "Hämtat från FreeCAD",
+  freecad_reset: "Återställt till FreeCAD",
   supplier_density_set: "Leverantörens handelsdensitet satt",
   supplier_density_removed: "Leverantörens handelsdensitet borttagen",
   invoice_customer_changed: "Fakturakund ändrad",
@@ -8178,6 +8191,9 @@ export interface MaterialSupplierDensity {
 
 export interface MaterialDetail extends Material {
   supplierDensities: MaterialSupplierDensity[];
+  // The FreeCAD card's value per editable field (Återställ till FreeCAD);
+  // null for an own material or a card the data file no longer has.
+  freecadValues: Record<MaterialEditableField, string | null> | null;
 }
 
 export interface FreecadImportResult {
