@@ -6,18 +6,22 @@ import {
   type CreateMaterialInput,
   type FreecadImportResult,
   type ListMaterialsQuery,
+  type MaterialDesignation,
   type MaterialDensityQuery,
   type MaterialDensityView,
   type MaterialDetailView,
   type MaterialEditableField,
+  type MaterialFreecadValues,
   type MaterialView,
   type ResetMaterialFreecadInput,
   type UpdateMaterialInput,
 } from "@navet/shared";
 import type { AuditWriter } from "../../system/repository/audit.repository.js";
 import { FREECAD_MATERIALS, FREECAD_SOURCE } from "../data/freecad-materials.js";
+import { FREECAD_MATERIAL_DESIGNATIONS } from "../data/material-designations.js";
 import {
   freecadCardValues,
+  type FreecadCardValues,
   type MaterialListRow,
   type MaterialRepository,
   type MaterialRow,
@@ -86,14 +90,14 @@ export class MaterialFreecadCardMissingError extends Error {
 }
 
 // As the detail view carries them: densities as the column writes them.
-function freecadValuesView(values: Record<MaterialEditableField, string | number | null>): Record<MaterialEditableField, string | null> {
+function freecadValuesView(values: FreecadCardValues): MaterialFreecadValues {
   return Object.fromEntries(
     MATERIAL_EDITABLE_FIELDS.map((field) => {
       const value = values[field];
-      if (value === null) return [field, null];
+      if (value === null || Array.isArray(value)) return [field, value];
       return [field, typeof value === "number" ? value.toFixed(4) : value];
     })
-  ) as Record<MaterialEditableField, string | null>;
+  ) as MaterialFreecadValues;
 }
 
 export function materialView(row: MaterialListRow): MaterialView {
@@ -102,6 +106,7 @@ export function materialView(row: MaterialListRow): MaterialView {
     name: row.name,
     materialNumber: row.materialNumber,
     standardCode: row.standardCode,
+    designations: row.designations,
     kindOfMaterial: row.kindOfMaterial,
     category: row.category,
     physicalDensity: row.physicalDensity,
@@ -119,9 +124,13 @@ function auditFields(row: MaterialRow, fields: string[]): Record<string, unknown
   return Object.fromEntries(fields.map((field) => [field, row[field as keyof MaterialRow] ?? null]));
 }
 
+// Nav's starting set of Andra beteckningar per FreeCAD card file.
+export type MaterialDesignationTable = Readonly<Record<string, readonly MaterialDesignation[]>>;
+
 // The import's values for each bundled card: the card itself plus the
-// handelsdensitet the rules give it (null = left empty).
-export function freecadImportValues(records: readonly FreecadMaterialRecord[]) {
+// handelsdensitet the rules give it (null = left empty) and Nav's starting
+// set of designations for it (empty = none).
+export function freecadImportValues(records: readonly FreecadMaterialRecord[], designations: MaterialDesignationTable = FREECAD_MATERIAL_DESIGNATIONS) {
   return records.map((record) => ({
     record,
     tradeDensity: freecadTradeDensity({
@@ -130,12 +139,20 @@ export function freecadImportValues(records: readonly FreecadMaterialRecord[]) {
       materialNumber: record.materialNumber,
       physicalDensity: record.physicalDensity,
     }),
+    designations: (designations[record.file] ?? []).map((d) => ({ standard: d.standard, designation: d.designation })),
   }));
 }
 
-export function createMaterialService(repo: MaterialRepository, audit: AuditWriter, cards: readonly FreecadMaterialRecord[] = FREECAD_MATERIALS) {
-  // The bundled cards by UUID, with the handelsdensitet the rules give.
-  const cardsByUuid = new Map(freecadImportValues(cards).map((values) => [values.record.uuid, values]));
+export function createMaterialService(
+  repo: MaterialRepository,
+  audit: AuditWriter,
+  cards: readonly FreecadMaterialRecord[] = FREECAD_MATERIALS,
+  designations: MaterialDesignationTable = FREECAD_MATERIAL_DESIGNATIONS
+) {
+  // The bundled cards by UUID, with the handelsdensitet the rules give and
+  // the starting set of designations.
+  const cardValues = freecadImportValues(cards, designations);
+  const cardsByUuid = new Map(cardValues.map((values) => [values.record.uuid, values]));
 
   async function detail(id: string): Promise<MaterialDetailView> {
     const found = await repo.findById(id);
@@ -167,7 +184,7 @@ export function createMaterialService(repo: MaterialRepository, audit: AuditWrit
         entityType: "material",
         entityId: row.name,
         action: "created",
-        detail: auditFields(row, ["materialNumber", "category", "physicalDensity", "tradeDensity"]),
+        detail: auditFields(row, ["materialNumber", "designations", "category", "physicalDensity", "tradeDensity"]),
         userId,
       });
       return detail(row.id);
@@ -310,7 +327,7 @@ export function createMaterialService(repo: MaterialRepository, audit: AuditWrit
 
     // Hämta från FreeCAD — idempotent; a field a user has changed is kept.
     async importFreecad(userId: string | null): Promise<FreecadImportResult> {
-      const counts = await repo.importFreecad(freecadImportValues(cards));
+      const counts = await repo.importFreecad(cardValues);
       if (counts.created + counts.updated > 0) {
         await audit.log({
           entityType: "material",

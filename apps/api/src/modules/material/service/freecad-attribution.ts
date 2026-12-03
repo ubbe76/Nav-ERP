@@ -77,6 +77,7 @@ export function freecadAttributionMarkdown(records: readonly FreecadMaterialReco
     "- Ett materialnummer som har tappat sina nollor fylls ut till fyra decimaler (1.117 blir 1.1170).",
     "- Kort utan densitet och platshållaren `Standard/Default.FCMat` tas inte med.",
     "- Handelsdensiteten kommer inte från FreeCAD utan från Nav|ERP:s egna regler, och den fysiska densiteten är bara ett startvärde som användaren kan ändra.",
+    "- Andra beteckningar (AISI, SS, UNS …) kommer inte från FreeCAD utan från Nav|ERP:s egen lista (`apps/api/src/modules/material/data/material-designations.ts`).",
     "",
     "## Korten",
     "",

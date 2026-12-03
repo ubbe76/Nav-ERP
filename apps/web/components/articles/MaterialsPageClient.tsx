@@ -17,10 +17,19 @@ import { ApiError, apiFetch } from "../../lib/api";
 import { confirmDelete, confirmDialog } from "../../lib/confirm";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatDensity } from "../../lib/format";
+import {
+  DESIGNATION_STANDARD_MAX,
+  DESIGNATION_TEXT_MAX,
+  designationsFromRows,
+  MATERIAL_DESIGNATION_STANDARDS,
+  MATERIAL_DESIGNATIONS_MAX,
+  materialDesignationsText,
+} from "../../lib/materialDesignations";
 import { notify } from "../../lib/notice";
 import type {
   FreecadImportResult,
   Material,
+  MaterialDesignation,
   MaterialDetail,
   MaterialEditableField,
   Paged,
@@ -56,6 +65,75 @@ function inputValue(field: MaterialEditableField, value: string | null): string 
   return DENSITY_FIELDS.includes(field) ? String(Number(value)) : value;
 }
 
+// The card's value as the mark shows it.
+function cardValueText(card: NonNullable<MaterialDetail["freecadValues"]>, field: MaterialEditableField): string {
+  if (field === "designations") return card.designations.length > 0 ? materialDesignationsText(card.designations) : "inga";
+  const value = card[field];
+  if (value === null) return "tomt";
+  return DENSITY_FIELDS.includes(field) ? formatDensity(value) : value;
+}
+
+// The dialog's rows: the saved list plus one empty row to type in.
+const designationRows = (designations: readonly MaterialDesignation[]): MaterialDesignation[] => designations.map((d) => ({ ...d }));
+
+// Andra beteckningar: one row per designation — the standard (suggestions
+// with their country) and the designation — in the order they are shown.
+function DesignationsEditor({
+  rows,
+  onChange,
+  canEdit,
+}: {
+  rows: MaterialDesignation[];
+  onChange: (rows: MaterialDesignation[]) => void;
+  canEdit: boolean;
+}) {
+  const update = (index: number, patch: Partial<MaterialDesignation>) => onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <datalist id="materialDesignationStandards">
+        {MATERIAL_DESIGNATION_STANDARDS.map((standard) => (
+          <option key={standard.code} value={standard.code}>
+            {standard.country}
+          </option>
+        ))}
+      </datalist>
+      {rows.map((row, index) => (
+        // One line also on a phone: the standard is short, the designation takes the rest.
+        <div key={index} style={{ display: "grid", gridTemplateColumns: "minmax(0, 6.5rem) minmax(0, 14rem) auto", gap: 8, alignItems: "center" }}>
+          <Input
+            id={index === 0 ? "materialDesignations" : undefined}
+            aria-label={`Standard ${index + 1}`}
+            list="materialDesignationStandards"
+            placeholder="Standard"
+            maxLength={DESIGNATION_STANDARD_MAX}
+            value={row.standard}
+            onChange={(e) => update(index, { standard: e.target.value })}
+          />
+          <Input
+            aria-label={`Beteckning ${index + 1}`}
+            placeholder="Beteckning"
+            maxLength={DESIGNATION_TEXT_MAX}
+            value={row.designation}
+            onChange={(e) => update(index, { designation: e.target.value })}
+          />
+          {canEdit && (
+            <Button type="button" size="small" variant="ghost" onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+              Ta bort
+            </Button>
+          )}
+        </div>
+      ))}
+      {canEdit && rows.length < MATERIAL_DESIGNATIONS_MAX && (
+        <div>
+          <Button type="button" size="small" variant="secondary" onClick={() => onChange([...rows, { standard: "", designation: "" }])}>
+            + Lägg till beteckning
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Ändrad: a FreeCAD field the user has changed (the import keeps it), with
 // the card's own value and Återställ — which writes it back and lets the
 // next import keep the field in step again.
@@ -74,12 +152,16 @@ function EditedMark({
 }) {
   if (!material || !material.editedFields.includes(field)) return null;
   const card = material.freecadValues;
-  const cardValue = card?.[field] ?? null;
-  const cardText = cardValue === null ? "tomt" : DENSITY_FIELDS.includes(field) ? formatDensity(cardValue) : cardValue;
+  // The designations come from Nav's starting set, not from the card.
+  const source = field === "designations" ? "Navs startlista" : "FreeCAD";
   return (
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
       <span title="Ändrad för hand — Hämta från FreeCAD skriver inte över den">Ändrad</span>
-      {card && <span>FreeCAD: {cardText}</span>}
+      {card && (
+        <span>
+          {source}: {cardValueText(card, field)}
+        </span>
+      )}
       {card && canReset && (
         <Button type="button" size="small" variant="ghost" disabled={busy} onClick={() => onReset(field)}>
           Återställ
@@ -95,6 +177,7 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
   const [name, setName] = useState(initial?.name ?? "");
   const [materialNumber, setMaterialNumber] = useState(initial?.materialNumber ?? "");
   const [standardCode, setStandardCode] = useState(initial?.standardCode ?? "");
+  const [designations, setDesignations] = useState<MaterialDesignation[]>(designationRows(initial?.designations ?? []));
   const [category, setCategory] = useState(initial?.category ?? "");
   const [physicalDensity, setPhysicalDensity] = useState(initial?.physicalDensity ? String(Number(initial.physicalDensity)) : "");
   const [tradeDensity, setTradeDensity] = useState(initial?.tradeDensity ? String(Number(initial.tradeDensity)) : "");
@@ -122,10 +205,16 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const designationList = designationsFromRows(designations);
+    if ("error" in designationList) {
+      setError(designationList.error);
+      return;
+    }
     const values = {
       name: name.trim(),
       materialNumber: textValue(materialNumber),
       standardCode: textValue(standardCode),
+      designations: designationList.designations,
       category: textValue(category),
       physicalDensity: densityValue(physicalDensity),
       tradeDensity: densityValue(tradeDensity),
@@ -141,12 +230,13 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
         name: material.name,
         materialNumber: material.materialNumber,
         standardCode: material.standardCode,
+        designations: material.designations,
         category: material.category,
         physicalDensity: material.physicalDensity === null ? null : Number(material.physicalDensity),
         tradeDensity: material.tradeDensity === null ? null : Number(material.tradeDensity),
         active: material.active,
       };
-      body = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== before[key]));
+      body = Object.fromEntries(Object.entries(values).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])));
       if (Object.keys(body).length === 0) {
         onClose();
         return;
@@ -218,7 +308,7 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
   // Återställ till FreeCAD for one field: the card's value in the field
   // (what the user typed there is replaced), the mark gone.
   const [resetting, setResetting] = useState(false);
-  const setters: Record<MaterialEditableField, (value: string) => void> = {
+  const setters: Record<Exclude<MaterialEditableField, "designations">, (value: string) => void> = {
     name: setName,
     materialNumber: setMaterialNumber,
     standardCode: setStandardCode,
@@ -237,7 +327,8 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
         body: JSON.stringify({ fields: [field] }),
       });
       setMaterial(updated);
-      setters[field](inputValue(field, updated[field]));
+      if (field === "designations") setDesignations(designationRows(updated.designations));
+      else setters[field](inputValue(field, updated[field]));
     } catch (err) {
       setError(apiErrorMessage(err, "Kunde inte återställa fältet till FreeCAD"));
     } finally {
@@ -329,6 +420,18 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
         <Input id="materialStandard" maxLength={50} value={standardCode} onChange={(e) => setStandardCode(e.target.value)} />
         <EditedMark material={material} field="standardCode" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
       </Field>
+      <Field label="Andra beteckningar" htmlFor="materialDesignations">
+        {designations.length === 0 && !canEdit ? (
+          <span style={{ color: "var(--color-text-muted)" }}>—</span>
+        ) : (
+          <DesignationsEditor rows={designations} onChange={setDesignations} canEdit={canEdit} />
+        )}
+        <EditedMark material={material} field="designations" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
+      </Field>
+      <FormHint>
+        Samma material i andra länders standarder, till exempel AISI 304 och SS 2333 för X5CrNi18-10. Beteckningarna är ofta bara
+        jämförbara, inte identiska — materialintyget avgör. Sökningen och artikelns materialval hittar materialet på alla.
+      </FormHint>
       <Field label="Kategori" htmlFor="materialCategory">
         <Input id="materialCategory" maxLength={50} value={category} onChange={(e) => setCategory(e.target.value)} />
         <EditedMark material={material} field="category" canReset={canEdit} busy={resetting || pending} onReset={(f) => void resetField(f)} />
@@ -530,7 +633,7 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
         </div>
       </div>
 
-      <ListToolbar placeholder="Sök benämning, materialnummer, standard eller kategori…">
+      <ListToolbar placeholder="Sök benämning, materialnummer, beteckning, standard eller kategori…">
         <ListFilterSelect
           param="source"
           allLabel="Alla källor"
@@ -571,6 +674,9 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
                 >
                   <strong>{row.name}</strong>
                   {!row.active && <span style={{ marginLeft: 6, color: "var(--color-text-muted)" }}>(inaktivt)</span>}
+                  {row.designations.length > 0 && (
+                    <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{materialDesignationsText(row.designations)}</span>
+                  )}
                 </button>
               );
             case "materialNumber":

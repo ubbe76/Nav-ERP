@@ -33,8 +33,57 @@ import {
 
 const densitySchema = blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(8, 4)));
 
-// The fields the FreeCAD import owns until a user changes them.
-export const MATERIAL_EDITABLE_FIELDS = ["name", "materialNumber", "standardCode", "category", "physicalDensity", "tradeDensity"] as const;
+// Andra beteckningar (migration 0243): the material's names in other
+// countries' standards — AISI 304, SS 2333 and UNS S30400 for X5CrNi18-10.
+// Cross-references are often only comparable, not identical; the list is
+// the user's (or Nav's starting set, data/material-designations.ts in the
+// API, which Hämta från FreeCAD writes until a user changes the list). The
+// standard is free text (the web offers EN, SS, DIN, AISI, UNS …), written
+// before the designation: "SS" + "2333" is shown as SS 2333.
+export const MATERIAL_DESIGNATIONS_MAX = 20;
+
+export const materialDesignationSchema = z.object({
+  standard: z.string().trim().min(1, "Fyll i standarden.").max(20),
+  designation: z.string().trim().min(1, "Fyll i beteckningen.").max(50),
+});
+export type MaterialDesignation = z.infer<typeof materialDesignationSchema>;
+
+// "SS 2333" — how a designation is shown, searched and matched.
+export function formatMaterialDesignation(designation: MaterialDesignation): string {
+  return `${designation.standard} ${designation.designation}`;
+}
+
+// Two designations are the same when they read the same, case and spacing
+// aside ("ss 2333" = "SS  2333").
+export function materialDesignationKey(designation: MaterialDesignation): string {
+  return formatMaterialDesignation(designation).toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+export const materialDesignationsSchema = z
+  .array(materialDesignationSchema)
+  .max(MATERIAL_DESIGNATIONS_MAX, `Högst ${MATERIAL_DESIGNATIONS_MAX} beteckningar per material.`)
+  .superRefine((designations, ctx) => {
+    // The first one's spelling names the pair ("ss 2333" after SS 2333).
+    const seen = new Map<string, string>();
+    designations.forEach((designation, index) => {
+      const key = materialDesignationKey(designation);
+      const first = seen.get(key);
+      if (first !== undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index], message: `${first} står två gånger.` });
+      else seen.set(key, formatMaterialDesignation(designation));
+    });
+  });
+
+// The fields the FreeCAD import owns until a user changes them —
+// designations is Nav's starting set, written by the same import.
+export const MATERIAL_EDITABLE_FIELDS = [
+  "name",
+  "materialNumber",
+  "standardCode",
+  "designations",
+  "category",
+  "physicalDensity",
+  "tradeDensity",
+] as const;
 export type MaterialEditableField = (typeof MATERIAL_EDITABLE_FIELDS)[number];
 
 const materialFields = {
@@ -43,6 +92,7 @@ const materialFields = {
   // against our own designations.
   materialNumber: optionalText(20).optional(),
   standardCode: optionalText(50).optional(),
+  designations: materialDesignationsSchema.optional(),
   // FreeCAD's folder (Metal/Steel …) or the user's own grouping.
   category: optionalText(50).optional(),
   physicalDensity: densitySchema.nullable().optional(),
@@ -90,6 +140,8 @@ export interface MaterialView {
   name: string;
   materialNumber: string | null;
   standardCode: string | null;
+  // Andra beteckningar, in the user's order.
+  designations: MaterialDesignation[];
   // FreeCAD's KindOfMaterial (Mild steel, Stainless steel …) — read only.
   kindOfMaterial: string | null;
   category: string | null;
@@ -113,13 +165,18 @@ export interface MaterialSupplierDensityView {
   tradeDensity: string;
 }
 
+export type MaterialFreecadValues = Record<Exclude<MaterialEditableField, "designations">, string | null> & {
+  designations: MaterialDesignation[];
+};
+
 export interface MaterialDetailView extends MaterialView {
   supplierDensities: MaterialSupplierDensityView[];
   // A FreeCAD material: the bundled card's value for each editable field
   // (densities as the column writes them, "7.8000"; the handelsdensitet the
-  // import rules give) — what Återställ till FreeCAD writes. Null for an own
-  // material, or a FreeCAD material whose card the data file no longer has.
-  freecadValues: Record<MaterialEditableField, string | null> | null;
+  // import rules give; designations as Nav's starting set) — what Återställ
+  // till FreeCAD writes. Null for an own material, or a FreeCAD material
+  // whose card the data file no longer has.
+  freecadValues: MaterialFreecadValues | null;
   // The card's credit (licenses/FreeCAD-materials.md): the file under
   // FreeCAD's Standard/, its author and its license (SPDX id); null like
   // freecadValues.

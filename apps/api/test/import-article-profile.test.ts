@@ -211,13 +211,15 @@ describe("article-profile-cells — in step with the article card", () => {
 
   it("names a material by its benämning, its number when the benämning is shared, and not at all when neither is its own", () => {
     const list: ImportMaterial[] = [
-      { id: "a", name: "Stål", materialNumber: "1.0038", active: true },
-      { id: "b", name: "Rostfritt", materialNumber: "1.4301", active: true },
-      { id: "c", name: "rostfritt ", materialNumber: "1.4404", active: true },
-      { id: "d", name: "Trä", materialNumber: null, active: true },
-      { id: "e", name: "Trä", materialNumber: null, active: false },
+      { id: "a", name: "Stål", materialNumber: "1.0038", designations: [], active: true },
+      { id: "b", name: "Rostfritt", materialNumber: "1.4301", designations: [{ standard: "AISI", designation: "304" }], active: true },
+      { id: "c", name: "rostfritt ", materialNumber: "1.4404", designations: [], active: true },
+      { id: "d", name: "Trä", materialNumber: null, designations: [], active: true },
+      { id: "e", name: "Trä", materialNumber: null, designations: [], active: false },
       // Its own number as its name: one material, not two.
-      { id: "f", name: "1.4571", materialNumber: "1.4571", active: true },
+      { id: "f", name: "1.4571", materialNumber: "1.4571", designations: [], active: true },
+      // Another material's designation as its name is not its own.
+      { id: "g", name: "AISI 304", materialNumber: "9.0304", designations: [], active: true },
     ];
     expect([...materialCellTexts(list)]).toEqual([
       ["a", "Stål"],
@@ -226,6 +228,7 @@ describe("article-profile-cells — in step with the article card", () => {
       ["d", null],
       ["e", null],
       ["f", "1.4571"],
+      ["g", "9.0304"],
     ]);
   });
 });
@@ -233,10 +236,20 @@ describe("article-profile-cells — in step with the article card", () => {
 // --- the planner ---------------------------------------------------------------
 
 const fakeMaterials: ImportMaterial[] = [
-  { id: "mat-steel", name: "Konstruktionsstål", materialNumber: "1.0038", active: true },
-  { id: "mat-a", name: "Rostfritt", materialNumber: "1.4301", active: true },
-  { id: "mat-b", name: "ROSTFRITT", materialNumber: "1.4404", active: true },
-  { id: "mat-old", name: "Utgånget", materialNumber: null, active: false },
+  { id: "mat-steel", name: "Konstruktionsstål", materialNumber: "1.0038", designations: [{ standard: "SS", designation: "1312" }], active: true },
+  {
+    id: "mat-a",
+    name: "Rostfritt",
+    materialNumber: "1.4301",
+    designations: [
+      { standard: "AISI", designation: "304" },
+      { standard: "SS", designation: "2333" },
+    ],
+    active: true,
+  },
+  // Comparable to both: a cell naming it is ambiguous.
+  { id: "mat-b", name: "ROSTFRITT", materialNumber: "1.4404", designations: [{ standard: "AISI", designation: "304" }], active: true },
+  { id: "mat-old", name: "Utgånget", materialNumber: null, designations: [], active: false },
 ];
 let materialLookups = 0;
 
@@ -373,7 +386,7 @@ describe("planArticleImport — Vikt per meter, Material and Form", () => {
     expect(await plan("7,85")).toEqual({ weightPerMeter: 7.85 });
   });
 
-  it("Material: benämning or materialnummer, case-insensitive — unknown, ambiguous and inactive are row errors", async () => {
+  it("Material: benämning, materialnummer or a designation, case-insensitive — unknown, ambiguous and inactive are row errors", async () => {
     const plan = await planArticleImport(
       {
         mapping: MAPPING,
@@ -384,6 +397,11 @@ describe("planArticleImport — Vikt per meter, Material and Form", () => {
           row({ Artikelnummer: "M-4", Benämning: "Fyra", Material: "Titan" }),
           row({ Artikelnummer: "M-5", Benämning: "Fem", Material: "Utgånget" }),
           row({ Artikelnummer: "M-6", Benämning: "Sex" }),
+          // Andra beteckningar: with the standard, without the space, alone.
+          row({ Artikelnummer: "M-7", Benämning: "Sju", Material: "ss  2333" }),
+          row({ Artikelnummer: "M-8", Benämning: "Åtta", Material: "SS2333" }),
+          row({ Artikelnummer: "M-9", Benämning: "Nio", Material: "1312" }),
+          row({ Artikelnummer: "M-10", Benämning: "Tio", Material: "AISI 304" }),
         ],
       },
       fakeDeps()
@@ -392,9 +410,15 @@ describe("planArticleImport — Vikt per meter, Material and Form", () => {
       ["M-1", "mat-steel"],
       ["M-2", "mat-b"],
       ["M-6", undefined],
+      ["M-7", "mat-a"],
+      ["M-8", "mat-a"],
+      ["M-9", "mat-steel"],
+    ]);
+    expect(plan.rows[9]!.errors).toEqual([
+      "Materialet 'AISI 304' är inte entydigt (2 material har den benämningen, det numret eller den beteckningen) — ange materialnumret",
     ]);
     expect(plan.rows[2]!.errors).toEqual([
-      "Materialet 'Rostfritt' är inte entydigt (2 material har den benämningen eller det numret) — ange materialnumret",
+      "Materialet 'Rostfritt' är inte entydigt (2 material har den benämningen, det numret eller den beteckningen) — ange materialnumret",
     ]);
     expect(plan.rows[3]!.errors).toEqual(["Okänt material 'Titan' — lägg till det under Artiklar → Material"]);
     expect(plan.rows[4]!.errors).toEqual([
@@ -544,8 +568,11 @@ describe("article import — Vikt per meter, Material and Form in the database",
       profile: { shape: "standard_profile" },
     });
     const byKey = await importRepo.materialsByKey();
-    expect(byKey.get("provstål")).toEqual([{ id: steel!.id, name: "Provstål", materialNumber: "9.0001", active: false }]);
+    expect(byKey.get("provstål")).toEqual([{ id: steel!.id, name: "Provstål", materialNumber: "9.0001", designations: [], active: false }]);
     expect(byKey.get("9.0001")).toHaveLength(1);
+    // Andra beteckningar from the column.
+    await db.update(materials).set({ designations: [{ standard: "SS", designation: "9001" }] }).where(eq(materials.id, steel!.id));
+    expect((await importRepo.materialsByKey()).get("ss 9001")).toEqual([expect.objectContaining({ id: steel!.id })]);
 
     // An inactive material cannot be newly chosen — the commit refuses the file.
     await expect(commit({ Artikelnummer: "DB-2", Material: "Provstål" })).rejects.toBeInstanceOf(ImportValidationError);

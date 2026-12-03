@@ -826,7 +826,7 @@ Balk och standardprofiler (HEA, IPE, UPE, L-profil …) räknas inte med densite
 
 En leverantör kan ha en egen handelsdensitet för ett material — fakturans vikt bygger på leverantörens siffra. Nav väljer handelsdensitet i den här ordningen: **leverantörens** för materialet, annars **materialets handelsdensitet**, annars **fysisk densitet**.
 
-Listan kan sökas på benämning, materialnummer, standard och kategori, och filtreras på **Källa** (**FreeCAD** eller **Egna**). Inaktiva material visas med **Visa inaktiva**. Kolumnen **Artiklar** visar hur många artiklar som är gjorda av materialet. Läsa registret får alla med en kontorsbehörighet; lägga till, ändra och hämta från FreeCAD kräver **Artiklar**, och att ta bort ett material kräver administratör.
+Listan kan sökas på benämning, materialnummer, andra beteckningar, standard och kategori, och filtreras på **Källa** (**FreeCAD** eller **Egna**). Inaktiva material visas med **Visa inaktiva**. Kolumnen **Artiklar** visar hur många artiklar som är gjorda av materialet. Läsa registret får alla med en kontorsbehörighet; lägga till, ändra och hämta från FreeCAD kräver **Artiklar**, och att ta bort ett material kräver administratör.
 
 ### Hämta från FreeCAD
 
@@ -839,11 +839,19 @@ Listan kan sökas på benämning, materialnummer, standard och kategori, och fil
 
 Materialdatan kommer ur FreeCADs materialkort och används under kortens egna licenser (LGPL, CC BY och CC BY-SA), inte under Nav|ERP:s. Ett FreeCAD-materials dialog visar kortet, upphovspersonen och licensen, och länken **upphovspersoner och licenser** öppnar [förteckningen över alla kort](https://github.com/ubbe76/Nav-ERP/blob/main/licenses/FreeCAD-materials.md), med vad Nav ändrar i datan.
 
-Observera att FreeCAD kallar S355-stålen **S335JR**, **S335JO** och **S335N** (materialnummer 1.0045, 1.0553 och 1.0545). Byt benämning om du vill — ändringen står kvar.
+Observera att FreeCAD kallar S355-stålen **S335JR**, **S335JO** och **S335N** (materialnummer 1.0045, 1.0553 och 1.0545). Sökningen hittar dem ändå på S355, eftersom det rätta namnet står bland [andra beteckningar](#andra-beteckningar). Byt benämning om du vill — ändringen står kvar.
+
+### Andra beteckningar
+
+Samma material har olika namn i olika länders standarder. X5CrNi18-10 (1.4301) heter till exempel AISI 304 i USA och SS 2333 i den gamla svenska standarden. Under **Andra beteckningar** i materialets dialog står materialets namn i andra standarder, en rad per beteckning med **Standard** och **Beteckning**. **+ Lägg till beteckning** lägger till en rad och **Ta bort** tar bort den. Fältet Standard föreslår de vanligaste standarderna med sitt land, till exempel EN (Europa), SS (Sverige), DIN (Tyskland), AISI, UNS och ASTM (USA) och JIS (Japan), men du kan skriva vilken standard som helst. Samma beteckning får inte stå två gånger på ett material, och ett material kan ha högst 20 beteckningar.
+
+Beteckningarna står under benämningen i listan. Sökningen hittar materialet på dem, med eller utan mellanslag: *SS 2333*, *SS2333* och *2333* hittar alla X5CrNi18-10. Det gäller också artikelns materialval och kolumnen **Material** i artikelimporten.
+
+**Hämta från FreeCAD** lägger in Navs startlista med beteckningar för omkring 90 av materialen: konstruktions- och maskinstål, gjutstål, gjutjärn, rostfritt, aluminium, koppar och titan. Där FreeCAD använder ett äldre eller felstavat namn står det gällande EN-namnet bland beteckningarna, till exempel S355JR för FreeCADs S335JR. FreeCADs materialkort har inga sådana namn, så listan kommer från Nav, sammanställd ur publika jämförelsetabeller. Ett par finns med bara när två oberoende källor anger det för materialnumret. Beteckningarna är ofta bara jämförbara och inte identiska: kraven på sammansättning och hållfasthet skiljer sig något mellan standarderna, så materialintyget avgör vid beställning. Ändrar du listan märks den **Ändrad**, och Hämta från FreeCAD skriver aldrig över den. **Återställ** hämtar Navs startlista igen.
 
 ### Egna material och ändringar
 
-**+ Nytt material** lägger till ett eget material med **Benämning**, **Materialnummer**, **Standard**, **Kategori**, **Fysisk densitet (kg/dm³)** och **Handelsdensitet (kg/dm³)**. Klicka på ett material i listan för att ändra det. På ett FreeCAD-material visas också bibliotekets **Typ**, och fält du har ändrat märks **Ändrad**.
+**+ Nytt material** lägger till ett eget material med **Benämning**, **Materialnummer**, **Standard**, **Andra beteckningar**, **Kategori**, **Fysisk densitet (kg/dm³)** och **Handelsdensitet (kg/dm³)**. Klicka på ett material i listan för att ändra det. På ett FreeCAD-material visas också bibliotekets **Typ**, och fält du har ändrat märks **Ändrad**.
 
 Bredvid **Ändrad** står bibliotekets eget värde, till exempel *FreeCAD: 7,80*. **Återställ** skriver tillbaka bibliotekets värde i fältet och tar bort märkningen. Därefter följer fältet biblioteket igen vid nästa **Hämta från FreeCAD**. Handelsdensiteten återställs till det värde reglerna ovan ger, eller blir tom. Står materialet inte längre i biblioteket finns inget att återställa till, och då ändrar du fältet för hand. Återställningen syns i händelseloggen som **Återställt till FreeCAD**.
 
@@ -855,7 +863,9 @@ I materialets dialog finns **Leverantörernas handelsdensitet**: välj leverant�
 
 ### Material och form på artikeln
 
-Under **Material och form** på artikelkortets flik [Allmänt](#allmant) väljer du artikelns **Material** ur registret (grupperat per kategori; inaktiva material kan inte väljas, men ett material som inaktiverats efter att det valdes står kvar) och dess **Form**:
+Under **Material och form** på artikelkortets flik [Allmänt](#allmant) väljer du artikelns **Material** ur registret och dess **Form**. I fältet Material söker du på benämning, materialnummer eller en av materialets [andra beteckningar](#andra-beteckningar), till exempel SS 2333 eller AISI 304. Träfflistan visar kategorin och beteckningarna under varje material. Inaktiva material kan inte väljas, men ett material som inaktiverats efter att det valdes står kvar.
+
+
 
 | Form | Mått (mm) |
 |---|---|

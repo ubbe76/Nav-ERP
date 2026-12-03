@@ -8,17 +8,18 @@ import { createAuthService } from "../src/modules/auth/service/auth.service.js";
 import { createAuditRepository } from "../src/modules/system/repository/audit.repository.js";
 import { createMaterialRepository } from "../src/modules/material/repository/material.repository.js";
 import { createMaterialService, MaterialFreecadCardMissingError } from "../src/modules/material/service/material.service.js";
-import { resetMaterialFreecadSchema } from "@navet/shared";
+import { materialDesignationsSchema, resetMaterialFreecadSchema } from "@navet/shared";
 import { parsed } from "./helpers/parsed.js";
 import type { FreecadMaterialRecord } from "../src/modules/material/service/freecad-cards.js";
 import { FREECAD_MATERIALS } from "../src/modules/material/data/freecad-materials.js";
+import { FREECAD_MATERIAL_DESIGNATIONS } from "../src/modules/material/data/material-designations.js";
 
 // Material och densitet through the real app: the register, the FreeCAD
 // import (idempotent, never over a user's change — also when the change
 // commits while the import waits for the row), the supplier's
 // handelsdensitet and the lookup, permissions, validation, Vikt per meter
-// on the article, and the article's material and form (0242) with the
-// delete that moves the articles to a replacement.
+// on the article, the article's material and form (0242) with the delete
+// that moves the articles to a replacement, and Andra beteckningar (0243).
 
 const authService = createAuthService(createAuthRepository(db), "unused", createAuditRepository(db));
 const PASSWORD = "correcthorsebattery";
@@ -111,7 +112,15 @@ describe("Hämta från FreeCAD", () => {
       tradeDensity: "8.0000",
       source: "freecad",
       editedFields: [],
+      // Nav's starting set (data/material-designations.ts), not the card's.
+      designations: [
+        { standard: "AISI", designation: "304" },
+        { standard: "UNS", designation: "S30400" },
+        { standard: "SS", designation: "2333" },
+      ],
     });
+    // The search finds the FreeCAD material by its designation too.
+    expect((await artiklar.get("/materials?search=SS2333")).json().rows.map((r: { name: string }) => r.name)).toEqual(["X5CrNi18-10"]);
     expect(await byNumber(artiklar, "1.0037")).toMatchObject({ name: "S235JR", physicalDensity: "7.8000", tradeDensity: "7.8500" });
     expect(await byNumber(artiklar, "A97075")).toMatchObject({ physicalDensity: "2.8100", tradeDensity: null });
   });
@@ -342,6 +351,115 @@ describe("the register", () => {
     expect((await inkop.get("/materials")).statusCode).toBe(200);
     expect((await inkop.post("/materials", { name: "X" })).statusCode).toBe(403);
     expect((await inkop.post("/materials/freecad-import")).statusCode).toBe(403);
+  });
+});
+
+describe("Andra beteckningar", () => {
+  it("an own material keeps its list in order; the search finds it by any designation; duplicates and blanks are refused", async () => {
+    const artiklar = api(await cookieWith(["artiklar"], "Artiklar"));
+    const created = await artiklar.post("/materials", {
+      name: "Rostfritt 18-8",
+      materialNumber: "9.4301",
+      designations: [
+        { standard: " AISI ", designation: "304" },
+        { standard: "SS", designation: "2333" },
+      ],
+    });
+    expect(created.statusCode).toBe(201);
+    const own = created.json();
+    expect(own).toMatchObject({ designations: [{ standard: "AISI", designation: "304" }, { standard: "SS", designation: "2333" }], editedFields: [] });
+    const createdLog = (await auditActions("created")).filter((row) => row.entityType === "material");
+    expect(createdLog[0]!.detail).toMatchObject({ designations: [{ standard: "AISI", designation: "304" }, { standard: "SS", designation: "2333" }] });
+
+    for (const search of ["2333", "SS 2333", "ss2333", "aisi 304"]) {
+      expect((await artiklar.get(`/materials?search=${encodeURIComponent(search)}`)).json().rows.map((r: { id: string }) => r.id), search).toEqual([own.id]);
+    }
+    expect((await artiklar.get("/materials?search=316")).json().total).toBe(0);
+
+    // The order is the user's; a new order is a change.
+    const reordered = await artiklar.patch(`/materials/${own.id}`, {
+      designations: [
+        { standard: "SS", designation: "2333" },
+        { standard: "AISI", designation: "304" },
+      ],
+    });
+    expect(reordered.json().designations.map((d: { standard: string }) => d.standard)).toEqual(["SS", "AISI"]);
+    const materialUpdates = async () => (await auditActions("updated")).filter((row) => row.entityType === "material");
+    const updated = await materialUpdates();
+    expect(updated).toHaveLength(1);
+    expect(updated[0]!.detail).toMatchObject({ after: { designations: [{ standard: "SS" }, { standard: "AISI" }] } });
+    // The same list again: nothing written, nothing logged.
+    await artiklar.patch(`/materials/${own.id}`, { designations: reordered.json().designations });
+    expect(await materialUpdates()).toHaveLength(1);
+
+    const refused = [
+      [{ standard: "SS", designation: "2333" }, { standard: "ss", designation: " 2333" }],
+      [{ standard: "", designation: "2333" }],
+      [{ standard: "SS", designation: "  " }],
+      [{ standard: "SS", designation: "x".repeat(51) }],
+      Array.from({ length: 21 }, (_, i) => ({ standard: "SS", designation: String(1000 + i) })),
+    ];
+    for (const designations of refused) {
+      const res = await artiklar.patch(`/materials/${own.id}`, { designations });
+      expect(res.statusCode, JSON.stringify(designations).slice(0, 80)).toBe(400);
+    }
+    const duplicate = await artiklar.patch(`/materials/${own.id}`, { designations: refused[0] });
+    expect(JSON.stringify(duplicate.json())).toContain("SS 2333 står två gånger.");
+    // An empty list clears it.
+    expect((await artiklar.patch(`/materials/${own.id}`, { designations: [] })).json().designations).toEqual([]);
+  });
+
+  it("Hämta från FreeCAD writes Nav's starting set, follows a new one and keeps a list the user changed; Återställ writes it back (service with its own cards)", async () => {
+    const card: FreecadMaterialRecord = {
+      uuid: "11111111-2222-4333-8444-888888888888",
+      name: "X5CrNi18-10",
+      category: "Metal/Steel",
+      materialNumber: "1.4301",
+      standardCode: "EN 10088",
+      kindOfMaterial: "Stainless steel",
+      physicalDensity: 7.8,
+      license: "LGPL-2.0-or-later",
+      author: null,
+      file: "Metal/Steel/Steel-X5CrNi18-10.FCMat",
+    };
+    const first = { [card.file]: [{ standard: "AISI", designation: "304" }] };
+    const second = { [card.file]: [{ standard: "AISI", designation: "304" }, { standard: "SS", designation: "2333" }] };
+    const service = (table: Record<string, { standard: string; designation: string }[]>) =>
+      createMaterialService(createMaterialRepository(db), createAuditRepository(db), [card], table);
+
+    expect(await service(first).importFreecad(null)).toMatchObject({ created: 1 });
+    const [row] = await db.select().from(materials).where(eq(materials.freecadUuid, card.uuid));
+    expect(row!.designations).toEqual([{ standard: "AISI", designation: "304" }]);
+    expect(await service(first).importFreecad(null)).toMatchObject({ created: 0, updated: 0, unchanged: 1 });
+    // A longer starting set in a new Nav version reaches a list nobody changed.
+    expect(await service(second).importFreecad(null)).toMatchObject({ updated: 1 });
+    expect((await service(second).get(row!.id)).designations).toEqual(second[card.file]);
+
+    // The user's own list wins from then on.
+    const own = [{ standard: "SS", designation: "2333" }, { standard: "UNS", designation: "S30400" }];
+    expect((await service(second).update(row!.id, { designations: own }, null)).editedFields).toEqual(["designations"]);
+    expect(await service(first).importFreecad(null)).toMatchObject({ updated: 0, keptEdited: 1 });
+    const detail = await service(first).get(row!.id);
+    expect(detail.designations).toEqual(own);
+    expect(detail.freecadValues?.designations).toEqual(first[card.file]);
+
+    const reset = await service(first).resetToFreecad(row!.id, parsed(resetMaterialFreecadSchema, { fields: ["designations"] }), null);
+    expect(reset).toMatchObject({ designations: first[card.file], editedFields: [] });
+    expect((await auditActions("freecad_reset"))[0]!.detail).toEqual({
+      fields: ["designations"],
+      before: { designations: own },
+      after: { designations: first[card.file] },
+    });
+  });
+
+  it("the bundled starting set: every key is a card in the data file and every list is valid", () => {
+    const files = new Set(FREECAD_MATERIALS.map((m) => m.file));
+    for (const [file, designations] of Object.entries(FREECAD_MATERIAL_DESIGNATIONS)) {
+      expect(files.has(file), file).toBe(true);
+      expect(materialDesignationsSchema.safeParse(designations).success, file).toBe(true);
+      // Written as the schema keeps them: trimmed.
+      expect(materialDesignationsSchema.parse(designations), file).toEqual(designations);
+    }
   });
 });
 

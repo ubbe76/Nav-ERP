@@ -594,7 +594,9 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   **prishistorik** för standardkostnad, försäljningspris och
   leverantörskatalog; **material** (Artiklar → Material) med fysisk
   densitet och stålhandelns **handelsdensitet**, hämtade ur FreeCADs
-  materialbibliotek eller egna, och leverantörens egen handelsdensitet;
+  materialbibliotek eller egna, och leverantörens egen handelsdensitet,
+  och materialens **andra beteckningar** i andra länders standarder
+  (AISI 304, SS 2333 …), sökbara överallt där material väljs;
   artikelns **form och mått** (plåt, stång, rör — fyrkantrör efter KKR,
   VKR eller precisionsrör — eller balk med katalogens vikt per meter)
   ger teoretisk och verklig vikt, och inköpsraden visar vikten och

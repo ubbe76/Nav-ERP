@@ -6,8 +6,10 @@ import { Field, Input, Select } from "../ui/Field";
 import { FormError, FormHint } from "../ui/Form";
 import { SectionHeading } from "../ui/SectionHeading";
 import { GatedLink } from "../ui/GatedLink";
+import { SearchPicker } from "../ui/SearchPicker";
 import { apiFetch } from "../../lib/api";
 import { formatDensity } from "../../lib/format";
+import { materialDesignationsText } from "../../lib/materialDesignations";
 import {
   cornerRadiusPlaceholder,
   cornerRadiusWarning,
@@ -44,14 +46,18 @@ function weightText(weights: ProfileWeights, sheet: boolean): string {
   return parts.join(" · ");
 }
 
-// Materials grouped by FreeCAD's folder (or the user's own category).
-function grouped(materials: Material[]): [string, Material[]][] {
-  const groups = new Map<string, Material[]>();
-  for (const material of materials) {
-    const key = material.category ?? "Övriga";
-    groups.set(key, [...(groups.get(key) ?? []), material]);
-  }
-  return [...groups.entries()];
+const materialLabel = (m: Material) => `${m.name}${m.materialNumber ? ` · ${m.materialNumber}` : ""}${m.active ? "" : " (inaktivt)"}`;
+
+// The picker's row: the material, then its category and Andra beteckningar —
+// the search finds it by any of them (SS 2333, AISI 304 …).
+function MaterialOption({ material }: { material: Material }) {
+  const details = [material.category, materialDesignationsText(material.designations)].filter(Boolean).join(" · ");
+  return (
+    <span style={{ display: "flex", flexDirection: "column" }}>
+      <span>{materialLabel(material)}</span>
+      {details && <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{details}</span>}
+    </span>
+  );
 }
 
 export function MaterialFormSection({
@@ -88,8 +94,9 @@ export function MaterialFormSection({
       .catch(() => setMaterials([]));
   }, []);
 
-  // An inactive material is offered only when it is the one already chosen.
-  const choosable = (materials ?? []).filter((m) => m.active || m.id === article.materialId);
+  // The register with the inactive ones (an inactive material may stay where
+  // it was chosen) gives the chosen material's densities; the picker offers
+  // only active ones.
   const material = materials?.find((m) => m.id === materialId) ?? null;
   const typedKgPerMeter = weightPerMeter.trim() === "" ? null : Number(weightPerMeter);
   const kgPerMeter = typedKgPerMeter !== null && Number.isFinite(typedKgPerMeter) ? typedKgPerMeter : null;
@@ -127,22 +134,25 @@ export function MaterialFormSection({
       <SectionHeading>Material och form</SectionHeading>
       <div className={styles.grid}>
         <Field label="Material" htmlFor="materialId">
-          <Select id="materialId" value={materialId} onChange={(e) => onMaterialChange(e.target.value)}>
-            <option value="">— Inget —</option>
-            {/* Until the register is read: the saved material by name. */}
-            {materials === null && article.materialId && <option value={article.materialId}>{article.materialName}</option>}
-            {grouped(choosable).map(([category, rows]) => (
-              <optgroup key={category} label={category}>
-                {rows.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                    {m.materialNumber ? ` · ${m.materialNumber}` : ""}
-                    {m.active ? "" : " (inaktivt)"}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </Select>
+          {materials === null ? (
+            // Until the register is read: the saved material by name.
+            <Input id="materialId" disabled value={article.materialName ?? ""} />
+          ) : (
+            <SearchPicker<Material>
+              id="materialId"
+              endpoint="/api/v1/materials"
+              value={material}
+              onChange={(picked) => {
+                // A material added since the register was read joins it.
+                if (picked && !materials.some((m) => m.id === picked.id)) setMaterials([...materials, picked]);
+                onMaterialChange(picked?.id ?? "");
+              }}
+              formatLabel={materialLabel}
+              renderOption={(m) => <MaterialOption material={m} />}
+              placeholder="Sök benämning, nummer eller beteckning (SS 2333, AISI 304)…"
+              emptyText="Inga material matchar sökningen"
+            />
+          )}
         </Field>
         <Field label="Form" htmlFor="profileShape">
           <Select

@@ -119,7 +119,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Material",
       required: false,
       header: "Material",
-      description: `Materialets benämning eller materialnummer ur registret Artiklar → Material (stora och små bokstäver spelar ingen roll). Materialet måste finnas och vara aktivt — importen skapar inga material — och cellen måste peka ut exakt ett; ange materialnumret när flera material har samma benämning. ${UNTOUCHED}`,
+      description: `Materialets benämning, materialnummer eller en av dess andra beteckningar (som SS 2333, SS2333 eller 2333) ur registret Artiklar → Material (stora och små bokstäver spelar ingen roll). Materialet måste finnas och vara aktivt — importen skapar inga material — och cellen måste peka ut exakt ett; ange materialnumret när flera material har samma benämning. ${UNTOUCHED}`,
       example: "S235JR",
     },
     {

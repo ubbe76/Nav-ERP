@@ -150,7 +150,13 @@ export function createImportExportRepository(db: Db | Tx) {
       const materialCells = rows.some((row) => row.materialId !== null)
         ? materialCellTexts(
             await db
-              .select({ id: materials.id, name: materials.name, materialNumber: materials.materialNumber, active: materials.active })
+              .select({
+              id: materials.id,
+              name: materials.name,
+              materialNumber: materials.materialNumber,
+              designations: materials.designations,
+              active: materials.active,
+            })
               .from(materials)
           )
         : new Map<string, string | null>();
