@@ -163,3 +163,38 @@ button,
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* Färg per modul (2026-12-03, the user: "svårt att … veta var jag är"):
+   an element carrying data-module="<key>" (NAV_MODULES' key) gets its
+   module's colour as --module-color — the rail icon, the tab's top line and
+   the panel's marker read it. Marks only, never text. */
+[data-module="articles"] {
+  --module-color: var(--module-articles);
+}
+[data-module="purchase"] {
+  --module-color: var(--module-purchase);
+}
+[data-module="sales"] {
+  --module-color: var(--module-sales);
+}
+[data-module="manufacturing"] {
+  --module-color: var(--module-manufacturing);
+}
+[data-module="stock"] {
+  --module-color: var(--module-stock);
+}
+[data-module="staff"] {
+  --module-color: var(--module-staff);
+}
+[data-module="quality"] {
+  --module-color: var(--module-quality);
+}
+[data-module="finance"] {
+  --module-color: var(--module-finance);
+}
+[data-module="reports"] {
+  --module-color: var(--module-reports);
+}
+[data-module="system"] {
+  --module-color: var(--module-system);
+}

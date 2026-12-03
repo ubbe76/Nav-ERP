@@ -17,15 +17,19 @@ import {
   type ModuleNavSection,
 } from "./moduleNav";
 
-export const NAV_MODULES: readonly { title: string; href: string; sections: ModuleNavSection[] }[] = [
-  { title: "Artiklar", href: "/artiklar", sections: ARTIKLAR_SECTIONS },
-  { title: "Inköp", href: "/inkop", sections: INKOP_SECTIONS },
-  { title: "Försäljning", href: "/forsaljning", sections: FORSALJNING_SECTIONS },
-  { title: "Tillverkning", href: "/tillverkning", sections: TILLVERKNING_SECTIONS },
-  { title: "Lager", href: "/lager", sections: LAGER_SECTIONS },
-  { title: "Personal & lön", href: "/personal", sections: PERSONAL_SECTIONS },
-  { title: "Kvalitet", href: "/kvalitet", sections: KVALITET_SECTIONS },
-  { title: "Ekonomi", href: "/ekonomi", sections: EKONOMI_SECTIONS },
-  { title: "Rapporter", href: "/rapporter", sections: RAPPORTER_SECTIONS },
-  { title: "System", href: "/system", sections: SYSTEM_SECTIONS },
+// `key` names the module's colour, --module-<key> in tokens.css (the rail
+// icon, the tab's top line, the panel's marker; 2026-12-03).
+export type ModuleKey = "articles" | "purchase" | "sales" | "manufacturing" | "stock" | "staff" | "quality" | "finance" | "reports" | "system";
+
+export const NAV_MODULES: readonly { key: ModuleKey; title: string; href: string; sections: ModuleNavSection[] }[] = [
+  { key: "articles", title: "Artiklar", href: "/artiklar", sections: ARTIKLAR_SECTIONS },
+  { key: "purchase", title: "Inköp", href: "/inkop", sections: INKOP_SECTIONS },
+  { key: "sales", title: "Försäljning", href: "/forsaljning", sections: FORSALJNING_SECTIONS },
+  { key: "manufacturing", title: "Tillverkning", href: "/tillverkning", sections: TILLVERKNING_SECTIONS },
+  { key: "stock", title: "Lager", href: "/lager", sections: LAGER_SECTIONS },
+  { key: "staff", title: "Personal & lön", href: "/personal", sections: PERSONAL_SECTIONS },
+  { key: "quality", title: "Kvalitet", href: "/kvalitet", sections: KVALITET_SECTIONS },
+  { key: "finance", title: "Ekonomi", href: "/ekonomi", sections: EKONOMI_SECTIONS },
+  { key: "reports", title: "Rapporter", href: "/rapporter", sections: RAPPORTER_SECTIONS },
+  { key: "system", title: "System", href: "/system", sections: SYSTEM_SECTIONS },
 ];

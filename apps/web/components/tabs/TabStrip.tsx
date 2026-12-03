@@ -4,6 +4,7 @@ import { useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEven
 import { X } from "lucide-react";
 import { useDocumentTabs } from "./DocumentTabs";
 import { favoriteIcon } from "../ui/Nav";
+import { moduleKeyOf } from "../../lib/navFunctions";
 import styles from "./TabStrip.module.css";
 
 // The tab strip (Programramen, flikar per funktion): one tab per open
@@ -72,6 +73,8 @@ export function TabStrip() {
           <div
             key={tab.id}
             className={styles.tabWrap}
+            // Its module's colour (the tab's top line and icon).
+            data-module={moduleKeyOf(tab.fn) ?? undefined}
             data-active={tab.id === activeId || undefined}
             data-dragging={dragging === tab.id || undefined}
             data-drop={dropAt === index ? "before" : dropAt === index + 1 && index === tabs.length - 1 ? "after" : undefined}

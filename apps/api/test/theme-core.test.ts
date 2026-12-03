@@ -19,9 +19,12 @@ import {
   resolveThemeTokens,
   THEME_CONTRAST_PAIRS,
   THEME_FILE_MAX_BYTES,
+  THEME_MODULE_CONTRAST_PAIRS,
+  THEME_MODULE_TOKENS,
   THEME_TOKENS,
   themeContrastFailures,
   themeControlContrastFailures,
+  themeModuleContrastFailures,
   themeSourceFromTokens,
   validateTheme,
   type ThemeScheme,
@@ -508,6 +511,54 @@ describe("field edges (3:1) and the focused field", () => {
     const focus = hexToOklch(derived.tokens["color-input-focus"]!);
     expect(focus.l).toBeGreaterThan(0.9);
     expect(focus.c).toBeGreaterThan(0.005);
+  });
+});
+
+describe("module colours", () => {
+  const moduleFailures = (tokens: Record<string, string>) => {
+    const resolved = resolveThemeTokens(tokens);
+    return THEME_MODULE_CONTRAST_PAIRS.filter(([fg, bg]) => contrastRatio(resolved[fg]!, resolved[bg]!) < 3);
+  };
+
+  it("are ten, one per module, and a theme saved before them gets the built-in ones for its scheme", () => {
+    expect(THEME_MODULE_TOKENS).toHaveLength(10);
+    const saved = Object.fromEntries(Object.entries(BUILTIN_THEME_VALUES.dark).filter(([name]) => !name.startsWith("module-")));
+    const result = validateTheme({ name: "Prov", scheme: "dark", tokens: saved });
+    expect(result.ok).toBe(true);
+    for (const name of THEME_MODULE_TOKENS) expect(result.tokens[name]).toBe(BUILTIN_THEME_VALUES.dark[name]);
+  });
+
+  it("deriveTheme keeps the hues and moves their lightness until they clear 3:1 on the chosen surfaces", () => {
+    // A mid-grey light theme: the template's colours are too light on it.
+    const derived = deriveTheme({ base: "light", bg: "#9aa0a8", surface: "#b4b9c0", text: "#101418", accent: "#2f5f9e", heading: null, status: null, overrides: {} });
+    expect(moduleFailures(derived.tokens)).toEqual([]);
+    const hue = (hex: string) => hexToOklch(hex).h;
+    expect(Math.abs(hue(derived.tokens["module-sales"]!) - hue(BUILTIN_THEME_VALUES.light["module-sales"]!))).toBeLessThan(3);
+    // On the built-in surfaces nothing moves.
+    const plain = deriveTheme({ ...themeSourceFromTokens("light", light), overrides: {} });
+    for (const name of THEME_MODULE_TOKENS) expect(plain.tokens[name]).toBe(light[name]);
+  });
+
+  it("advice names each weak module colour once, against its worst surface; the built-in themes have none", () => {
+    const weak = { ...light, "module-stock": "#c8b89a", "module-sales": "#9db4d6" };
+    const failures = themeModuleContrastFailures(weak);
+    expect(failures.map((f) => [f.fg, f.bg])).toEqual([
+      ["module-sales", "color-bg"],
+      ["module-stock", "color-bg"],
+    ]);
+    expect(failures.every((f) => f.required === 3 && f.ratio < 3)).toBe(true);
+    for (const theme of BUILTIN_THEMES) expect(themeModuleContrastFailures(BUILTIN_THEME_VALUES[theme.id])).toEqual([]);
+    // Advice only: the theme still validates.
+    expect(validateTheme(themeWith(weak)).ok).toBe(true);
+  });
+
+  it("Justera lifts a weak module colour to 3:1, not to 4.5", () => {
+    const weak = { ...light, "module-stock": "#c8b89a" };
+    const fixed = fixContrast(weak, "module-stock")!;
+    const resolved = resolveThemeTokens({ ...weak, "module-stock": fixed });
+    const ratios = ["color-surface", "color-bg", "color-divider"].map((bg) => contrastRatio(fixed, resolved[bg]!));
+    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
+    expect(Math.min(...ratios)).toBeLessThan(3.3);
   });
 });
 

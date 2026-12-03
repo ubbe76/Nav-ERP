@@ -210,6 +210,7 @@ export function Nav({ role, permissions, modules }: NavProps) {
         <button
           type="button"
           className={styles.railItem}
+          data-module={mod.color}
           data-active={pageModule === key || undefined}
           data-shown={shown === key || undefined}
           aria-pressed={shown === key && panelOpen}
@@ -296,7 +297,7 @@ export function Nav({ role, permissions, modules }: NavProps) {
 
         {panelOpen && shownModule && (
           // data-nav-menu: a menu choice shows the function's tab as it is.
-          <div className={styles.panel} data-nav-menu="">
+          <div className={styles.panel} data-nav-menu="" data-module={shownModule.color}>
             <div className={styles.panelHeader}>
               <span className={styles.panelTitle}>{shownModule.title}</span>
               <CollapseButton onClick={() => setNavPanelCollapsed(true)} />

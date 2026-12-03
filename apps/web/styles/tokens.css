@@ -104,6 +104,21 @@
   --wordmark-erp: #6e7d74;
   --wordmark-symbol: #2e9e6b;
   --wordmark-symbol-center: #1f7a50;
+
+  /* Module colours (2026-12-03, "veta var jag är"): one muted hue per
+     module for the rail icon, the tab's top line and the panel's marker —
+     never text, never a status. Same lightness in OKLCH, at least 3:1
+     against the surfaces the marks sit on (theme-tokens.test.ts). */
+  --module-articles: #007c77;
+  --module-purchase: #705f9f;
+  --module-sales: #426da5;
+  --module-manufacturing: #9b5738;
+  --module-stock: #846632;
+  --module-staff: #8f5483;
+  --module-quality: #9b5164;
+  --module-finance: #4b7a40;
+  --module-reports: #34758c;
+  --module-system: #656d76;
 }
 
 :root[data-theme="dark"] {
@@ -163,6 +178,18 @@
   --wordmark-erp: #a7b3aa;
   --wordmark-symbol: #48c58c;
   --wordmark-symbol-center: #8fd8b4;
+
+  /* Module colours: the light theme's hues, lighter. */
+  --module-articles: #66c4be;
+  --module-purchase: #b5a6e5;
+  --module-sales: #8ab4ea;
+  --module-manufacturing: #e29f81;
+  --module-stock: #c9ad7d;
+  --module-staff: #d59cc8;
+  --module-quality: #e299a9;
+  --module-finance: #93c089;
+  --module-reports: #82bbd2;
+  --module-system: #aab2bb;
 }
 
 /* Dracula (https://draculatheme.com) — the official spec palette, used under
@@ -228,6 +255,18 @@
   --wordmark-erp: #a7b3aa;
   --wordmark-symbol: #48c58c;
   --wordmark-symbol-center: #8fd8b4;
+
+  /* Module colours: the light theme's hues, lighter and a little brighter. */
+  --module-articles: #5cd0c9;
+  --module-purchase: #bfadf7;
+  --module-sales: #8cbefd;
+  --module-manufacturing: #f3a582;
+  --module-stock: #d7b57c;
+  --module-staff: #e5a1d5;
+  --module-quality: #f49eb1;
+  --module-finance: #96cb8b;
+  --module-reports: #82c6e1;
+  --module-system: #b3bbc7;
 }
 
 /* Theme-independent tokens. The neutral scale is a palette PRIMITIVE for
