@@ -27,22 +27,20 @@ import {
 } from "../../lib/materialDesignations";
 import { notify } from "../../lib/notice";
 import type {
-  FreecadImportResult,
   Material,
   MaterialDesignation,
   MaterialDetail,
   MaterialEditableField,
+  MaterialLibraryImportResult,
   Paged,
   Supplier,
 } from "../../lib/types";
 import shellStyles from "../AppShell.module.css";
 
-// Every FreeCAD card's author and license, and what Nav changes.
-const FREECAD_CREDIT_URL = "https://github.com/ubbe76/Nav-ERP/blob/main/licenses/FreeCAD-materials.md";
-
 // Artiklar → Material: the material register with fysisk densitet and
-// handelsdensitet, imported from FreeCAD or added by hand. A FreeCAD field the
-// user has changed is kept by later imports (editedFields — shown as "Ändrad").
+// handelsdensitet, from Navs materiallista or added by hand. A field from the
+// list the user has changed is kept by later imports (editedFields — shown
+// as "Ändrad").
 
 const density = (value: string | null) => (value === null ? "—" : formatDensity(value));
 
@@ -65,10 +63,10 @@ function inputValue(field: MaterialEditableField, value: string | null): string 
   return DENSITY_FIELDS.includes(field) ? String(Number(value)) : value;
 }
 
-// The card's value as the mark shows it.
-function cardValueText(card: NonNullable<MaterialDetail["freecadValues"]>, field: MaterialEditableField): string {
-  if (field === "designations") return card.designations.length > 0 ? materialDesignationsText(card.designations) : "inga";
-  const value = card[field];
+// The list's value as the mark shows it.
+function libraryValueText(values: NonNullable<MaterialDetail["libraryValues"]>, field: MaterialEditableField): string {
+  if (field === "designations") return values.designations.length > 0 ? materialDesignationsText(values.designations) : "inga";
+  const value = values[field];
   if (value === null) return "tomt";
   return DENSITY_FIELDS.includes(field) ? formatDensity(value) : value;
 }
@@ -134,9 +132,9 @@ function DesignationsEditor({
   );
 }
 
-// Ändrad: a FreeCAD field the user has changed (the import keeps it), with
-// the card's own value and Återställ — which writes it back and lets the
-// next import keep the field in step again.
+// Ändrad: a field from Navs materiallista the user has changed (the import
+// keeps it), with the list's own value and Återställ — which writes it back
+// and lets the next import keep the field in step again.
 function EditedMark({
   material,
   field,
@@ -151,18 +149,12 @@ function EditedMark({
   onReset: (field: MaterialEditableField) => void;
 }) {
   if (!material || !material.editedFields.includes(field)) return null;
-  const card = material.freecadValues;
-  // The designations come from Nav's starting set, not from the card.
-  const source = field === "designations" ? "Navs startlista" : "FreeCAD";
+  const values = material.libraryValues;
   return (
     <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
-      <span title="Ändrad för hand — Hämta från FreeCAD skriver inte över den">Ändrad</span>
-      {card && (
-        <span>
-          {source}: {cardValueText(card, field)}
-        </span>
-      )}
-      {card && canReset && (
+      <span title="Ändrad för hand — Hämta Navs materiallista skriver inte över den">Ändrad</span>
+      {values && <span>Navs lista: {libraryValueText(values, field)}</span>}
+      {values && canReset && (
         <Button type="button" size="small" variant="ghost" disabled={busy} onClick={() => onReset(field)}>
           Återställ
         </Button>
@@ -222,7 +214,7 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
     };
     let body: Record<string, unknown> = values;
     if (initial && material) {
-      // Only what the user changed — the server marks each changed FreeCAD
+      // Only what the user changed — the server marks each changed list
       // field as edited. Compared with the material as it stands now (an
       // Återställ in the dialog has changed it since it opened), or the
       // restored field would be sent back and marked again.
@@ -305,8 +297,8 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
     }
   }
 
-  // Återställ till FreeCAD for one field: the card's value in the field
-  // (what the user typed there is replaced), the mark gone.
+  // Återställ for one field: the list's value in the field (what the user
+  // typed there is replaced), the mark gone.
   const [resetting, setResetting] = useState(false);
   const setters: Record<Exclude<MaterialEditableField, "designations">, (value: string) => void> = {
     name: setName,
@@ -322,7 +314,7 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
     setError(null);
     setResetting(true);
     try {
-      const updated = await apiFetch<MaterialDetail>(`/api/v1/materials/${material.id}/freecad-reset`, {
+      const updated = await apiFetch<MaterialDetail>(`/api/v1/materials/${material.id}/library-reset`, {
         method: "POST",
         body: JSON.stringify({ fields: [field] }),
       });
@@ -330,7 +322,7 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
       if (field === "designations") setDesignations(designationRows(updated.designations));
       else setters[field](inputValue(field, updated[field]));
     } catch (err) {
-      setError(apiErrorMessage(err, "Kunde inte återställa fältet till FreeCAD"));
+      setError(apiErrorMessage(err, "Kunde inte återställa fältet till Navs materiallista"));
     } finally {
       setResetting(false);
     }
@@ -362,7 +354,7 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
     }
   }
 
-  const freecad = material?.source === "freecad";
+  const fromLibrary = material?.source === "library";
   const free = suppliers.filter((s) => !material?.supplierDensities.some((d) => d.supplierId === s.id));
 
   const supplierRows = (material?.supplierDensities ?? []).map((d) => ({ ...d, id: d.supplierId }));
@@ -460,23 +452,10 @@ function MaterialForm({ material: initial, canEdit, isAdmin, onClose, onSaved }:
           Används på {material.articleCount} {material.articleCount === 1 ? "artikel" : "artiklar"}.
         </FormHint>
       )}
-      {freecad && (
+      {fromLibrary && (
         <FormHint>
-          Källa: FreeCAD{material?.kindOfMaterial ? ` · Typ: ${material.kindOfMaterial}` : ""}. Fält du ändrar behålls vid nästa
-          Hämta från FreeCAD. Återställ bredvid ett ändrat fält hämtar kortets värde igen.
-        </FormHint>
-      )}
-      {/* The card's credit (licenses/FreeCAD-materials.md): the data is used
-          under each card's own license, not Nav's. */}
-      {material?.freecadCard && (
-        <FormHint>
-          FreeCAD-kortet {material.freecadCard.file}
-          {material.freecadCard.author ? ` av ${material.freecadCard.author}` : ""}, licens {material.freecadCard.license ?? "ej angiven"}{" "}
-          —{" "}
-          <a href={FREECAD_CREDIT_URL} target="_blank" rel="noopener noreferrer">
-            upphovspersoner och licenser
-          </a>
-          .
+          Källa: Navs materiallista{material?.kindOfMaterial ? ` · Typ: ${material.kindOfMaterial}` : ""}. Fält du ändrar behålls vid
+          nästa Hämta Navs materiallista. Återställ bredvid ett ändrat fält hämtar listans värde igen.
         </FormHint>
       )}
       </fieldset>
@@ -582,24 +561,26 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
     }
   }
 
-  async function importFreecad() {
+  async function importLibrary() {
     const ok = await confirmDialog(
-      "Hämta materialen ur FreeCADs materialbibliotek? Nya material läggs till och befintliga uppdateras, men fält du har ändrat för hand skrivs aldrig över. Datan används under materialkortens egna licenser (LGPL, CC BY och CC BY-SA).",
+      "Hämta Navs materiallista? Nya material läggs till och befintliga uppdateras, men fält du har ändrat för hand skrivs aldrig över. Material från FreeCADs bibliotek som inte finns i listan tas bort om ingen artikel eller leverantör använder dem och ingen har ändrat dem — annars blir de egna material.",
       { confirmLabel: "Hämta" }
     );
     if (!ok) return;
     setError(null);
     setImporting(true);
     try {
-      const result = await apiFetch<FreecadImportResult>("/api/v1/materials/freecad-import", { method: "POST" });
+      const result = await apiFetch<MaterialLibraryImportResult>("/api/v1/materials/library-import", { method: "POST" });
       const kept = result.keptEdited > 0 ? ` ${result.keptEdited} material har ändringar som behölls.` : "";
+      const removed = result.removed > 0 ? ` ${result.removed} material som inte finns i listan togs bort.` : "";
+      const released = result.released > 0 ? ` ${result.released} material som inte finns i listan blev egna material.` : "";
       notify({
-        message: `Hämtat från FreeCAD: ${result.created} nya, ${result.updated} uppdaterade, ${result.unchanged} oförändrade.${kept}`,
+        message: `Hämtat Navs materiallista: ${result.created} nya, ${result.updated} uppdaterade, ${result.unchanged} oförändrade.${kept}${removed}${released}`,
         tone: "success",
       });
       router.refresh();
     } catch (err) {
-      setError(apiErrorMessage(err, "Kunde inte hämta från FreeCAD"));
+      setError(apiErrorMessage(err, "Kunde inte hämta Navs materiallista"));
     } finally {
       setImporting(false);
     }
@@ -620,8 +601,8 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
         <div className={shellStyles.topbarActions}>
           <TopbarLink href="/artiklar/register">Artiklar</TopbarLink>
           {canEdit && (
-            <Button type="button" variant="secondary" disabled={importing} onClick={() => void importFreecad()}>
-              {importing ? "Hämtar…" : "Hämta från FreeCAD"}
+            <Button type="button" variant="secondary" disabled={importing} onClick={() => void importLibrary()}>
+              {importing ? "Hämtar…" : "Hämta Navs materiallista"}
             </Button>
           )}
           {canEdit && (
@@ -639,7 +620,7 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
           allLabel="Alla källor"
           ariaLabel="Filtrera på källa"
           options={[
-            { value: "freecad", label: "FreeCAD" },
+            { value: "library", label: "Navs lista" },
             { value: "own", label: "Egna" },
           ]}
         />
@@ -662,7 +643,7 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
         ]}
         rows={list.rows}
         sort={sort}
-        emptyText="Inga material. Använd Hämta från FreeCAD eller lägg till ett eget."
+        emptyText="Inga material. Använd Hämta Navs materiallista eller lägg till ett eget."
         renderCell={(row, key) => {
           switch (key) {
             case "name":
@@ -690,7 +671,7 @@ export function MaterialsPageClient({ materials, source, pageSize }: { materials
             case "tradeDensity":
               return density(row.tradeDensity);
             case "source":
-              return row.source === "freecad" ? "FreeCAD" : "Egen";
+              return row.source === "library" ? "Navs lista" : "Egen";
             case "suppliers":
               return row.supplierCount > 0 ? row.supplierCount : "";
             case "articles":

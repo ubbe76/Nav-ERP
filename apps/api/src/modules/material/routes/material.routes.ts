@@ -5,7 +5,7 @@ import {
   deleteMaterialSchema,
   listMaterialsQuerySchema,
   materialDensityQuerySchema,
-  resetMaterialFreecadSchema,
+  resetMaterialLibrarySchema,
   supplierDensitySchema,
   updateMaterialSchema,
 } from "@navet/shared";
@@ -13,10 +13,10 @@ import { requireRole } from "../../auth/middleware/auth.middleware.js";
 import { MATERIAL_SUPPLIER_DENSITY_WRITE } from "../../auth/middleware/access-rules.js";
 import { errorBody } from "../../system/service/error-body.js";
 import {
-  MaterialFreecadCardMissingError,
   MaterialInUseError,
+  MaterialLibraryEntryMissingError,
   MaterialNotFoundError,
-  MaterialNotFreecadError,
+  MaterialNotInLibraryError,
   MaterialReplacementInvalidError,
   MaterialSupplierDensityNotFoundError,
   SupplierNotFoundError,
@@ -39,15 +39,15 @@ export async function materialRoutes(app: FastifyInstance, opts: { service: Mate
     }
     // The 409 carries the count so the web can say how many articles move.
     if (err instanceof MaterialInUseError) return reply.code(409).send({ ...errorBody(err), articleCount: err.articleCount });
-    if (err instanceof MaterialReplacementInvalidError || err instanceof MaterialNotFreecadError) return reply.code(400).send(errorBody(err));
-    if (err instanceof MaterialFreecadCardMissingError) return reply.code(409).send(errorBody(err));
+    if (err instanceof MaterialReplacementInvalidError || err instanceof MaterialNotInLibraryError) return reply.code(400).send(errorBody(err));
+    if (err instanceof MaterialLibraryEntryMissingError) return reply.code(409).send(errorBody(err));
     throw err;
   }
 
   app.get("/materials", async (req) => service.list(listMaterialsQuerySchema.parse(req.query)));
 
-  // Hämta från FreeCAD: the bundled cards, upserted on their UUID.
-  app.post("/materials/freecad-import", async (req) => service.importFreecad(req.user?.id ?? null));
+  // Hämta Navs materiallista: the list's entries, upserted on their id.
+  app.post("/materials/library-import", async (req) => service.importLibrary(req.user?.id ?? null));
 
   app.get<{ Params: { id: string } }>("/materials/:id", async (req, reply) => {
     try {
@@ -71,12 +71,12 @@ export async function materialRoutes(app: FastifyInstance, opts: { service: Mate
     }
   });
 
-  // Återställ till FreeCAD: { fields } get the card's value back and leave
-  // edited_fields (Artiklar, the module's write rule).
-  app.post<{ Params: { id: string } }>("/materials/:id/freecad-reset", async (req, reply) => {
-    const input = resetMaterialFreecadSchema.parse(req.body);
+  // Återställ: { fields } get the list's value back and leave edited_fields
+  // (Artiklar, the module's write rule).
+  app.post<{ Params: { id: string } }>("/materials/:id/library-reset", async (req, reply) => {
+    const input = resetMaterialLibrarySchema.parse(req.body);
     try {
-      return await service.resetToFreecad(req.params.id, input, req.user?.id ?? null);
+      return await service.resetToLibrary(req.params.id, input, req.user?.id ?? null);
     } catch (err) {
       return materialError(err, reply);
     }

@@ -26,18 +26,18 @@ import {
 //   "teoretisk vikt" by (7,85 carbon steel, 8,00 austenitic stainless …),
 //   which a supplier can override (its invoice weighs by its own figure).
 // The lookup is supplier + material → material → physical (resolveDensity in
-// weight.ts). Materials come from FreeCAD's material cards (the button Hämta
-// från FreeCAD, upsert on the card's UUID) or are created by hand; a field a
-// user has changed is listed in editedFields and the import never writes it
-// again.
+// weight.ts). Materials come from Navs materiallista (the button Hämta Navs
+// materiallista, upsert on the entry's id — data/material-library.ts in the
+// API) or are created by hand; a field a user has changed is listed in
+// editedFields and the import never writes it again.
 
 const densitySchema = blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(8, 4)));
 
 // Andra beteckningar (migration 0243): the material's names in other
 // countries' standards — AISI 304, SS 2333 and UNS S30400 for X5CrNi18-10.
 // Cross-references are often only comparable, not identical; the list is
-// the user's (or Nav's starting set, data/material-designations.ts in the
-// API, which Hämta från FreeCAD writes until a user changes the list). The
+// the user's (or Navs materiallista's, which Hämta Navs materiallista writes
+// until a user changes the list). The
 // standard is free text (the web offers EN, SS, DIN, AISI, UNS …), written
 // before the designation: "SS" + "2333" is shown as SS 2333.
 export const MATERIAL_DESIGNATIONS_MAX = 20;
@@ -73,8 +73,7 @@ export const materialDesignationsSchema = z
     });
   });
 
-// The fields the FreeCAD import owns until a user changes them —
-// designations is Nav's starting set, written by the same import.
+// The fields Hämta Navs materiallista owns until a user changes them.
 export const MATERIAL_EDITABLE_FIELDS = [
   "name",
   "materialNumber",
@@ -93,7 +92,7 @@ const materialFields = {
   materialNumber: optionalText(20).optional(),
   standardCode: optionalText(50).optional(),
   designations: materialDesignationsSchema.optional(),
-  // FreeCAD's folder (Metal/Steel …) or the user's own grouping.
+  // The list's category (Stål, Aluminium …) or the user's own grouping.
   category: optionalText(50).optional(),
   physicalDensity: densitySchema.nullable().optional(),
   tradeDensity: densitySchema.nullable().optional(),
@@ -108,7 +107,7 @@ export const updateMaterialSchema = z
   .refine((data) => Object.keys(data).length > 0, "At least one field must be provided");
 export type UpdateMaterialInput = z.infer<typeof updateMaterialSchema>;
 
-export const MATERIAL_SOURCES = ["freecad", "own"] as const;
+export const MATERIAL_SOURCES = ["library", "own"] as const;
 export type MaterialSource = (typeof MATERIAL_SOURCES)[number];
 
 export const MATERIAL_SORT_KEYS = ["name", "materialNumber", "category", "physicalDensity", "tradeDensity"] as const;
@@ -142,14 +141,16 @@ export interface MaterialView {
   standardCode: string | null;
   // Andra beteckningar, in the user's order.
   designations: MaterialDesignation[];
-  // FreeCAD's KindOfMaterial (Mild steel, Stainless steel …) — read only.
+  // The list's kind (Konstruktionsstål, Austenitiskt rostfritt …) — read
+  // only, null on an own material.
   kindOfMaterial: string | null;
   category: string | null;
   // kg/dm³ as the column returns it ("7.8500"), null = not set.
   physicalDensity: string | null;
   tradeDensity: string | null;
   source: MaterialSource;
-  freecadUuid: string | null;
+  // The list entry's id (materials.library_id); null = an own material.
+  libraryId: string | null;
   editedFields: MaterialEditableField[];
   active: boolean;
   supplierCount: number;
@@ -165,35 +166,30 @@ export interface MaterialSupplierDensityView {
   tradeDensity: string;
 }
 
-export type MaterialFreecadValues = Record<Exclude<MaterialEditableField, "designations">, string | null> & {
+export type MaterialLibraryValues = Record<Exclude<MaterialEditableField, "designations">, string | null> & {
   designations: MaterialDesignation[];
 };
 
 export interface MaterialDetailView extends MaterialView {
   supplierDensities: MaterialSupplierDensityView[];
-  // A FreeCAD material: the bundled card's value for each editable field
-  // (densities as the column writes them, "7.8000"; the handelsdensitet the
-  // import rules give; designations as Nav's starting set) — what Återställ
-  // till FreeCAD writes. Null for an own material, or a FreeCAD material
-  // whose card the data file no longer has.
-  freecadValues: MaterialFreecadValues | null;
-  // The card's credit (licenses/FreeCAD-materials.md): the file under
-  // FreeCAD's Standard/, its author and its license (SPDX id); null like
-  // freecadValues.
-  freecadCard: { file: string; author: string | null; license: string | null } | null;
+  // A material from Navs materiallista: the list entry's value for each
+  // editable field (densities as the column writes them, "7.8500") — what
+  // Återställ writes. Null for an own material, or one whose entry the list
+  // no longer has (the next import removes it or makes it an own material).
+  libraryValues: MaterialLibraryValues | null;
 }
 
-// POST /materials/:id/freecad-reset — Återställ till FreeCAD: the listed
-// fields get the card's value back and leave edited_fields, so the next
-// Hämta från FreeCAD keeps them in step with the card again.
-export const resetMaterialFreecadSchema = z.object({
+// POST /materials/:id/library-reset — Återställ: the listed fields get the
+// list's value back and leave edited_fields, so the next Hämta Navs
+// materiallista keeps them in step with the list again.
+export const resetMaterialLibrarySchema = z.object({
   fields: z
     .array(z.enum(MATERIAL_EDITABLE_FIELDS))
     .min(1)
     .max(MATERIAL_EDITABLE_FIELDS.length)
     .refine((fields) => new Set(fields).size === fields.length, { message: "Samma fält flera gånger" }),
 });
-export type ResetMaterialFreecadInput = z.infer<typeof resetMaterialFreecadSchema>;
+export type ResetMaterialLibraryInput = z.infer<typeof resetMaterialLibrarySchema>;
 
 // GET /materials/:id/density — which density the lookup gives and where it
 // came from (null = the chain is empty).
@@ -203,17 +199,23 @@ export interface MaterialDensityView {
   origin: "supplier" | "material" | "physical" | null;
 }
 
-// POST /materials/freecad-import.
-export interface FreecadImportResult {
-  // Cards in the bundled data file.
-  cards: number;
+// POST /materials/library-import — Hämta Navs materiallista.
+export interface MaterialLibraryImportResult {
+  // Materials in the list.
+  materials: number;
   created: number;
   updated: number;
   unchanged: number;
-  // Materials where at least one field differs from the card but was kept
+  // Materials where at least one field differs from the list but was kept
   // because a user has changed it.
   keptEdited: number;
-  source: { commit: string; date: string };
+  // Rows from an earlier list (FreeCAD's library before 0244) the list no
+  // longer has: removed when nothing uses them and no one has changed them,
+  // otherwise made own materials (released).
+  removed: number;
+  released: number;
+  // The list's date (MATERIAL_LIBRARY_VERSION).
+  version: string;
 }
 
 // DELETE /materials/:id — once articles are made of the material, a

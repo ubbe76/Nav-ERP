@@ -1086,7 +1086,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   const economyService = createEconomyService(economyRepository, auditRepository);
   // Kostnadsställen och projekt (etapp 5 del A): the two dimension registers.
   const dimensionService = createDimensionService(createDimensionRepository(database), auditRepository);
-  // Material och densitet: the register, the supplier's handelsdensitet and the FreeCAD import.
+  // Material och densitet: the register, the supplier's handelsdensitet and Hämta Navs materiallista.
   // Momsrapport (B5): deklarationsrutor per period + momsomföringen (series
   // M via the shared poster).
   const vatReportService = createVatReportService({

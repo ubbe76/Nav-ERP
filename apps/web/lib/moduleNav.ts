@@ -100,7 +100,7 @@ export const ARTIKLAR_SECTIONS: ModuleNavSection[] = [
       {
         href: "/artiklar/material",
         title: "Material",
-        description: "Materialregistret med fysisk densitet och handelsdensitet — hämta från FreeCAD eller lägg till egna, med leverantörens egen handelsdensitet.",
+        description: "Materialregistret med fysisk densitet och handelsdensitet — hämta Navs materiallista eller lägg till egna, med leverantörens egen handelsdensitet.",
       },
       {
         href: "/grunddata",
