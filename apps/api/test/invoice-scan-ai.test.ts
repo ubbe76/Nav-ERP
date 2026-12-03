@@ -339,7 +339,10 @@ describe("the rows' articles (2026-12-01)", () => {
   });
   async function article(prefix: string, name: string) {
     return testArticleService.createArticle(
-      parsed(createArticleSchema, { articleNumber: `${prefix}-${crypto.randomUUID().slice(0, 6)}`, name, type: "purchased", active: true })
+      // Always a digit: the row text's words are article numbers only with
+      // one (row-articles.ts), and six random hex characters are all
+      // letters about three times in a thousand.
+      parsed(createArticleSchema, { articleNumber: `${prefix}-7${crypto.randomUUID().slice(0, 5)}`, name, type: "purchased", active: true })
     );
   }
 
