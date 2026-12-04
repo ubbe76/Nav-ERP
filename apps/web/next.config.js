@@ -8,6 +8,16 @@ const nextConfig = {
   // requests to /_next/* dev resources from unlisted hosts, which silently
   // kills all client-side JS on the page).
   allowedDevOrigins: ["dev.cibbe.org", "192.168.1.215"],
+  experimental: {
+    // Next buffers every request it passes on (the /api/v1 rewrite too)
+    // and cuts the body at this size — 10 MB by default, so a 15 MB drawing
+    // reached the API truncated and the upload ended in a bare 500. The API
+    // sets the real limits and answers 413: 20 MB per file, 64 MB for an
+    // import batch, several files in one request in Fakturainkorgen and
+    // Ordererkännanden. Above this size the upload still fails without a
+    // message.
+    proxyClientMaxBodySize: "100mb",
+  },
   // Same-origin API proxy: the browser only ever talks to the web origin,
   // which forwards /api/v1/* to the API server. This makes the app reachable
   // through any hostname (LAN IP, tunnel domain, ...) without CORS, cookie
