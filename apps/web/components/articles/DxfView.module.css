@@ -1,0 +1,94 @@
+/* A read DXF: the drawing of what was measured and the figures under it
+   (Läs in DXF and the viewer under Filer). */
+.muted {
+  color: var(--color-text-muted);
+}
+
+.preview {
+  display: block;
+  width: 100%;
+  height: 300px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.part {
+  fill: var(--accent);
+  fill-opacity: 0.18;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.otherPart {
+  fill: var(--color-text-muted);
+  fill-opacity: 0.12;
+  stroke: none;
+  cursor: pointer;
+}
+
+.line {
+  fill: none;
+  stroke: var(--color-text-secondary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.openLine {
+  fill: none;
+  stroke: var(--status-delayed);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: var(--space-4) 0 0;
+}
+
+.facts dt {
+  color: var(--color-text-label);
+}
+
+.facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.layer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .preview {
+    height: 220px;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .facts dd {
+    margin-bottom: 8px;
+  }
+}

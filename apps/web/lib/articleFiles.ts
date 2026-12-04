@@ -1,4 +1,4 @@
-import { API_URL, ApiError } from "./api";
+import { API_URL, ApiError, apiErrorFromBody } from "./api";
 
 // Artikelfiler (fliken Filer, ritningsrevisionernas filer): PDF, JPEG, PNG,
 // max 20 MB, and as a loose file also a DXF (a plåtdetalj's flat pattern —
@@ -35,3 +35,11 @@ export async function uploadArticleFile(articleId: string, file: File, drawingRe
 }
 
 export const articleFileHref = (articleId: string, fileId: string) => `${API_URL}/api/v1/articles/${articleId}/files/${fileId}`;
+
+// A file's bytes for reading in the browser (a DXF in Läs in DXF and the
+// viewer under Filer).
+export async function fetchArticleFileBytes(articleId: string, fileId: string): Promise<ArrayBuffer> {
+  const res = await fetch(articleFileHref(articleId, fileId), { credentials: "include" });
+  if (!res.ok) throw apiErrorFromBody(res.status, await res.json().catch(() => ({})), "Kunde inte hämta filen");
+  return res.arrayBuffer();
+}

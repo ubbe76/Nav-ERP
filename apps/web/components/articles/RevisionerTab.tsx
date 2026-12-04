@@ -17,6 +17,7 @@ import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatStockholmDate } from "../../lib/date";
 import { ARTICLE_FILE_ACCEPT, articleFileHref, DRAWING_FILE_ACCEPT, formatFileSize, isDxfFile, uploadArticleFile } from "../../lib/articleFiles";
 import type { ArticleDrawing, ArticleDrawingRevision, ArticleFile, ArticleRevision } from "../../lib/types";
+import { ArticleFileLink } from "./ArticleFileLink";
 import styles from "./RevisionerTab.module.css";
 
 type Revision = ArticleRevision | ArticleDrawingRevision;
@@ -496,9 +497,7 @@ export function DrawingsPanel({ articleId }: { articleId: string }) {
             <li key={file.id} className={styles.panelRow}>
               <span className={styles.panelTitle}>
                 <span className={styles.drawingMeta}>Fil</span>
-                <a className={styles.fileLink} href={articleFileHref(articleId, file.id)} target="_blank" rel="noopener noreferrer">
-                  {file.filename}
-                </a>
+                <ArticleFileLink articleId={articleId} file={file} className={styles.fileLink} />
                 <span className={styles.none}>{formatFileSize(file.sizeBytes)}</span>
               </span>
               {canEdit && (
