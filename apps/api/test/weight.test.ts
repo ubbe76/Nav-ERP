@@ -3,8 +3,11 @@ import {
   articleKgPerMeter,
   articleProfileSchema,
   articleProfileWeights,
+  articleTradeWeight,
+  checkArticleProfile,
   crossSectionArea,
   densityOf,
+  kgPerMeterApplies,
   profileWeight,
   rectTubeCornerRadii,
   resolveDensity,
@@ -302,5 +305,49 @@ describe("Material och form på artikeln (articleProfileWeights, weightPerUnit)"
     expect(articleProfileSchema.safeParse({ shape: "sheet", thickness: "", width: 1000 }).success).toBe(false);
     expect(articleProfileSchema.safeParse({ shape: "cone", diameter: 10 }).success).toBe(false);
     expect(articleProfileSchema.safeParse({ shape: "round_bar", diameter: 1_000_000 }).success).toBe(false);
+  });
+});
+
+describe("plåtdetalj (sheet_part, Läs in DXF 2026-12-04)", () => {
+  // 120 × 80 mm with a Ø 20 hole, 3 mm carbon steel.
+  const area = 120 * 80 - Math.PI * 100;
+  const part = { shape: "sheet_part" as const, thickness: 3, area };
+
+  it("area × thickness × density per piece, t × ρ per m², never per metre", () => {
+    const trade = articleProfileWeights(part, CARBON, "trade")!;
+    expect(trade.perMeter).toBeNull();
+    expect(trade.perSquareMeter).toBeCloseTo(3 * 7.85, 12);
+    expect(trade.perPiece).toBeCloseTo((area * 3 * 7.85) / 1e6, 12);
+    expect(roundWeight(trade.perPiece!)).toBe(0.219);
+    expect(articleProfileWeights(part, CARBON, "physical")!.perPiece).toBeCloseTo((area * 3 * 7.8) / 1e6, 12);
+    expect(weightPerUnit(trade, "st")).toBe(trade.perPiece);
+    expect(weightPerUnit(trade, "m2")).toBe(trade.perSquareMeter);
+    expect(weightPerUnit(trade, "kg")).toBe(1);
+    expect(weightPerUnit(trade, "m")).toBeNull();
+    expect(articleProfileWeights(part, { physicalDensity: null, tradeDensity: null }, "trade")).toBeNull();
+  });
+
+  it("the article's Vikt per meter never applies to it — on the card or on the purchase row", () => {
+    expect(kgPerMeterApplies("sheet_part")).toBe(false);
+    expect(kgPerMeterApplies("sheet")).toBe(true);
+    const withOwn = articleProfileWeights(part, CARBON, "trade", 30.4)!;
+    expect(withOwn.perPiece).toBeCloseTo((area * 3 * 7.85) / 1e6, 12);
+    const row = articleTradeWeight({ profile: part, weightPerMeter: 30.4, baseUnitCode: "st", source: CARBON })!;
+    expect(row.kgPerBaseUnit).toBeCloseTo((area * 3 * 7.85) / 1e6, 12);
+    expect(row).toMatchObject({ density: 7.85, origin: "material" });
+  });
+
+  it("the schema: thickness and area required, the area to 0,01 mm² and at most 10 000 m², no length", () => {
+    expect(articleProfileSchema.parse({ shape: "sheet_part", thickness: "3", area: "12345.67", length: 6000 })).toEqual({
+      shape: "sheet_part",
+      thickness: 3,
+      area: 12345.67,
+    });
+    expect(articleProfileSchema.safeParse({ shape: "sheet_part", thickness: 3 }).success).toBe(false);
+    expect(articleProfileSchema.safeParse({ shape: "sheet_part", thickness: 3, area: 0 }).success).toBe(false);
+    expect(articleProfileSchema.safeParse({ shape: "sheet_part", thickness: 3, area: 2_000_000 }).success).toBe(true);
+    expect(articleProfileSchema.safeParse({ shape: "sheet_part", thickness: 3, area: 1e10 }).success).toBe(false);
+    expect(() => checkArticleProfile({ shape: "sheet_part", thickness: 3, area: -1 })).toThrow(WeightInputError);
+    expect(() => checkArticleProfile({ shape: "sheet_part", thickness: 0, area: 100 })).toThrow(/Tjocklek/);
   });
 });

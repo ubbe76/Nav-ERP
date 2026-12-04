@@ -94,7 +94,7 @@ import { shortageWarnings } from "./shortage-warnings.js";
 import { snapshotOperationResourcesInTx, workCenterInAlternativesInTx } from "./operation-resources.js";
 import { replaceRoutingAlternatives, replaceRoutingDrawings, replaceRoutingFiles } from "./routing-write.js";
 import { operationDrawingLabels, orderRevisions, snapshotOrderRevisionsInTx, type OrderRevisions } from "./drawing-snapshot.js";
-import { drawingFiles } from "../../article/repository/drawing-files.js";
+import { drawingFiles, isPrintableFile } from "../../article/repository/drawing-files.js";
 // Ändra material och operationer: the edit transactions and the row
 // selects they share with the list endpoints.
 import {
@@ -2199,7 +2199,8 @@ export function createManufacturingRepository(db: Db) {
 
     // The files an operation is worked from (drawing-files.ts): its chosen
     // drawings, otherwise the order's; null when the operation is not the
-    // order's.
+    // order's. Only what the terminal can show — a DXF (a plåtdetalj's flat
+    // pattern) is for the laser and the card, not the workshop's screen.
     async operationDrawingFiles(moId: string, moOperationId: string) {
       const [op] = await db
         .select({ routingOperationId: moOperations.routingOperationId, articleId: manufacturingOrders.articleId })
@@ -2207,7 +2208,8 @@ export function createManufacturingRepository(db: Db) {
         .innerJoin(manufacturingOrders, eq(manufacturingOrders.id, moOperations.manufacturingOrderId))
         .where(and(eq(moOperations.id, moOperationId), eq(moOperations.manufacturingOrderId, moId)));
       if (!op) return null;
-      return drawingFiles(db, { articleId: op.articleId, moId, routingOperationId: op.routingOperationId });
+      const files = await drawingFiles(db, { articleId: op.articleId, moId, routingOperationId: op.routingOperationId });
+      return files.filter(isPrintableFile);
     },
 
     // One of the order's article's files — any revision's or a loose one

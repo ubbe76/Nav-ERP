@@ -2,9 +2,10 @@ import {
   ARTICLE_PROFILE_SHAPES,
   articleKgPerMeter,
   articleProfileWeights,
-  crossSectionArea,
+  checkArticleProfile,
   DEFAULT_TUBE_STANDARD,
   isTubeStandard,
+  kgPerMeterApplies,
   rectTubeCornerRadii,
   resolveDensity,
   roundWeight,
@@ -19,7 +20,6 @@ import {
   type DensityKind,
   type DensityOrigin,
   type DensitySource,
-  type Profile,
   type ProfileWeights,
 } from "./weight";
 
@@ -39,6 +39,8 @@ export interface ProfileField {
   // A choice instead of a number (the rect tube's standard): "" is the
   // default and is left out of the saved form.
   options?: readonly { value: string; label: string }[];
+  // A wider field (the plåtdetalj's area runs to millions of mm²).
+  wide?: boolean;
 }
 
 // The rect tube's standard: empty = EN 10219-2 (what a tube saved without
@@ -57,6 +59,15 @@ export const PROFILE_SHAPE_FIELDS: Record<ArticleProfileShape, { label: string; 
       { key: "thickness", label: "Tjocklek (mm)" },
       { key: "width", label: "Bredd (mm)" },
       { key: "length", label: "Längd (mm)", optional: true, placeholder: "säljs per m² eller kg" },
+    ],
+  },
+  // Plåtdetalj: the flat pattern's area, read from a DXF (Läs in DXF) or
+  // typed — no length, the weight is per piece.
+  sheet_part: {
+    label: "Plåtdetalj",
+    fields: [
+      { key: "thickness", label: "Tjocklek (mm)" },
+      { key: "area", label: "Area (mm²)", placeholder: "utan hål", wide: true },
     ],
   },
   flat_bar: {
@@ -124,25 +135,24 @@ export function profileFromDraft(draft: ProfileDraft): { profile: ArticleProfile
       continue;
     }
     const text = (draft.values[field.key] ?? "").trim().replace(",", ".");
+    const name = field.label.replace(/ \(mm²?\)$/, "");
     if (text === "") {
       if (field.optional) continue;
-      return { profile: null, error: `Fyll i ${field.label.replace(/ \(mm\)$/, "").toLowerCase()}.` };
+      return { profile: null, error: `Fyll i ${name.toLowerCase()}.` };
     }
     const value = Number(text);
     const zeroAllowed = field.key === "innerRadius";
     if (!Number.isFinite(value) || value < 0 || (value === 0 && !zeroAllowed)) {
-      return { profile: null, error: `${field.label.replace(/ \(mm\)$/, "")} måste vara ett tal större än 0.` };
+      return { profile: null, error: `${name} måste vara ett tal större än 0.` };
     }
     profile[field.key] = value;
   }
   const result = profile as unknown as ArticleProfile;
-  if (result.shape !== "standard_profile") {
-    try {
-      crossSectionArea(result as Profile);
-    } catch (err) {
-      if (err instanceof WeightInputError) return { profile: result, error: err.message };
-      throw err;
-    }
+  try {
+    checkArticleProfile(result);
+  } catch (err) {
+    if (err instanceof WeightInputError) return { profile: result, error: err.message };
+    throw err;
   }
   return { profile: result, error: null };
 }
@@ -239,7 +249,7 @@ export function profileWeightsByKind(
     const weights = articleProfileWeights(profile, source, "physical", kgPerMeter);
     return weights ? [{ kind: "physical", density: null, origin: null, weights }] : [];
   }
-  const own = articleKgPerMeter(kgPerMeter);
+  const own = kgPerMeterApplies(profile.shape) ? articleKgPerMeter(kgPerMeter) : null;
   const result: KindWeights[] = [];
   for (const kind of ["trade", "physical"] as const) {
     const weights = articleProfileWeights(profile, source, kind, kgPerMeter);

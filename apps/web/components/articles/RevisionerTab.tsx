@@ -15,7 +15,7 @@ import { useCan } from "../PermissionsProvider";
 import { apiFetch } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatStockholmDate } from "../../lib/date";
-import { ARTICLE_FILE_ACCEPT, articleFileHref, formatFileSize, uploadArticleFile } from "../../lib/articleFiles";
+import { ARTICLE_FILE_ACCEPT, articleFileHref, DRAWING_FILE_ACCEPT, formatFileSize, isDxfFile, uploadArticleFile } from "../../lib/articleFiles";
 import type { ArticleDrawing, ArticleDrawingRevision, ArticleFile, ArticleRevision } from "../../lib/types";
 import styles from "./RevisionerTab.module.css";
 
@@ -48,6 +48,8 @@ function useRevisionRegisters(articleId: string) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
   const base = `/api/v1/articles/${articleId}`;
+  // A drawing revision takes a drawing: a DXF stays a loose file.
+  const drawingChoices = looseFiles.filter((f) => !isDxfFile(f));
 
   async function load() {
     try {
@@ -149,7 +151,7 @@ function useRevisionRegisters(articleId: string) {
           }
           // Only a NEW drawing revision takes a file here; an existing one
           // has ⋯ Lägg till fil / Byt fil.
-          looseFiles={dialog.kind === "newRevision" && dialog.drawing ? looseFiles : null}
+          looseFiles={dialog.kind === "newRevision" && dialog.drawing ? drawingChoices : null}
           onCancel={() => setDialog(null)}
           onSave={async (values) => {
             if (dialog.kind === "editRevision") {
@@ -184,7 +186,7 @@ function useRevisionRegisters(articleId: string) {
         <DrawingForm
           key={dialog.kind === "renameDrawing" ? dialog.drawing.id : "new"}
           drawing={dialog.kind === "renameDrawing" ? dialog.drawing : null}
-          looseFiles={looseFiles}
+          looseFiles={drawingChoices}
           onCancel={() => setDialog(null)}
           onSave={async ({ drawingNumber, revision, file }) => {
             if (dialog.kind === "renameDrawing") {
@@ -219,7 +221,7 @@ function useRevisionRegisters(articleId: string) {
         <RevisionFileForm
           key={dialog.revision.id}
           current={dialog.revision.file ?? null}
-          looseFiles={looseFiles}
+          looseFiles={drawingChoices}
           onCancel={() => setDialog(null)}
           onSave={async (choice) => {
             await saveRevisionFile(dialog.drawing, dialog.revision.id, choice);
@@ -746,7 +748,7 @@ function FileChoice({
         <input
           id="revisionFileUpload"
           type="file"
-          accept={ARTICLE_FILE_ACCEPT}
+          accept={DRAWING_FILE_ACCEPT}
           className={styles.fileInput}
           // Uncontrolled: picking "Välj bland artikelns filer" clears it by key.
           key={value?.kind === "loose" ? "cleared" : "file"}

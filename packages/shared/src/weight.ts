@@ -13,6 +13,10 @@ import { roundToDecimals } from "./money.js";
 // beam or standard profile (HEA, IPE, UPE, L …) has, and for any other form
 // it wins over the trade density as the theoretical weight (2026-12-03): the
 // supplier invoices by its own table.
+//
+// A plåtdetalj (2026-12-04) is a cut flat part: its area — the flat
+// pattern's, read from a DXF on the article card — times the thickness.
+// It has no length, so the catalogue's kg/m never applies to it.
 
 export type DensityKind = "physical" | "trade";
 export const DENSITY_KINDS = ["physical", "trade"] as const satisfies readonly DensityKind[];
@@ -276,18 +280,65 @@ export function roundWeight(kg: number): number {
 
 // --- Material och form på artikeln (etapp 2, migration 0242) ---
 
-// The article's form: one of the shapes above, or a beam/standard profile
-// (HEA, IPE, UPE, L …) that has no dimensions here — its weight is the
-// article's Vikt per meter (the catalogue's kg/m). `length` (mm) is the
-// piece: plåtens längd, a bar's or tube's length per styck; absent = the
-// article is sold by length, area or weight.
-export type ArticleProfile = (Profile | { shape: "standard_profile" }) & { length?: number };
+// Plåtdetalj: a part cut from sheet, the flat pattern's area in mm² (holes
+// left out) × the thickness. No cross section and no length. A type, not
+// an interface: articles.profile's jsonb type needs the implicit index
+// signature.
+export type SheetPart = {
+  shape: "sheet_part";
+  thickness: number;
+  area: number;
+};
+
+// The article's form: one of the shapes above, a plåtdetalj, or a
+// beam/standard profile (HEA, IPE, UPE, L …) that has no dimensions here —
+// its weight is the article's Vikt per meter (the catalogue's kg/m).
+// `length` (mm) is the piece: plåtens längd, a bar's or tube's length per
+// styck; absent = the article is sold by length, area or weight.
+export type ArticleProfile = (Profile | SheetPart | { shape: "standard_profile" }) & { length?: number };
 export type ArticleProfileShape = ArticleProfile["shape"];
-export const ARTICLE_PROFILE_SHAPES = [...PROFILE_SHAPES, "standard_profile"] as const satisfies readonly ArticleProfileShape[];
+// The card's order: Plåtdetalj right after Plåt.
+export const ARTICLE_PROFILE_SHAPES = [
+  "sheet",
+  "sheet_part",
+  "flat_bar",
+  "round_bar",
+  "square_bar",
+  "hex_bar",
+  "round_tube",
+  "rect_tube",
+  "standard_profile",
+] as const satisfies readonly ArticleProfileShape[];
+
+// Whether the article's Vikt per meter counts for the form: not for a
+// plåtdetalj, which has no length to weigh by the metre.
+export function kgPerMeterApplies(shape: ArticleProfileShape): boolean {
+  return shape !== "sheet_part";
+}
+
+// The plåtdetalj's area in mm² (holes left out).
+function partArea(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) throw new WeightInputError("Arean måste vara ett tal större än 0 (mm²).");
+  return value;
+}
+
+// The form's dimensions make a weight: a cross section, or a plåtdetalj's
+// thickness and area (a standard profile has none). Throws WeightInputError
+// with the Swedish text — the schema's and the card's check.
+export function checkArticleProfile(profile: ArticleProfile): void {
+  if (profile.shape === "standard_profile") return;
+  if (profile.shape === "sheet_part") {
+    dimension(profile.thickness, "Tjocklek");
+    partArea(profile.area);
+    return;
+  }
+  crossSectionArea(profile);
+}
 
 // The weights the form gives, in kg (null = that measure does not apply or
 // a figure is missing): per metre of length (plåt: of the sheet's length at
-// its width), per m² (plåt only) and per piece (with a length).
+// its width; never a plåtdetalj), per m² (plåt and plåtdetalj) and per piece
+// (with a length; a plåtdetalj always).
 export interface ProfileWeights {
   perMeter: number | null;
   perSquareMeter: number | null;
@@ -295,9 +346,10 @@ export interface ProfileWeights {
 }
 
 // kgPerMeter is the article's Vikt per meter: a standard profile's weight of
-// either kind, and for any other form the theoretical (trade) weight when it
-// is given — the supplier's table wins over form × handelsdensitet; the real
-// weight is always the form with the physical density. Null when the weight
+// either kind, and for any other form but a plåtdetalj the theoretical
+// (trade) weight when it is given — the supplier's table wins over form ×
+// handelsdensitet; the real weight is always the form with the physical
+// density. Null when the weight
 // cannot be had: no density in the chain for the kind (standard_profile: no
 // Vikt per meter). Throws WeightInputError for dimensions that are not a
 // cross section.
@@ -308,7 +360,15 @@ export function articleProfileWeights(
   kgPerMeter: number | null = null
 ): ProfileWeights | null {
   const length = profile.length ?? null;
-  const own = articleKgPerMeter(kgPerMeter);
+  const own = kgPerMeterApplies(profile.shape) ? articleKgPerMeter(kgPerMeter) : null;
+  if (profile.shape === "sheet_part") {
+    // area mm² × t mm = mm³; × 10⁻⁶ dm³/mm³ × kg/dm³. Per m²: t dm³.
+    const t = dimension(profile.thickness, "Tjocklek");
+    const area = partArea(profile.area);
+    const density = densityOf(source, kind);
+    if (density == null) return null;
+    return { perMeter: null, perSquareMeter: t * density, perPiece: (area * t * density) / 1e6 };
+  }
   if (profile.shape === "standard_profile") {
     if (own == null) return null;
     return { perMeter: own, perSquareMeter: null, perPiece: length == null ? null : weightFromKgPerMeter(own, length, "mm") };

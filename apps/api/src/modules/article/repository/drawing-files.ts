@@ -40,6 +40,13 @@ export interface DrawingFileWithData extends DrawingFileMeta {
   data: Buffer;
 }
 
+// What a printed page and the terminal's screen can show. A DXF (a
+// plåtdetalj's flat pattern, 2026-12-04) is a loose file that rides along in
+// the mails — to the laser supplier too — but never on the TO printout or the
+// terminal.
+const PRINTABLE_FILE_TYPES: readonly string[] = ["application/pdf", "image/jpeg", "image/png"];
+export const isPrintableFile = (file: { contentType: string }): boolean => PRINTABLE_FILE_TYPES.includes(file.contentType);
+
 // The file is loose or its revision is active (no order in play): the
 // order mails' attachments, Kopiera från's files. For drizzle queries over
 // article_files, and as raw SQL over article_files aliased `f`.

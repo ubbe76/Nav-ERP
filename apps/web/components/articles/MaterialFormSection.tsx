@@ -7,6 +7,8 @@ import { FormError, FormHint } from "../ui/Form";
 import { SectionHeading } from "../ui/SectionHeading";
 import { GatedLink } from "../ui/GatedLink";
 import { SearchPicker } from "../ui/SearchPicker";
+import { useCan } from "../PermissionsProvider";
+import { DxfAreaDialog } from "./DxfAreaDialog";
 import { apiFetch } from "../../lib/api";
 import { formatDensity } from "../../lib/format";
 import { materialDesignationsText } from "../../lib/materialDesignations";
@@ -34,7 +36,8 @@ import styles from "./ArticleForm.module.css";
 // here while the user types (lib/weight.ts, the mirror of the API's rule).
 // Nothing computed is stored: the empty Vikt per meter only shows the
 // form's figure, and Använd som vikt writes the real weight per base unit to
-// Vikt (kg), which Spara saves.
+// Vikt (kg), which Spara saves. A plåtdetalj's area can be read from the flat
+// pattern's DXF (Läs in DXF, DxfAreaDialog); it has no Vikt per meter.
 
 const kg = (value: number) => roundWeight(value).toLocaleString("sv-SE", { maximumFractionDigits: 3 });
 
@@ -87,6 +90,8 @@ export function MaterialFormSection({
   onUseWeight: (kg: string) => void;
 }) {
   const [materials, setMaterials] = useState<Material[] | null>(null);
+  const [dxfOpen, setDxfOpen] = useState(false);
+  const canSaveFile = useCan()(["artiklar"]);
 
   useEffect(() => {
     apiFetch<Paged<Material>>("/api/v1/materials?limit=1000&includeInactive=true&sort=name")
@@ -105,7 +110,9 @@ export function MaterialFormSection({
   const validProfile = profileError ? null : profile;
 
   const byKind = validProfile ? profileWeightsByKind(validProfile, material, kgPerMeter) : [];
-  const sheet = profile?.shape === "sheet";
+  const sheetPart = draft.shape === "sheet_part";
+  // Plåt and plåtdetalj show kg/m²; a plåtdetalj has no kg/m at all.
+  const sheet = profile?.shape === "sheet" || profile?.shape === "sheet_part";
   const perUnit = realWeightPerUnit(byKind, baseUnitCode);
 
   function weightLabel(entry: (typeof byKind)[number]): string {
@@ -119,7 +126,9 @@ export function MaterialFormSection({
   function missingText(): string | null {
     if (!profile || profileError) return null;
     if (profile.shape === "standard_profile") return hasKgPerMeter ? null : "Fyll i Vikt per meter (kg/m) för att få vikten.";
-    if (!materialId) return hasKgPerMeter ? "Välj material för att få den verkliga vikten." : "Välj material för att få vikten.";
+    if (!materialId) {
+      return hasKgPerMeter && profile.shape !== "sheet_part" ? "Välj material för att få den verkliga vikten." : "Välj material för att få vikten.";
+    }
     if (material && byKind.every((entry) => entry.density === null)) return "Materialet har ingen densitet — fyll i den under Artiklar → Material.";
     return null;
   }
@@ -186,7 +195,7 @@ export function MaterialFormSection({
               <Input
                 id={`profile-${field.key}`}
                 type="number"
-                size="xs"
+                size={field.wide ? "sm" : "xs"}
                 min="0"
                 step="any"
                 required={!field.optional}
@@ -197,24 +206,40 @@ export function MaterialFormSection({
             )}
           </Field>
         ))}
-        <Field label="Vikt per meter (kg/m)" htmlFor="weightPerMeter">
-          <Input
-            id="weightPerMeter"
-            type="number"
-            size="xs"
-            min="0"
-            step="any"
-            placeholder={weightPerMeterPlaceholder(validProfile, material)}
-            value={weightPerMeter}
-            onChange={(e) => onWeightPerMeterChange(e.target.value)}
-          />
-        </Field>
+        {sheetPart ? (
+          <div className={styles.dxfButton}>
+            <Button type="button" variant="secondary" onClick={() => setDxfOpen(true)}>
+              Läs in DXF…
+            </Button>
+          </div>
+        ) : (
+          <Field label="Vikt per meter (kg/m)" htmlFor="weightPerMeter">
+            <Input
+              id="weightPerMeter"
+              type="number"
+              size="xs"
+              min="0"
+              step="any"
+              placeholder={weightPerMeterPlaceholder(validProfile, material)}
+              value={weightPerMeter}
+              onChange={(e) => onWeightPerMeterChange(e.target.value)}
+            />
+          </Field>
+        )}
       </div>
-      <FormHint>
-        Vikt per meter: tomt räknas den teoretiska vikten ur formen med materialets handelsdensitet — talet i fältet. Skriver du
-        leverantörens kg/m gäller den i stället, även på inköpsraden. Balk/standardprofil (HEA, IPE, UPE, L-profil …) har bara
-        den. Densiteterna står under <GatedLink href="/artiklar/material">Artiklar → Material</GatedLink>.
-      </FormHint>
+      {sheetPart ? (
+        <FormHint>
+          Plåtdetalj: arean är den utbredda plåtens yta utan hål, i mm² — <strong>Läs in DXF</strong> räknar ut den ur
+          DXF-filen. Vikten per styck är arean × tjockleken × densiteten. Densiteterna står under{" "}
+          <GatedLink href="/artiklar/material">Artiklar → Material</GatedLink>.
+        </FormHint>
+      ) : (
+        <FormHint>
+          Vikt per meter: tomt räknas den teoretiska vikten ur formen med materialets handelsdensitet — talet i fältet. Skriver
+          du leverantörens kg/m gäller den i stället, även på inköpsraden. Balk/standardprofil (HEA, IPE, UPE, L-profil …) har
+          bara den. Densiteterna står under <GatedLink href="/artiklar/material">Artiklar → Material</GatedLink>.
+        </FormHint>
+      )}
       {draft.shape === "rect_tube" && (
         <FormHint>
           Tomma hörnradier räknas med {TUBE_STANDARD_NAMES[draftTubeStandard(draft)]}:s radier för godstjockleken — talet i fältet.
@@ -245,9 +270,19 @@ export function MaterialFormSection({
           )}
         </dl>
       )}
-      {byKind.length > 0 && perUnit === null && baseUnitCode.trim().toLowerCase() === "st" && profile?.length === undefined && (
+      {byKind.length > 0 && perUnit === null && !sheetPart && baseUnitCode.trim().toLowerCase() === "st" && profile?.length === undefined && (
         <FormHint>Fyll i längden för att få vikten per st.</FormHint>
       )}
+      {byKind.length > 0 && perUnit === null && sheetPart && (
+        <FormHint>En plåtdetalj vägs per st, m² eller kg — grundenheten {baseUnitCode} säger inget om vikten.</FormHint>
+      )}
+      <DxfAreaDialog
+        articleId={article.id}
+        open={dxfOpen}
+        onClose={() => setDxfOpen(false)}
+        canSaveFile={canSaveFile}
+        onUse={(area) => onDraftChange({ ...draft, values: { ...draft.values, area: String(area) } })}
+      />
     </section>
   );
 }

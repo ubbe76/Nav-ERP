@@ -24,6 +24,7 @@ export const ARTICLE_IMPORT_FIELDS: ImportFieldConfig[] = [
   { field: "profileShape", label: "Form" },
   { field: "profileThickness", label: "Form: tjocklek (mm)" },
   { field: "profileWidth", label: "Form: bredd (mm)" },
+  { field: "profileArea", label: "Form: area (mm²)" },
   { field: "profileHeight", label: "Form: höjd (mm)" },
   { field: "profileDiameter", label: "Form: diameter (mm)" },
   { field: "profileSide", label: "Form: sida (mm)" },

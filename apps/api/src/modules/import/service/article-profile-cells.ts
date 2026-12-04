@@ -1,5 +1,6 @@
 // Form och mått in the article import and export (#35): how the cells of
-// the columns Form and "Form: … (mm)" become articles.profile and back.
+// the columns Form and "Form: … (mm)" (the plåtdetalj's area in mm²) become
+// articles.profile and back.
 // Pure — no database. The words are the article card's (apps/web/lib/
 // articleProfile.ts, PROFILE_SHAPE_FIELDS); import-article-profile.test.ts
 // keeps the two in step, since the web app cannot be imported from here.
@@ -8,6 +9,7 @@ import {
   articleProfileSchema,
   formatMaterialDesignation,
   numericMax,
+  PROFILE_AREA_MAX,
   TUBE_STANDARDS,
   TUBE_STANDARD_LABELS,
   TUBE_STANDARD_NAMES,
@@ -22,6 +24,7 @@ import { normalizeDecimal } from "./csv.js";
 export const PROFILE_DIMENSION_KEYS = [
   "thickness",
   "width",
+  "area",
   "height",
   "diameter",
   "side",
@@ -39,6 +42,7 @@ export type ProfileDimensionKey = (typeof PROFILE_DIMENSION_KEYS)[number];
 export const PROFILE_DIMENSION_COLUMNS: Record<ProfileDimensionKey, { field: string; header: string }> = {
   thickness: { field: "profileThickness", header: "Form: tjocklek (mm)" },
   width: { field: "profileWidth", header: "Form: bredd (mm)" },
+  area: { field: "profileArea", header: "Form: area (mm²)" },
   height: { field: "profileHeight", header: "Form: höjd (mm)" },
   diameter: { field: "profileDiameter", header: "Form: diameter (mm)" },
   side: { field: "profileSide", header: "Form: sida (mm)" },
@@ -78,6 +82,7 @@ const LENGTH: ShapeDimension = { key: "length", optional: true };
 // fields, in its order).
 export const PROFILE_SHAPE_CELLS: Record<ArticleProfileShape, { label: string; dimensions: ShapeDimension[] }> = {
   sheet: { label: "Plåt", dimensions: [{ key: "thickness" }, { key: "width" }, LENGTH] },
+  sheet_part: { label: "Plåtdetalj", dimensions: [{ key: "thickness" }, { key: "area" }] },
   flat_bar: { label: "Plattstång", dimensions: [{ key: "width" }, { key: "thickness" }, LENGTH] },
   round_bar: { label: "Rundstång", dimensions: [{ key: "diameter" }, LENGTH] },
   square_bar: { label: "Fyrkantstång", dimensions: [{ key: "side" }, LENGTH] },
@@ -101,6 +106,7 @@ export const PROFILE_SHAPE_CELLS: Record<ArticleProfileShape, { label: string; d
 // Synonyms beside the label and the API code (normalized as shapeKey).
 const SHAPE_SYNONYMS: Record<ArticleProfileShape, string[]> = {
   sheet: [],
+  sheet_part: ["platdel", "laserdetalj"],
   flat_bar: ["plattjarn"],
   round_bar: [],
   square_bar: [],
@@ -170,8 +176,10 @@ export function parseTubeStandardCell(cell: string): TubeStandard | null {
 
 export const TUBE_STANDARD_WORDS = TUBE_STANDARDS.map((s) => TUBE_STANDARD_NAMES[s]).join(", ");
 
-// The schema's own bound (jsonb has no column bound): numeric(9,3).
+// The schema's own bounds (jsonb has no column bound): numeric(9,3), the
+// plåtdetalj's area numeric(12,2).
 const DIMENSION_MAX = numericMax(9, 3);
+const dimensionMax = (key: ProfileDimensionKey): number => (key === "area" ? PROFILE_AREA_MAX : DIMENSION_MAX);
 
 const headerOf = (key: ProfileCellKey): string =>
   key === PROFILE_STANDARD_KEY ? PROFILE_STANDARD_COLUMN.header : PROFILE_DIMENSION_COLUMNS[key].header;
@@ -213,7 +221,7 @@ export function profileFromCells(
     const value = normalizeDecimal(cell);
     if (value === null) errors.push(`Ogiltigt mått i ${headerOf(key)}: "${cell}"`);
     else if (value < 0 || (value === 0 && !isRadius(key))) errors.push(`${headerOf(key)} måste vara större än 0`);
-    else if (value > DIMENSION_MAX) errors.push(`${headerOf(key)} är för stort (max ${DIMENSION_MAX})`);
+    else if (value > dimensionMax(key)) errors.push(`${headerOf(key)} är för stort (max ${dimensionMax(key)})`);
     else draft[key] = value;
   }
   const own = new Set(dimensions.map((d) => d.key));

@@ -6,7 +6,12 @@ import { testDocumentPdfService } from "./helpers/services.js";
 import { parsed } from "./helpers/parsed.js";
 import { pdfText } from "./helpers/pdf.js";
 import { createArticleRepository } from "../src/modules/article/repository/article.repository.js";
-import { createArticleService, DrawingFileNotLooseError } from "../src/modules/article/service/article.service.js";
+import {
+  createArticleService,
+  DrawingFileNotLooseError,
+  DrawingRevisionFileTypeError,
+  InvalidFileTypeError,
+} from "../src/modules/article/service/article.service.js";
 import { createAuthRepository } from "../src/modules/auth/repository/auth.repository.js";
 import { createManufacturingRepository } from "../src/modules/manufacturing/repository/manufacturing.repository.js";
 import {
@@ -334,6 +339,56 @@ describe("filer per operation", () => {
     const [op] = await mfg.listRoutingOperations(copy.id);
     expect(op!.files.map((x) => x.filename)).toEqual(["lös.png"]);
     expect(op!.files[0]!.id).not.toBe(f.loose.id);
+  });
+});
+
+describe("DXF som artikelfil (Plåtdetalj, 2026-12-04)", () => {
+  // The smallest ASCII DXF: a section with nothing in it.
+  const DXF = Buffer.from("  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n");
+  const dxf = (filename: string, contentType = "application/octet-stream") => ({ filename, contentType, data: DXF });
+
+  it("takes a .dxf whatever the browser called it and stores it as application/dxf; a .dxf that is none is refused", async () => {
+    const article = await makeArticle();
+    for (const [name, type] of [
+      ["Konsol.DXF", "application/octet-stream"],
+      ["konsol.dxf", "image/vnd.dxf"],
+      ["konsol.dxf", ""],
+    ] as const) {
+      expect((await articleService.addFile(article.id, dxf(name, type))).contentType).toBe("application/dxf");
+    }
+    await expect(articleService.addFile(article.id, { filename: "bild.dxf", contentType: "image/png", data: PNG })).rejects.toBeInstanceOf(
+      InvalidFileTypeError
+    );
+    await expect(articleService.addFile(article.id, { filename: "konsol.txt", contentType: "text/plain", data: DXF })).rejects.toBeInstanceOf(
+      InvalidFileTypeError
+    );
+  });
+
+  it("is never a drawing revision's file — neither uploaded onto one nor taken from the loose files", async () => {
+    const f = await makeDrawingArticle();
+    await expect(articleService.addFile(f.article.id, dxf("konsol.dxf"), f.revA.id)).rejects.toBeInstanceOf(DrawingRevisionFileTypeError);
+    const loose = await articleService.addFile(f.article.id, dxf("konsol.dxf"));
+    await expect(articleService.linkDrawingRevisionFile(f.article.id, f.drawing.id, f.revB.id, loose.id)).rejects.toBeInstanceOf(
+      DrawingRevisionFileTypeError
+    );
+    expect((await articleService.listFiles(f.article.id)).find((x) => x.id === loose.id)!.drawingRevisionId).toBeNull();
+  });
+
+  it("rides along in the mails and to the operation, but not on the TO printout or the terminal", async () => {
+    const user = await makeUser();
+    const f = await makeDrawingArticle();
+    await articleService.addFile(f.article.id, dxf("konsol.dxf"));
+    expect((await articleService.filesWithData([f.article.id])).map((x) => x.filename).sort()).toEqual(["a.png", "konsol.dxf", "lös.png"]);
+    const wc = await mfg.createWorkCenter(parsed(createWorkCenterSchema, { code: "200", name: "Laser", active: true }));
+    await mfg.createRoutingOperation(f.article.id, parsed(createRoutingOperationSchema, { sequenceNo: 10, workCenterId: wc.id, setupTime: 5, runTimePerUnit: 1 }));
+    const order = await mfg.createManufacturingOrder({ articleId: f.article.id, quantity: 1 }, user.id);
+    expect((await articleService.drawingFilesWithData({ articleId: f.article.id, moId: order.id })).map((x) => x.filename)).toContain("konsol.dxf");
+    const [op] = await mfg.listOperations(order.id);
+    expect((await mfg.listOperationDrawingFiles(order.id, op!.id))!.map((x) => x.filename)).toEqual(["a.png", "lös.png"]);
+    const { content } = await mfg.getManufacturingOrderPdf(order.id);
+    const { PDFDocument } = await import("pdf-lib");
+    // The page, a.png and lös.png.
+    expect((await PDFDocument.load(content)).getPageCount()).toBe(3);
   });
 });
 

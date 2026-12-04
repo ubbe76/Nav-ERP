@@ -76,6 +76,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Läs in DXF in the form's grid, level with the fields beside it. */
+.dxfButton {
+  display: flex;
+  align-items: flex-end;
+}
+
 .weightUse {
   display: flex;
   align-items: center;

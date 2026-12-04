@@ -4,9 +4,10 @@ import { listQuerySchema, sortParam } from "./list.js";
 import {
   articleKgPerMeter,
   articleProfileWeights,
-  crossSectionArea,
+  checkArticleProfile,
   DENSITY_KINDS,
   isMassUnit,
+  kgPerMeterApplies,
   resolveDensity,
   DEFAULT_TUBE_STANDARD,
   TUBE_STANDARDS,
@@ -15,7 +16,6 @@ import {
   type ArticleProfile,
   type DensityOrigin,
   type DensitySource,
-  type Profile,
 } from "./weight.js";
 
 // Material och densitet (2026-12-02). Every material has two densities in
@@ -230,6 +230,10 @@ export type DeleteMaterialInput = z.infer<typeof deleteMaterialSchema>;
 // bound, so the bound is ours.
 const profileDimension = blankSafe(z.coerce.number().min(numericStep(3)).max(numericMax(9, 3)));
 const pieceLength = { length: profileDimension.nullable().optional() };
+// Plåtdetaljens area in mm², two decimals: a 2 × 1 m sheet is 2 000 000 mm²,
+// past the dimensions' bound, so the area has its own (10 000 m²).
+export const PROFILE_AREA_MAX = numericMax(12, 2);
+const partArea = blankSafe(z.coerce.number().min(numericStep(2)).max(PROFILE_AREA_MAX));
 // Fyrkantrörets hörnradier: empty = the tube standard's for the wall
 // (rectTubeCornerRadii in weight.ts).
 const cornerRadius = blankSafe(z.coerce.number().nonnegative().max(numericMax(9, 3))).nullable().optional();
@@ -245,13 +249,16 @@ function withoutBlanks<T extends object>(value: T): T {
 }
 
 // The article's form, stored as articles.profile: the shape and the
-// dimensions it needs (weight.ts's Profile) plus the piece's length. The
-// dimensions must make a cross section (crossSectionArea's WeightInputError
-// becomes the issue's Swedish message); empty optional fields are dropped,
-// so the stored object only holds what was given.
+// dimensions it needs (weight.ts's Profile, or a plåtdetalj's thickness and
+// area) plus the piece's length. The dimensions must make a weight
+// (checkArticleProfile's WeightInputError becomes the issue's Swedish
+// message); empty optional fields are dropped, so the stored object only
+// holds what was given.
 export const articleProfileSchema = z
   .discriminatedUnion("shape", [
     z.object({ shape: z.literal("sheet"), thickness: profileDimension, width: profileDimension, ...pieceLength }),
+    // Plåtdetalj: the flat pattern's area (Läs in DXF on the card) — no length.
+    z.object({ shape: z.literal("sheet_part"), thickness: profileDimension, area: partArea }),
     z.object({ shape: z.literal("flat_bar"), width: profileDimension, thickness: profileDimension, ...pieceLength }),
     z.object({ shape: z.literal("round_bar"), diameter: profileDimension, ...pieceLength }),
     z.object({ shape: z.literal("square_bar"), side: profileDimension, ...pieceLength }),
@@ -276,9 +283,8 @@ export const articleProfileSchema = z
     return kept as ArticleProfile;
   })
   .superRefine((profile, ctx) => {
-    if (profile.shape === "standard_profile") return;
     try {
-      crossSectionArea(profile as Profile);
+      checkArticleProfile(profile);
     } catch (err) {
       if (!(err instanceof WeightInputError)) throw err;
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: err.message });
@@ -291,7 +297,8 @@ export const articleProfileSchema = z
 // handelsdensitet — what the supplier invoices by the kg. density/origin say
 // which figure the lookup gave (supplier → material → physical); both null
 // when the weight is the article's Vikt per meter (a standard profile
-// always, any other form when it has one — the supplier's table wins).
+// always, any other form but a plåtdetalj when it has one — the supplier's
+// table wins).
 export interface ArticleTradeWeight {
   kgPerBaseUnit: number;
   density: number | null;
@@ -315,7 +322,8 @@ export function articleTradeWeight(input: {
   if (!weights) return null;
   const kgPerBaseUnit = weightPerUnit(weights, input.baseUnitCode);
   if (kgPerBaseUnit === null || !(kgPerBaseUnit > 0)) return null;
-  const resolved = articleKgPerMeter(input.weightPerMeter) != null ? null : resolveDensity(input.source, "trade");
+  const ownKgPerMeter = kgPerMeterApplies(parsed.data.shape) ? articleKgPerMeter(input.weightPerMeter) : null;
+  const resolved = ownKgPerMeter != null ? null : resolveDensity(input.source, "trade");
   return { kgPerBaseUnit, density: resolved?.density ?? null, origin: resolved?.origin ?? null };
 }
 

@@ -54,6 +54,7 @@ export const ARTICLE_IMPORT_FIELDS = [
   "profileShape",
   "profileThickness",
   "profileWidth",
+  "profileArea",
   "profileHeight",
   "profileDiameter",
   "profileSide",
@@ -170,6 +171,10 @@ export const ARTICLE_HEADER_ALIASES: Record<string, string> = {
   formtjocklek: "profileThickness",
   formbreddmm: "profileWidth",
   formbredd: "profileWidth",
+  // "Form: area (mm²)" — ² is not a letter or digit, so the key ends in mm.
+  formareamm: "profileArea",
+  formareamm2: "profileArea",
+  formarea: "profileArea",
   formhojdmm: "profileHeight",
   formhojd: "profileHeight",
   formdiametermm: "profileDiameter",

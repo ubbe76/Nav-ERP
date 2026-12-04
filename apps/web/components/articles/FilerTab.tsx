@@ -12,8 +12,9 @@ import { formatStockholmDate } from "../../lib/date";
 import { apiErrorMessage } from "../../lib/errorMessages";
 
 
-// Ritningar och andra filer kopplade till artikeln (PDF/JPEG/PNG). Files are
-// appended to the TO printout and can be attached to outgoing order emails.
+// Ritningar och andra filer kopplade till artikeln (PDF/JPEG/PNG, and DXF
+// for a plåtdetalj). Files are appended to the TO printout (not a DXF) and
+// can be attached to outgoing order emails.
 export function FilerTab({ articleId }: { articleId: string }) {
   const [files, setFiles] = useState<ArticleFile[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -64,10 +65,10 @@ export function FilerTab({ articleId }: { articleId: string }) {
   return (
     <div>
       <p style={{ marginTop: 0 }}>
-        Ritningar och andra filer kopplade till artikeln. Tillåtna format: PDF, JPEG och PNG, max 20 MB per fil.
-        Filerna skrivs ut tillsammans med tillverkningsordern och kan bifogas när ordrar mejlas. En fil som hör till en
-        ritningsrevision (fliken Revisioner) följer bara med när revisionen gäller — en äldre revisions fil öppnas här
-        eller under Revisioner.
+        Ritningar och andra filer kopplade till artikeln. Tillåtna format: PDF, JPEG, PNG och DXF, max 20 MB per fil.
+        Filerna skrivs ut tillsammans med tillverkningsordern och kan bifogas när ordrar mejlas — en DXF skrivs inte ut
+        och visas inte i terminalen, men bifogas. En fil som hör till en ritningsrevision (fliken Revisioner) följer bara
+        med när revisionen gäller — en äldre revisions fil öppnas här eller under Revisioner.
       </p>
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", margin: "16px 0" }}>
