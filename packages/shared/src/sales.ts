@@ -1072,12 +1072,14 @@ export function palletCardRowParam<K extends string>(idKey: K) {
       }
       const list = raw.slice(colon + 1).trim();
       return { [idKey]: raw.slice(0, colon), quantities: list === "" ? [] : list.split(",") } as Record<K, string> & {
-        quantities: string[];
+        // unknown[] (not string[]): zod 4's pipe needs the row schema's
+        // input — coerced numbers take unknown — to accept this output.
+        quantities: unknown[];
       };
     });
 }
 
-export function palletCardSelectionSchema<T extends { quantities: number[] }>(rowSchema: z.ZodType<T, z.ZodTypeDef, unknown>) {
+export function palletCardSelectionSchema<T extends { quantities: number[] }>(rowSchema: z.ZodType<T, unknown>) {
   return z
     .preprocess((value) => (value === undefined ? undefined : Array.isArray(value) ? value : [value]), z.array(rowSchema).min(1).optional())
     // Runs on dirty data too (zod keeps going after an element failed), so

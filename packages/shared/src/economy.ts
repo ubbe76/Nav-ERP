@@ -292,9 +292,9 @@ const vatContactField = (max: number) =>
     .string()
     .trim()
     .max(max)
+    .transform((value) => (value === "" ? null : value))
     .nullable()
-    .optional()
-    .transform((value) => (value === "" ? null : value));
+    .optional();
 
 export const updateVatReportingSettingsSchema = z
   .object({
@@ -303,9 +303,9 @@ export const updateVatReportingSettingsSchema = z
     contactPhone: vatContactField(17),
     contactEmail: z
       .union([z.literal(""), z.string().trim().max(255).email()])
+      .transform((value) => (value === "" ? null : value))
       .nullable()
-      .optional()
-      .transform((value) => (value === "" ? null : value)),
+      .optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, "At least one field must be provided");

@@ -26,7 +26,7 @@ import {
 export interface ListCsvRouteOptions<Q, T> {
   path: string; // e.g. "/articles/csv" — must end in /csv (the twin is …/xlsx)
   preHandler?: preHandlerHookHandler | preHandlerHookHandler[];
-  querySchema: z.ZodType<Q, z.ZodTypeDef, unknown>;
+  querySchema: z.ZodType<Q, unknown>;
   // "artiklar" -> artiklar-2026-08-22.csv; a function when the name follows
   // the filter (Offerter vs Kundorder share one list endpoint).
   filenameBase: string | ((query: Q) => string);

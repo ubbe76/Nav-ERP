@@ -53,8 +53,16 @@ const limitText = (value: number): string => value.toLocaleString("sv-SE", { max
 function validationFailedMessage(err: ApiError): string {
   const issues = (err.body as { issues?: unknown } | undefined)?.issues;
   if (!Array.isArray(issues)) return VALIDATION_FAILED_MESSAGE;
-  for (const issue of issues as { code?: unknown; type?: unknown; maximum?: unknown; minimum?: unknown; inclusive?: unknown }[]) {
-    if (issue?.type !== "number") continue;
+  for (const issue of issues as {
+    code?: unknown;
+    origin?: unknown;
+    type?: unknown;
+    maximum?: unknown;
+    minimum?: unknown;
+    inclusive?: unknown;
+  }[]) {
+    // zod 4 names the kind of value `origin`; zod 3 called it `type`.
+    if ((issue?.origin ?? issue?.type) !== "number") continue;
     if (issue.code === "too_big" && typeof issue.maximum === "number") {
       return `Ett tal är för stort — ${issue.inclusive === false ? "under" : "högst"} ${limitText(issue.maximum)}.`;
     }

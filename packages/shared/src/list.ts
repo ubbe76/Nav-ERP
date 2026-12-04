@@ -58,12 +58,14 @@ export type IdListQuery = z.infer<typeof idListQuerySchema>;
 
 // Comma-separated status query param ("draft,released") -> validated array.
 // Empty/absent means no status filter. Pass a zod enum's `.options`.
-export function statusListParam<T extends readonly [string, ...string[]]>(values: T) {
+export function statusListParam<T extends readonly string[]>(values: T) {
+  // .optional() outside the transform: zod 4 makes a transformed key
+  // required in the parsed type otherwise (a caller building the query by
+  // hand would have to list every filter).
   return z
     .string()
-    .optional()
     .transform((raw, ctx) => {
-      if (raw === undefined || raw.trim() === "") return undefined;
+      if (raw.trim() === "") return undefined;
       const parts = raw.split(",").map((p) => p.trim()).filter((p) => p !== "");
       const invalid = parts.filter((p) => !(values as readonly string[]).includes(p));
       if (invalid.length > 0) {
@@ -71,7 +73,8 @@ export function statusListParam<T extends readonly [string, ...string[]]>(values
         return z.NEVER;
       }
       return parts as T[number][];
-    });
+    })
+    .optional();
 }
 
 // The order lists' (kund-, inköps- and tillverkningsorder) status filter also
@@ -89,23 +92,23 @@ export const DELIVERY_RISK_FILTER = "delivery_risk";
 export const NEED_LATE_FILTER = "need_late";
 type PseudoStatus = typeof LATE_FILTER | typeof COMPONENT_LATE_FILTER | typeof DELIVERY_RISK_FILTER | typeof NEED_LATE_FILTER;
 const PSEUDO_STATUSES: ReadonlySet<string> = new Set([LATE_FILTER, COMPONENT_LATE_FILTER, DELIVERY_RISK_FILTER, NEED_LATE_FILTER]);
-export function orderStatusListParam<T extends readonly [string, ...string[]]>(values: T) {
-  return statusListParam([...values, LATE_FILTER] as unknown as readonly [T[number] | typeof LATE_FILTER, ...(T[number] | typeof LATE_FILTER)[]]);
+export function orderStatusListParam<T extends readonly string[]>(values: T) {
+  return statusListParam([...values, LATE_FILTER] as readonly (T[number] | typeof LATE_FILTER)[]);
 }
 // The TO list: the real statuses plus Sen and Halvfabrikat sent.
-export function manufacturingOrderStatusListParam<T extends readonly [string, ...string[]]>(values: T) {
+export function manufacturingOrderStatusListParam<T extends readonly string[]>(values: T) {
   type Value = T[number] | typeof LATE_FILTER | typeof COMPONENT_LATE_FILTER;
-  return statusListParam([...values, LATE_FILTER, COMPONENT_LATE_FILTER] as unknown as readonly [Value, ...Value[]]);
+  return statusListParam([...values, LATE_FILTER, COMPONENT_LATE_FILTER] as readonly Value[]);
 }
 // The kundorder list: the real statuses plus Sen and Leverans i fara.
-export function salesOrderStatusListParam<T extends readonly [string, ...string[]]>(values: T) {
+export function salesOrderStatusListParam<T extends readonly string[]>(values: T) {
   type Value = T[number] | typeof LATE_FILTER | typeof DELIVERY_RISK_FILTER;
-  return statusListParam([...values, LATE_FILTER, DELIVERY_RISK_FILTER] as unknown as readonly [Value, ...Value[]]);
+  return statusListParam([...values, LATE_FILTER, DELIVERY_RISK_FILTER] as readonly Value[]);
 }
 // The inköpsorder list: the real statuses plus Sen and Kommer för sent för behovet.
-export function purchaseOrderStatusListParam<T extends readonly [string, ...string[]]>(values: T) {
+export function purchaseOrderStatusListParam<T extends readonly string[]>(values: T) {
   type Value = T[number] | typeof LATE_FILTER | typeof NEED_LATE_FILTER;
-  return statusListParam([...values, LATE_FILTER, NEED_LATE_FILTER] as unknown as readonly [Value, ...Value[]]);
+  return statusListParam([...values, LATE_FILTER, NEED_LATE_FILTER] as readonly Value[]);
 }
 export function splitLateFilter<S extends string>(
   status: readonly (S | PseudoStatus)[] | undefined

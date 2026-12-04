@@ -6,13 +6,13 @@ import { createInquiryRowSchema, updateInquiryRowSchema } from "@navet/shared";
 // schemas (see purchase.ts's inquiryRowSchema).
 
 describe("createInquiryRowSchema", () => {
-  const base = { articleId: "11111111-1111-1111-1111-111111111111", quantity: 1 };
+  const base = { articleId: "11111111-1111-4111-8111-111111111111", quantity: 1 };
 
   it("rejects both moOperationId and routingOperationId at once", () => {
     const result = createInquiryRowSchema.safeParse({
       ...base,
-      moOperationId: "22222222-2222-2222-2222-222222222222",
-      routingOperationId: "33333333-3333-3333-3333-333333333333",
+      moOperationId: "22222222-2222-4222-8222-222222222222",
+      routingOperationId: "33333333-3333-4333-8333-333333333333",
     });
     expect(result.success).toBe(false);
   });
@@ -25,7 +25,7 @@ describe("createInquiryRowSchema", () => {
   it("accepts setupPrice together with routingOperationId", () => {
     const result = createInquiryRowSchema.safeParse({
       ...base,
-      routingOperationId: "33333333-3333-3333-3333-333333333333",
+      routingOperationId: "33333333-3333-4333-8333-333333333333",
       setupPrice: 100,
     });
     expect(result.success).toBe(true);

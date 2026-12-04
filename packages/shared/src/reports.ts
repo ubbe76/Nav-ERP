@@ -113,7 +113,7 @@ const flagParam = z
   .transform((value) => value === "true")
   .optional();
 
-function orderRegisterQuerySchema<T extends readonly [string, ...string[]]>(statuses: T) {
+function orderRegisterQuerySchema<T extends readonly string[]>(statuses: T) {
   return z
     .object({
       dateBasis: z.enum(["order", "delivery"]).default("order"),

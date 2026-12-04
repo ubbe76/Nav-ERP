@@ -105,7 +105,8 @@ export const fxRevaluationPreviewQuerySchema = z.object({
     .max(500)
     .optional()
     .transform((value, ctx) => {
-      const rates: Record<string, string> = {};
+      // unknown: zod 4's pipe needs fxRateMapSchema's input to accept it.
+      const rates: Record<string, unknown> = {};
       if (!value) return rates;
       for (const part of value.split(",")) {
         const [currency, rate, ...rest] = part.split(":");
