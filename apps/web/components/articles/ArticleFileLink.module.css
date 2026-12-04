@@ -1,0 +1,15 @@
+/* A DXF's file name opens a dialog, so it is a button — drawn as the links
+   beside it. :where keeps the reset at zero specificity, so the caller's
+   class (colour, weight) always wins whatever order the CSS loads in. */
+:where(.linkButton) {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}

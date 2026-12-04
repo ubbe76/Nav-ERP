@@ -8,7 +8,7 @@ import { Table } from "../ui/Table";
 import { FormError } from "../ui/Form";
 import { Checkbox } from "../ui/Field";
 import { apiFetch } from "../../lib/api";
-import { articleFileHref } from "../../lib/articleFiles";
+import { ArticleFileLink } from "./ArticleFileLink";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { useCanOpen } from "../PermissionsProvider";
 import { useArticleOverviewPlanning } from "./ArticleOverviewProvider";
@@ -250,15 +250,7 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
                 ) : (
                   <span className={styles.fileLinks}>
                     {files.map((f) => (
-                      <a
-                        key={f.id}
-                        href={articleFileHref(data.article.articleId, f.id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={styles.rowLink}
-                      >
-                        {f.filename}
-                      </a>
+                      <ArticleFileLink key={f.id} articleId={data.article.articleId} file={f} className={styles.rowLink} />
                     ))}
                   </span>
                 )}

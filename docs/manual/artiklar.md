@@ -561,6 +561,7 @@ Ritningar och andra dokument som hör till artikeln. Välj fil med filväljaren 
 - Filerna följer automatiskt med när tillverkningsordern skrivs ut (se [Tillverkning](/hjalp/tillverkning#skriv-ut-to)) — PDF:er läggs som extra sidor, bilder som en sida var. En fil som hör till en äldre ritningsrevision följer inte med.
 - När en förfrågan, inköpsorder, offert eller orderbekräftelse mejlas kan artiklarnas ritningar bifogas (se [Inköp](/hjalp/inkop) och [Försäljning](/hjalp/forsaljning)).
 - En **DXF**, till exempel den utbredda plåten för en [plåtdetalj](#platdetalj-och-dxf), bifogas i mejlen och skickas till legoleverantören som de andra filerna. Den skrivs däremot inte ut med tillverkningsordern och visas inte i terminalen, och den kan inte vara en ritningsrevisions fil.
+- Webbläsaren kan inte visa en DXF. Klickar du på namnet öppnar Nav i stället en egen bild av ritningen, med **Area utan hål**, **Yttermått**, **Hål** och skikten som i [Läs in DXF](#platdetalj-och-dxf). **Ladda ner** sparar filen och **Stäng** stänger bilden. Det gäller också DXF-filerna i panelen **Ritningar och filer** i beredningen och på raden **Ritningar** i artikelöversikten.
 
 ## Kopierat
 
@@ -670,7 +671,7 @@ Efteråt visas *N förkalkyler sparade.* tillsammans med hur många standardpris
 - **Typ** är **Kundorder**, **Inköpsorder**, **Tillverkningsorder** (inleverans av artikeln själv), **Prognos** (för en prognosstyrd artikel — numret är t.ex. *Prognos 2026-11 · v.47*, utan länk och i dämpad text, eftersom det inte är en order; se [Prognos](/hjalp/lager#prognos)), **Material till TO** (materialrad på frisläppt/pågående order, planerat minus uttaget) eller **Material till planerad TO** (beräknat ur strukturen, precis som i behovsberäkningen). För materialrader visar **Kund/Leverantör** vilken artikel tillverkningsordern gäller; klicka på den så byter översikten till den artikeln, så att du kan följa behovet uppåt ända till kundordern. Ordernumret i kolumnen **Order** är en länk till orderkortet.
 - **Antal** är negativt för behov och positivt för inkommande; **Disponibelt** är den löpande summan från lagersaldot och nedåt. Ett negativt disponibelt antal markeras i rött — det visar när artikeln tar slut.
 - Inköpsorder i status **Utkast** räknas med men märks **Utkast**, precis som IO-utkast i behovsberäkningen.
-- Raden **Ritningar** under artikelhuvudet listar artikelns filer från fliken **Filer** som länkar som öppnas i ny flik (**—** när det saknas filer eller de inte kunde hämtas).
+- Raden **Ritningar** under artikelhuvudet listar artikelns filer från fliken **Filer** som länkar som öppnas i ny flik. En DXF öppnas i stället som Navs bild av ritningen (se [Filer](#filer)). Saknas filer, eller kunde de inte hämtas, står det **—**.
 - Ordernumren i kolumnen **Order** är bara länkar när du får öppna orderkortet; annars visas numret som vanlig text. Kundorder kräver **Försäljning**, inköpsorder **Inköp** och tillverkningsorder **Tillverkning** eller **Tillverkningsorder (läsläge)** — med bara läsläget öppnas kortet i läsläge. Samma sak gäller artikelnumret överst, som kräver **Artiklar**. Se [Behörighetsgrupper](/hjalp/system#behorighetsgrupper).
 
 **Material till TO** och **Material till planerad TO** dateras med tillverkningsorderns **startdatum**, alltså färdigdatum minus artikelns ledtid (se **Ledtid (dagar)** ovan) — inte färdigdatumet. Har ordern en planerad dag i [planerade dagar](/hjalp/tillverkning#planerade-dagar) som är låst eller påbörjad, eller ligger senare än så, gäller i stället den dagen. Utan färdigdatum används planens dag, annars saknar raden datum.
@@ -902,6 +903,8 @@ Så läses filen:
 - Text, måttsättning och skrafferingar räknas inte. En binär DXF kan inte läsas, så spara den som DXF i textformat (ASCII).
 
 Väljer du filen från datorn sparas den också under [Filer](#filer) när **Spara filen under Filer** är ikryssad. Rutan är inte ikryssad från början om en fil med samma namn och storlek redan ligger där.
+
+En DXF som ligger under [Filer](#filer) kan du titta på när som helst: klicka på filnamnet så ritar Nav upp den på samma sätt, med area, yttermått, hål och skikt. Där finns också **Ladda ner**.
 
 Fyrkant- och rektangelrörens **Standard** avgör vilka hörnradier som räknas när radiefälten lämnas tomma:
 
