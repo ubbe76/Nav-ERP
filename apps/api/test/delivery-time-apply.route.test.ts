@@ -39,7 +39,7 @@ function buildApp(apply: PlanningService["applyDeliveryTime"]) {
     if (err instanceof ZodError) return reply.code(400).send({ code: "validation-failed" });
     throw err;
   });
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     (req as unknown as { user: { id: string } }).user = { id: USER };
   });

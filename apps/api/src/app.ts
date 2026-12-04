@@ -15,6 +15,7 @@ import { createUserSettingsRepository } from "./modules/auth/repository/user-set
 import { createUserSettingsService } from "./modules/auth/service/user-settings.service.js";
 import { authRoutes, type CredentialThrottles } from "./modules/auth/routes/auth.routes.js";
 import { createLoginThrottle } from "./modules/auth/service/login-throttle.js";
+import { trustProxyFromEnv } from "./modules/auth/service/trust-proxy.js";
 import { createSetupCode } from "./modules/auth/service/setup-code.js";
 import { createPermissionGroupRepository } from "./modules/auth/repository/permission-group.repository.js";
 import { createPermissionGroupService } from "./modules/auth/service/permission-group.service.js";
@@ -232,17 +233,6 @@ import { createQualityRepository } from "./modules/quality/repository/quality.re
 import { createQualityService } from "./modules/quality/service/quality.service.js";
 import { qualityRoutes } from "./modules/quality/routes/quality.routes.js";
 
-// TRUST_PROXY → Fastify's trustProxy: "true", a hop count ("1") or a
-// comma-separated list of proxy addresses/CIDRs. Unset = req.ip is the socket
-// peer (the web container), and the per-IP credential throttle stays off.
-function trustProxyFromEnv(): boolean | number | string {
-  const raw = process.env.TRUST_PROXY?.trim();
-  if (!raw || raw === "false") return false;
-  if (raw === "true") return true;
-  if (/^\d+$/.test(raw)) return Number(raw);
-  return raw;
-}
-
 // External seams a test can replace without touching the network: the
 // Fakturainkorg's AI interpretation (Claude by default) and its e-mail box.
 export interface BuildAppOptions {
@@ -270,6 +260,9 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   app.register(fastifyCors, {
     origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
     credentials: true,
+    // @fastify/cors 11 allows only GET/HEAD/POST unless told otherwise; the
+    // web on its own host (NEXT_PUBLIC_API_URL) also sends PUT/PATCH/DELETE.
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
   });
   // 20MB covers article drawings (PDF/JPEG/PNG); the logo route caps itself
   // at 2MB per request.
@@ -292,7 +285,7 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     ) {
       return reply
         .code(typeof statusCode === "number" ? statusCode : 400)
-        .send({ error: err.message, code: "invalid-request-body" });
+        .send({ error: err instanceof Error ? err.message : "Invalid request", code: "invalid-request-body" });
     }
     // Databasspärren (migration 0095): a write against booked
     // räkenskapsinformation that slipped past the services' own guards.

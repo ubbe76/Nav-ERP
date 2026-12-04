@@ -22,8 +22,14 @@ async function registerAdmin(email: string) {
   expect(res.statusCode).toBe(201);
 }
 
-function login(email: string, password: string, headers: Record<string, string> = {}) {
-  return app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { email, password }, headers });
+function login(email: string, password: string, headers: Record<string, string> = {}, remoteAddress?: string) {
+  return app.inject({
+    method: "POST",
+    url: "/api/v1/auth/login",
+    payload: { email, password },
+    headers,
+    ...(remoteAddress ? { remoteAddress } : {}),
+  });
 }
 
 beforeEach(async () => {
@@ -84,6 +90,26 @@ describe("login throttle", () => {
     expect((await login("admin@example.com", PASSWORD, attacker)).statusCode).toBe(429);
     // Another address is unaffected, and so is the account itself.
     expect((await login("admin@example.com", PASSWORD, { "x-forwarded-for": "198.51.100.2" })).statusCode).toBe(200);
+  });
+
+  // Fastify 5.12 ignores a numeric trustProxy (trust-proxy.ts): "1" must
+  // still mean the proxy's last X-Forwarded-For entry — but only when the
+  // request comes from a local peer (the web container).
+  it("trusts X-Forwarded-For only from a local peer when TRUST_PROXY is a hop count", async () => {
+    process.env.TRUST_PROXY = "1";
+    app = buildApp();
+    await registerAdmin("admin@example.com");
+    const direct = "198.51.100.9";
+
+    // A client reaching the API directly cannot pick a new address per try.
+    for (let i = 0; i < 30; i++) {
+      await login(`spray${i}@example.com`, "fel-lösenord", { "x-forwarded-for": `203.0.113.${i}` }, direct);
+    }
+    expect((await login("admin@example.com", PASSWORD, { "x-forwarded-for": "192.0.2.1" }, direct)).statusCode).toBe(429);
+    // Through the web container (a Docker address) the header is the client.
+    expect(
+      (await login("admin@example.com", PASSWORD, { "x-forwarded-for": "192.0.2.1" }, "172.18.0.4")).statusCode
+    ).toBe(200);
   });
 });
 

@@ -25,7 +25,7 @@ function buildApp(
   settings: Partial<FreightSettingsService> = {}
 ) {
   const app = Fastify();
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     (req as unknown as { user: { id: string } }).user = { id: "u1" };
   });

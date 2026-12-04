@@ -214,7 +214,7 @@ async function planningApp(service: PlanningService) {
     if (err instanceof ZodError) return reply.code(400).send({ error: "Validation failed", code: "validation-failed", issues: err.issues });
     throw err;
   });
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     req.user = { id: user.id } as never;
   });

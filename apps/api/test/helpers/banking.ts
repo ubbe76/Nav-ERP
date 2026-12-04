@@ -307,7 +307,9 @@ export function buildRouteApp<O extends Record<string, unknown>>(
   app.register(fastifyMultipart, { limits: { fileSize: 20 * 1024 * 1024 } });
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof ZodError) return reply.code(400).send({ error: "Validation failed", code: "validation-failed", issues: err.issues });
-    if (isBookkeepingLockViolation(err)) return reply.code(409).send({ error: err.message, code: "bookkeeping-record-locked" });
+    if (isBookkeepingLockViolation(err)) {
+      return reply.code(409).send({ error: err instanceof Error ? err.message : "", code: "bookkeeping-record-locked" });
+    }
     throw err;
   });
   app.addHook("preHandler", async (req) => {
