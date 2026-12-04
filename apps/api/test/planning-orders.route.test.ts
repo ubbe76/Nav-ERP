@@ -19,7 +19,7 @@ function buildApp(create: PlanningService["createOrdersFromProposals"]) {
     throw err;
   });
   // The route reads req.user.id (set by the auth plugin in the real app).
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     // Admin: a manufacture proposal needs Tillverkning (checked in the route).
     (req as unknown as { user: { id: string; role: string } }).user = { id: "user-1", role: "admin" };

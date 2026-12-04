@@ -119,7 +119,7 @@ describe("quote / order confirmation", () => {
     await salesService.updateCustomer(c.id, { showConfigurationPrices: false } as never);
     const user = await makeUser();
     const app = Fastify();
-    app.decorateRequest("user", null);
+    app.decorateRequest("user", undefined);
     app.addHook("preHandler", async (req) => {
       req.user = { id: user.id, email: user.email, name: user.name, role: "admin" } as never;
     });

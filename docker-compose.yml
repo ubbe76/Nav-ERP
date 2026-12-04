@@ -92,8 +92,9 @@ services:
       # Unset by default: the per-IP login throttle stays off, because every
       # request reaches the api from the web container and the
       # X-Forwarded-For it passes on is whatever the client sent. Set it
-      # (Fastify trustProxy; "1" = the proxy's last X-Forwarded-For entry)
-      # only behind a reverse proxy that writes the header itself — see README.
+      # ("1" = the proxy's last X-Forwarded-For entry, trusted only from a
+      # local peer such as the web container — trust-proxy.ts) only behind a
+      # reverse proxy that writes the header itself — see README.
       TRUST_PROXY: ${TRUST_PROXY:-}
       # Empty = a random one-time code for /register, printed in the log.
       SETUP_CODE: ${SETUP_CODE:-}

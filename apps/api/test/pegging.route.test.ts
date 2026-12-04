@@ -36,7 +36,7 @@ function appWith(fake: Partial<PlanningService>, routes: RouteOptions[] = []) {
   app.addHook("onRoute", (route) => {
     routes.push(route);
   });
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     (req as unknown as { user: { id: string } }).user = { id: id() };
   });

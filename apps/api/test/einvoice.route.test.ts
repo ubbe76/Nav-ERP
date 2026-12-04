@@ -30,7 +30,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 
 function routesApp(service: Partial<EinvoiceService>, status: Partial<EinvoiceStatusService> = {}, settings: Partial<EinvoiceSettingsService> = {}) {
   const app = Fastify();
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     (req as unknown as { user: { id: string } }).user = { id: "u1" };
   });

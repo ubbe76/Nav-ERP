@@ -296,7 +296,7 @@ const callsOf = (method: string) => fake.calls.filter((c) => c.method === method
 // The routes with the real services behind them: the error mapping only.
 function routesApp() {
   const app = Fastify();
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     (req as unknown as { user: { id: string } }).user = { id: userId };
   });

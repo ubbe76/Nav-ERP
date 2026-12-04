@@ -333,7 +333,9 @@ POSTGRES_PASSWORD måste sättas i .env — se .env.example
   även en IP-adress efter 30 misslyckade försök över alla konton. Sätt den
   aldrig utan en sådan proxy: då kan klienten själv välja vilken adress den
   ser ut att komma från, och anrop utan rubriken delar på en och samma
-  räknare.
+  räknare. API:t litar bara på rubriken när anropet kommer från en lokal
+  adress (webbcontainern över Docker-nätet, loopback eller ett privat nät) —
+  från någon annan adress räknas den adressen.
 - **`NEXT_PUBLIC_API_URL`** — lämna tom. Webben skickar vidare `/api/v1/*`
   till API-containern över Docker-nätverket, så webbläsaren och externa
   integrationer (även OAuth2-tokenanropet) når API:et genom webbens adress.

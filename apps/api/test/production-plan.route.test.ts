@@ -26,7 +26,7 @@ function buildApp(fake: Fake) {
   });
   // The routes read req.user.id; the bare app has no auth, so a user is set
   // here the way requireAuth would.
-  app.decorateRequest("user", null);
+  app.decorateRequest("user", undefined);
   app.addHook("preHandler", async (req) => {
     (req as unknown as { user: { id: string } }).user = { id: USER };
   });
