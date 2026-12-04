@@ -240,7 +240,7 @@ const cornerRadius = blankSafe(z.coerce.number().nonnegative().max(numericMax(9,
 // Fyrkantrörets standard: empty or EN 10219-2 (the default) is stored as
 // no standard, so a tube has one form whichever way it came in.
 const tubeStandard = z
-  .enum(TUBE_STANDARDS, { errorMap: () => ({ message: "Standarden ska vara en10219, en10210 eller en10305." }) })
+  .enum(TUBE_STANDARDS, { error: "Standarden ska vara en10219, en10210 eller en10305." })
   .nullable()
   .optional();
 

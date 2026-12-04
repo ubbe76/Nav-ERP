@@ -26,53 +26,54 @@ const UNBOUNDED_OK = new Set([
   "orderConfirmationResultSchema",
 ]);
 // Bounded by a refine the walker cannot read: one of 0, 6, 12 or 25 (isVatRate).
-const BOUNDED_BY_REFINE = new Set<z.ZodTypeAny>([shared.vatRateSchema, shared.postingVatRateSchema]);
+const BOUNDED_BY_REFINE = new Set<z.ZodType>([shared.vatRateSchema, shared.postingVatRateSchema]);
 
 type Found = { schema: string; path: string };
 
-function unboundedNumbers(schema: z.ZodTypeAny, name: string, path: string, seen: Set<z.ZodTypeAny>, out: Found[]) {
+// zod 4's internals: every schema has _zod.def with a `type`; a number's
+// .max()/.lt()/.lte() is a "less_than" check (.int() adds a safeint format
+// check, which is NOT the column's bound and does not count).
+type Def = { type: string; checks?: { _zod: { def: { check: string } } }[] } & Record<string, unknown>;
+const defOf = (schema: z.ZodType) => (schema as unknown as { _zod: { def: Def } })._zod.def;
+
+function unboundedNumbers(schema: z.ZodType, name: string, path: string, seen: Set<z.ZodType>, out: Found[]) {
   if (seen.has(schema) || BOUNDED_BY_REFINE.has(schema)) return;
   seen.add(schema);
-  const def = schema._def as { typeName?: string } & Record<string, unknown>;
-  switch (def.typeName) {
-    case "ZodNumber": {
-      const checks = (def.checks as { kind: string }[]) ?? [];
-      if (!checks.some((c) => c.kind === "max")) out.push({ schema: name, path: path || "(root)" });
+  const def = defOf(schema);
+  switch (def.type) {
+    case "number": {
+      if (!(def.checks ?? []).some((c) => c._zod.def.check === "less_than")) out.push({ schema: name, path: path || "(root)" });
       return;
     }
-    case "ZodObject":
-      for (const [key, value] of Object.entries((schema as z.AnyZodObject).shape)) {
-        unboundedNumbers(value as z.ZodTypeAny, name, path ? `${path}.${key}` : key, seen, out);
+    case "object":
+      for (const [key, value] of Object.entries(def.shape as Record<string, z.ZodType>)) {
+        unboundedNumbers(value, name, path ? `${path}.${key}` : key, seen, out);
       }
       return;
-    case "ZodArray":
-      return unboundedNumbers(def.type as z.ZodTypeAny, name, `${path}[]`, seen, out);
-    case "ZodOptional":
-    case "ZodNullable":
-    case "ZodDefault":
-    case "ZodCatch":
-    case "ZodReadonly":
-      return unboundedNumbers(def.innerType as z.ZodTypeAny, name, path, seen, out);
-    case "ZodBranded":
-      return unboundedNumbers(def.type as z.ZodTypeAny, name, path, seen, out);
-    case "ZodEffects":
-      return unboundedNumbers(def.schema as z.ZodTypeAny, name, path, seen, out);
-    case "ZodPipeline":
-      unboundedNumbers(def.in as z.ZodTypeAny, name, path, seen, out);
-      return unboundedNumbers(def.out as z.ZodTypeAny, name, path, seen, out);
-    case "ZodUnion":
-    case "ZodDiscriminatedUnion": {
-      const options = def.options as z.ZodTypeAny[] | Map<unknown, z.ZodTypeAny>;
-      for (const option of Array.isArray(options) ? options : options.values()) unboundedNumbers(option, name, path, seen, out);
+    case "array":
+      return unboundedNumbers(def.element as z.ZodType, name, `${path}[]`, seen, out);
+    case "optional":
+    case "nullable":
+    case "default":
+    case "prefault":
+    case "catch":
+    case "readonly":
+    case "nonoptional":
+      return unboundedNumbers(def.innerType as z.ZodType, name, path, seen, out);
+    case "pipe":
+      unboundedNumbers(def.in as z.ZodType, name, path, seen, out);
+      return unboundedNumbers(def.out as z.ZodType, name, path, seen, out);
+    case "union":
+      for (const option of def.options as z.ZodType[]) unboundedNumbers(option, name, path, seen, out);
       return;
-    }
-    case "ZodIntersection":
-      unboundedNumbers(def.left as z.ZodTypeAny, name, path, seen, out);
-      return unboundedNumbers(def.right as z.ZodTypeAny, name, path, seen, out);
-    case "ZodRecord":
-      return unboundedNumbers(def.valueType as z.ZodTypeAny, name, `${path}{}`, seen, out);
-    case "ZodTuple":
-      (def.items as z.ZodTypeAny[]).forEach((item, i) => unboundedNumbers(item, name, `${path}[${i}]`, seen, out));
+    case "intersection":
+      unboundedNumbers(def.left as z.ZodType, name, path, seen, out);
+      return unboundedNumbers(def.right as z.ZodType, name, path, seen, out);
+    case "record":
+      return unboundedNumbers(def.valueType as z.ZodType, name, `${path}{}`, seen, out);
+    case "tuple":
+      (def.items as z.ZodType[]).forEach((item, i) => unboundedNumbers(item, name, `${path}[${i}]`, seen, out));
+      if (def.rest) unboundedNumbers(def.rest as z.ZodType, name, `${path}[…]`, seen, out);
       return;
     default:
       return;

@@ -8,8 +8,8 @@ import { businessDateSchema } from "./business-date.js";
 // "false" into true.
 const blockedFilterParam = z
   .enum(["true", "false"])
-  .optional()
-  .transform((value) => (value === undefined ? undefined : value === "true"));
+  .transform((value) => value === "true")
+  .optional();
 
 // articleIds: the Utleverans page asks for the locations (with balances) of
 // every article on the order in ONE call — `?articleIds=<uuid>,<uuid>`.

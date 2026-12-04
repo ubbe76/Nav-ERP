@@ -59,8 +59,8 @@ describe("postingVatRateSchema", () => {
 });
 
 describe("createPostingRuleSchema", () => {
-  const articleGroupId = "11111111-1111-1111-1111-111111111111";
-  const accountId = "22222222-2222-2222-2222-222222222222";
+  const articleGroupId = "11111111-1111-4111-8111-111111111111";
+  const accountId = "22222222-2222-4222-8222-222222222222";
 
   it("defaults vatCodeId/accounts to null (the group's Alla momskoder rule) when only one account is set", () => {
     const parsed = createPostingRuleSchema.parse({ articleGroupId, revenueAccountId: accountId });
@@ -99,7 +99,7 @@ describe("createPostingRuleSchema", () => {
 });
 
 describe("updatePostingRuleSchema", () => {
-  const accountId = "22222222-2222-2222-2222-222222222222";
+  const accountId = "22222222-2222-4222-8222-222222222222";
 
   it("rejects an empty patch", () => {
     expect(() => updatePostingRuleSchema.parse({})).toThrow();

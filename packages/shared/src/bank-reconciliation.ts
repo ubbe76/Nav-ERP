@@ -51,8 +51,8 @@ const draftColumn = z
   .string()
   .trim()
   .max(100)
-  .optional()
-  .transform((v) => (v === "" ? undefined : v));
+  .transform((v) => (v === "" ? undefined : v))
+  .optional();
 export const bankCsvMappingDraftSchema = bankCsvMappingSchema.extend({
   dateColumn: draftColumn,
   amountColumn: draftColumn,

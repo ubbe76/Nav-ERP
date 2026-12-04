@@ -333,7 +333,7 @@ export type UpdateArticleInput = z.infer<typeof updateArticleSchema>;
 // Inline editing in the article register: Benämning, Typ, Grupp and
 // Standardenhet only, 1–500 rows per request. Field validators are the ones
 // updateArticleSchema uses; each row is strict and needs at least one field.
-const updateArticleFields = updateArticleSchema.innerType().shape;
+const updateArticleFields = updateArticleSchema.shape;
 export const batchUpdateArticleRowSchema = z
   .object({
     id: z.string().uuid(),

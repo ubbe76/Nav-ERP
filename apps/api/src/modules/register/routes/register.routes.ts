@@ -65,7 +65,7 @@ export async function registerRoutes(app: FastifyInstance, opts: { service: Regi
   function register<TInput>(
     path: string,
     entries: RegisterEntries<TInput>,
-    schemas: { create: z.ZodType<TInput, z.ZodTypeDef, unknown>; update: z.ZodType<TInput, z.ZodTypeDef, unknown> },
+    schemas: { create: z.ZodType<TInput, unknown>; update: z.ZodType<TInput, unknown> },
     write?: { config: { access: AccessRule } },
     read?: { config: { access: AccessRule } }
   ) {
