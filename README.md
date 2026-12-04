@@ -603,7 +603,8 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   (AISI 304, SS 2333 …), sökbara överallt där material väljs;
   artikelns **form och mått** (plåt, stång, rör — fyrkantrör efter KKR,
   VKR eller precisionsrör — eller balk med katalogens vikt per meter)
-  ger teoretisk och verklig vikt, och inköpsraden visar vikten och
+  ger teoretisk och verklig vikt; en **plåtdetalj** får sin area ur den
+  utbredda plåtens **DXF-fil**, och inköpsraden visar vikten och
   **priset per kg**
 - **Inköp** — leverantörer med leverantörskort (flikar Allmänt /
   Villkor & frakt / Kontakter: adress med postnummer/postort,

@@ -40,6 +40,7 @@ import {
   ArticleHasStockError,
   ArticleFileNotFoundError,
   DrawingFileNotLooseError,
+  DrawingRevisionFileTypeError,
   ArticleGroupNotFoundError,
   ArticleRevisionNotFoundError,
   ArticleUnitInUseError,
@@ -385,6 +386,7 @@ export async function articleRoutes(app: FastifyInstance, opts: { service: Artic
       if (err instanceof ArticleNotFoundError) return reply.code(404).send(errorBody(err));
       if (err instanceof ArticleRevisionNotFoundError) return reply.code(404).send(errorBody(err));
       if (err instanceof InvalidFileTypeError) return reply.code(400).send(errorBody(err));
+      if (err instanceof DrawingRevisionFileTypeError) return reply.code(400).send(errorBody(err));
       throw err;
     }
   });
@@ -422,6 +424,7 @@ export async function articleRoutes(app: FastifyInstance, opts: { service: Artic
     if (err instanceof DuplicateDrawingNumberError) return reply.code(409).send(errorBody(err));
     if (err instanceof ArticleFileNotFoundError) return reply.code(404).send(errorBody(err));
     if (err instanceof DrawingFileNotLooseError) return reply.code(409).send(errorBody(err));
+    if (err instanceof DrawingRevisionFileTypeError) return reply.code(400).send(errorBody(err));
     throw err;
   };
 

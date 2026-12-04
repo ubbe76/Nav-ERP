@@ -76,7 +76,7 @@ Varje fil har `paths:` i sin frontmatter och läses bara in när du läser en fi
 | Fil | Innehåll |
 |---|---|
 | `article.md` | artikelkortet, typer, nummerserier, kopiera, artikelfiler |
-| `material.md` | material och densitet (fysisk/handel, leverantörens), Navs materiallista (ersatte FreeCAD 0244) och Återställ, viktfunktionerna och rörstandardernas hörnradier (EN 10219-2, EN 10210-2, EN 10305-5), Vikt per meter (som teoretisk vikt), material och form på artikeln, inköpsraden i kg, andra beteckningar (AISI, SS, UNS …) och Navs startlista |
+| `material.md` | material och densitet (fysisk/handel, leverantörens), Navs materiallista (ersatte FreeCAD 0244) och Återställ, viktfunktionerna och rörstandardernas hörnradier (EN 10219-2, EN 10210-2, EN 10305-5), Vikt per meter (som teoretisk vikt), material och form på artikeln, plåtdetalj och Läs in DXF, inköpsraden i kg, andra beteckningar (AISI, SS, UNS …) och Navs startlista |
 | `stock.md` | lagerplatser, resolvern, flytt, tomma platser, kostnad på lagerraden |
 | `purchase.md` | förfrågan, IO, inleverans och ångra, leverantörskatalog, staffel, leverantörsfaktura |
 | `invoice-scan.md` | fakturaskanning: Fakturainkorgen, regeltolkning, konvertering till LF-utkast, inlärning, IO-matchning, AI-tolkning, e-postlådan |

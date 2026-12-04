@@ -209,6 +209,21 @@ describe("article-profile-cells — in step with the article card", () => {
     expect(profileCells(null)).toEqual({ shape: null, dimensions: {}, standard: null });
   });
 
+  it("reads and writes a plåtdetalj: thickness and area, the area past the dimensions' bound", () => {
+    const built = profileFromCells("sheet_part", { thickness: "3", area: "2 345 678,9" });
+    expect(built).toEqual({ profile: { shape: "sheet_part", thickness: 3, area: 2345678.9 }, errors: [], warnings: [] });
+    expect(profileCells(built.profile)).toEqual({ shape: "Plåtdetalj", dimensions: { thickness: 3, area: 2345678.9 }, standard: null });
+    expect(profileFromCells("sheet_part", { thickness: "3" }).errors).toEqual(["Formen Plåtdetalj kräver Form: area (mm²)"]);
+    expect(profileFromCells("sheet_part", { thickness: "3", area: "1", length: "6000" }).warnings).toEqual([
+      "Form: längd (mm) används inte av formen Plåtdetalj och ignoreras",
+    ]);
+    expect(profileFromCells("sheet_part", { thickness: "3", area: "99999999999" }).errors).toEqual([
+      "Form: area (mm²) är för stort (max 9999999999.99)",
+    ]);
+    expect(parseProfileShapeCell("plåtdetalj")).toBe("sheet_part");
+    expect(parseProfileShapeCell("Laserdetalj")).toBe("sheet_part");
+  });
+
   it("names a material by its benämning, its number when the benämning is shared, and not at all when neither is its own", () => {
     const list: ImportMaterial[] = [
       { id: "a", name: "Stål", materialNumber: "1.0038", designations: [], active: true },
@@ -486,7 +501,7 @@ describe("planArticleImport — Vikt per meter, Material and Form", () => {
       fakeDeps()
     );
     expect(plan.rows[0]!.errors).toEqual([
-      'Okänd form: "Triangel" (Plåt, Plattstång, Rundstång, Fyrkantstång, Sexkantstång, Rundrör, Fyrkant-/rektangelrör, Balk/standardprofil)',
+      'Okänd form: "Triangel" (Plåt, Plåtdetalj, Plattstång, Rundstång, Fyrkantstång, Sexkantstång, Rundrör, Fyrkant-/rektangelrör, Balk/standardprofil)',
     ]);
     expect(plan.rows[1]!.errors).toEqual(["Formen Rundrör kräver Form: godstjocklek (mm)"]);
     expect(plan.rows[2]!.errors).toHaveLength(1);

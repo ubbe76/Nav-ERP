@@ -21,6 +21,7 @@ import {
 const SAMPLE: Record<string, string> = {
   thickness: "2",
   width: "50",
+  area: "12345.67",
   height: "30",
   diameter: "20",
   side: "25",

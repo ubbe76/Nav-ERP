@@ -55,6 +55,7 @@ import { documentLanguageOf, localized } from "@navet/shared";
 import { documentTexts } from "../../mail/service/document-texts.js";
 import { extraDescriptionFor, formatBatchLabel, formatSerialInfo } from "../../mail/service/document-pdf.js";
 import { appendFilesToPdf, mergePdfs } from "../../mail/service/pdf-merge.js";
+import { isPrintableFile } from "../../article/repository/drawing-files.js";
 import { ArticleNotFoundError, assertOrderableArticle, type ArticleFileReader, type ArticleUnitReader } from "../../article/service/article.service.js";
 import type { MaterialRow, OperationRowView } from "../repository/order-edit.js";
 import { cancelOrderInTx, unlinkSalesRowsInTx } from "../repository/order-follow-up.js";
@@ -2731,7 +2732,9 @@ export function createManufacturingService(
           }),
       });
 
-      const content = await appendFilesToPdf(base, drawings);
+      // Only what a page can show (a DXF rides along to the laser, not here).
+      const printable = drawings.filter(isPrintableFile);
+      const content = await appendFilesToPdf(base, printable);
       return { filename: `${order.orderNumber}.pdf`, content };
     },
 

@@ -305,6 +305,10 @@ describe("weight mirror (apps/web/lib/weight.ts)", () => {
     { shape: "standard_profile", length: 12000 },
     { shape: "standard_profile" },
     { shape: "sheet", thickness: 0, width: 1000 },
+    // Plåtdetalj (Läs in DXF): area × thickness, never the kg/m.
+    { shape: "sheet_part", thickness: 3, area: 9285.84 },
+    { shape: "sheet_part", thickness: 1.5, area: 2_000_000 },
+    { shape: "sheet_part", thickness: 3, area: 0 },
   ];
 
   it("has the same shapes and weighs the article's form the same way", () => {
@@ -339,5 +343,8 @@ describe("weight mirror (apps/web/lib/weight.ts)", () => {
         }
       }
     for (const unit of ["kg", "KG", " g ", "t", "ton", "st", "m", "förp", ""]) expect(webWeight.isMassUnit(unit)).toBe(shared.isMassUnit(unit));
+    for (const shape of shared.ARTICLE_PROFILE_SHAPES) expect(webWeight.kgPerMeterApplies(shape)).toBe(shared.kgPerMeterApplies(shape));
+    for (const profile of profiles)
+      expect(outcome(() => webWeight.checkArticleProfile(profile))).toEqual(outcome(() => shared.checkArticleProfile(profile)));
   });
 });

@@ -232,14 +232,42 @@ export class DrawingFileNotLooseError extends Error {
 
 export class InvalidFileTypeError extends Error {
   constructor(contentType: string) {
-    super(`Unsupported file type "${contentType}" — only PDF, JPEG and PNG are allowed`);
+    super(`Unsupported file type "${contentType}" — only PDF, JPEG, PNG and DXF are allowed`);
     this.name = "InvalidFileTypeError";
+  }
+}
+
+// A drawing revision's file is a drawing: PDF, JPEG or PNG, never a DXF.
+export class DrawingRevisionFileTypeError extends Error {
+  constructor() {
+    super("A drawing revision's file must be a PDF, JPEG or PNG — a DXF stays a loose file");
+    this.name = "DrawingRevisionFileTypeError";
   }
 }
 
 // Drawings are PDF/JPEG/PNG: the formats the printout/merge step can render.
 export const ALLOWED_FILE_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+// A loose file may also be a DXF (Plåtdetalj, 2026-12-04): the flat pattern
+// the card reads its area from and a laser supplier cuts by. It rides along
+// in the mails like any loose file (and to the lego supplier), but never in
+// the TO printout or the terminal, and it is never a drawing revision's file.
+// Stored under this type whatever the browser called it.
+export const DXF_CONTENT_TYPE = "application/dxf";
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+// The type an uploaded file is stored as, or null when it is not allowed.
+// A DXF is known by its name and its first bytes (browsers send anything
+// from image/vnd.dxf to application/octet-stream for it): an ASCII DXF
+// begins with group code 0 (or a 999 comment), a binary one with its
+// sentinel.
+export function articleFileContentType(filename: string, contentType: string, data: Buffer): string | null {
+  if (/\.dxf$/i.test(filename.trim())) {
+    const head = data.subarray(0, 64).toString("latin1");
+    const looksLikeDxf = head.startsWith("AutoCAD Binary DXF") || /^\s*(0|999)\s*\r?\n/.test(head);
+    return looksLikeDxf ? DXF_CONTENT_TYPE : null;
+  }
+  return (ALLOWED_FILE_TYPES as readonly string[]).includes(contentType) ? contentType : null;
+}
 
 // Narrow reader for cross-module use: order rows entered in an alternative
 // unit resolve their factor snapshot here — same pattern as
@@ -1156,16 +1184,16 @@ export function createArticleService(
       drawingRevisionId: string | null = null
     ) {
       if (!(await repo.findById(articleId))) throw new ArticleNotFoundError(articleId);
-      if (!(ALLOWED_FILE_TYPES as readonly string[]).includes(file.contentType)) {
-        throw new InvalidFileTypeError(file.contentType);
-      }
+      const contentType = articleFileContentType(file.filename, file.contentType, file.data);
+      if (contentType === null) throw new InvalidFileTypeError(file.contentType);
       if (drawingRevisionId && !(await repo.findArticleDrawingRevision(articleId, drawingRevisionId))) {
         throw new ArticleRevisionNotFoundError(drawingRevisionId);
       }
+      if (drawingRevisionId && contentType === DXF_CONTENT_TYPE) throw new DrawingRevisionFileTypeError();
       return repo.addFile({
         articleId,
         filename: file.filename,
-        contentType: file.contentType,
+        contentType,
         sizeBytes: file.data.length,
         data: file.data,
         drawingRevisionId,
@@ -1179,6 +1207,7 @@ export function createArticleService(
       const result = await repo.linkFileToDrawingRevision(articleId, revisionId, fileId);
       if (result.kind === "not-found") throw new ArticleFileNotFoundError(fileId);
       if (result.kind === "not-loose") throw new DrawingFileNotLooseError(fileId);
+      if (result.kind === "not-drawing") throw new DrawingRevisionFileTypeError();
     },
 
     async drawingFilesWithData(ref: DrawingFileRef) {

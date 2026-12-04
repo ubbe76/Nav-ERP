@@ -101,7 +101,7 @@ Grunduppgifterna är grupperade i sektioner:
 
 - **Identitet** — artikelnummer, typ, benämning, **Extra benämning** (flerradig fritext, max 2 000 tecken), **Varugrupp**, den skrivskyddade **Momssats** som följer varugruppen, **Artikelkod**, fantomflagga, **Ytbehandling** och **Färg** (fria textfält, max 200 tecken), **Streckkod (EAN)** och aktiv/inaktiv. Streckkoden är tillverkarens kod på förpackningen (EAN/GTIN, 8, 12, 13 eller 14 siffror med rätt kontrollsiffra) och gör att varan hittas när den skannas, se [Skanna](/hjalp/lager#skanna). Samma kod kan bara finnas på en artikel. En kod jämförs som GTIN: en UPC-A-kod med 12 siffror och samma kod som EAN-13 med en inledande nolla (och som GTIN-14 med nollor framför) är samma kod — vid skanning hittas artikeln i vilken form koden än läses, och en annan artikel kan inte få samma kod i en annan form. Koden sparas som du skriver den. Fältet kan också fyllas i med artikelimportens kolumn **EAN**.
 - **Enheter** — grundenhet och inköpsenhet. Försäljningsenheten ställs in på fliken [Försäljning](#fliken-forsaljning).
-- **Material och form** — vilket **Material** artikeln är gjord av, dess **Form** (plåt, stång, rör eller balk) med måtten i millimeter, och **Vikt per meter (kg/m)** — katalogens vikt per meter, som är den enda vikten för balk och standardprofiler (HEA, IPE, UPE, L-profil …) och för andra former gäller i stället för den teoretiska vikt Nav räknar ur formen. Nav räknar fram artikelns teoretiska och verkliga vikt ur dem, se [Material och form på artikeln](#material-och-form-pa-artikeln).
+- **Material och form** — vilket **Material** artikeln är gjord av, dess **Form** (plåt, plåtdetalj, stång, rör eller balk) med måtten i millimeter, och **Vikt per meter (kg/m)** — katalogens vikt per meter, som är den enda vikten för balk och standardprofiler (HEA, IPE, UPE, L-profil …) och för andra former gäller i stället för den teoretiska vikt Nav räknar ur formen. Nav räknar fram artikelns teoretiska och verkliga vikt ur dem, se [Material och form på artikeln](#material-och-form-pa-artikeln).
 - **Vikt & mått** — **Vikt (kg)** per grundenhet och måtten **Längd**, **Bredd** och **Höjd** i millimeter (nettovikt och yttermått, för volym och transport).
 - **Förpackning** — **Antal per kolli** (i artikelns grundenhet, t.ex. 48 st per pall) och **Kollityp** som väljs ur kollityp-registret under [Grunddata](/hjalp/grunddata) (t.ex. EUR-pall). Används för kolliförslaget vid transportbokning (se punkten **Frakt** nedan).
 - **Frakt** — styr hur artikeln blir kollin på en [försändelse](/hjalp/forsaljning#frakt). Fraktsättet härleds och visas som text överst i sektionen: **Förpackning** när både kollityp och **Antal per kolli** är ifyllda, annars **Egna mått** när artikelns mått finns, annars **Inget fraktsätt** (vikten hamnar då på en rad av typen Övrigt). Fälten är **Kolliart (egna mått)** (Paket eller Pall), **Pallplatser** (ger **Flakmeter** = pallplatser × 0,4 när Flakmeter är tomt), **Flakmeter** och **Stapelbar**.
@@ -557,9 +557,10 @@ Med systeminställningen **Visa revisioner på dokument** (se [System](/hjalp/sy
 
 Ritningar och andra dokument som hör till artikeln. Välj fil med filväljaren så laddas den upp direkt; klicka på filnamnet för att öppna den och **Ta bort** för att koppla bort den. Kolumnen **Ritning** visar vilken ritningsrevision en fil hör till, t.ex. *R-1001 rev 2 · gällande* eller *· äldre* (se [Revisioner](#revisioner)); en fil utan ritning hör till artikeln i stort.
 
-- Tillåtna format: **PDF, JPEG och PNG**, max **20 MB** per fil.
+- Tillåtna format: **PDF, JPEG, PNG och DXF**, max **20 MB** per fil.
 - Filerna följer automatiskt med när tillverkningsordern skrivs ut (se [Tillverkning](/hjalp/tillverkning#skriv-ut-to)) — PDF:er läggs som extra sidor, bilder som en sida var. En fil som hör till en äldre ritningsrevision följer inte med.
 - När en förfrågan, inköpsorder, offert eller orderbekräftelse mejlas kan artiklarnas ritningar bifogas (se [Inköp](/hjalp/inkop) och [Försäljning](/hjalp/forsaljning)).
+- En **DXF**, till exempel den utbredda plåten för en [plåtdetalj](#platdetalj-och-dxf), bifogas i mejlen och skickas till legoleverantören som de andra filerna. Den skrivs däremot inte ut med tillverkningsordern och visas inte i terminalen, och den kan inte vara en ritningsrevisions fil.
 
 ## Kopierat
 
@@ -868,6 +869,7 @@ Under **Material och form** på artikelkortets flik [Allmänt](#allmant) väljer
 | Form | Mått (mm) |
 |---|---|
 | Plåt | **Tjocklek**, **Bredd**, **Längd** |
+| Plåtdetalj | **Tjocklek**, **Area (mm²)** — arean utan hål, som **Läs in DXF** räknar ut, se [Plåtdetalj och DXF](#platdetalj-och-dxf) |
 | Plattstång | **Bredd**, **Tjocklek**, **Längd per styck** |
 | Rundstång | **Diameter**, **Längd per styck** |
 | Fyrkantstång | **Sida**, **Längd per styck** |
@@ -877,6 +879,29 @@ Under **Material och form** på artikelkortets flik [Allmänt](#allmant) väljer
 | Balk/standardprofil | **Längd per styck** — vikten är **Vikt per meter (kg/m)** |
 
 Längden kan lämnas tom när artikeln säljs per meter, per m² eller per kg.
+
+#### Plåtdetalj och DXF
+
+En **Plåtdetalj** är en detalj som skärs ur plåt, till exempel en laserskuren konsol. Formen har bara **Tjocklek** och **Area (mm²)**, som är den utbredda plåtens yta utan hål. Vikten per styck är arean × tjockleken × densiteten, och vikten per m² är tjockleken × densiteten. En plåtdetalj har ingen **Vikt per meter (kg/m)**.
+
+**Läs in DXF…** räknar ut arean ur DXF-filen med den utbredda plåten:
+
+1. Välj **Plåtdetalj** som **Form** och klicka på **Läs in DXF…**.
+2. Välj filen med **Välj DXF-fil…**, eller välj en DXF som redan ligger under [Filer](#filer).
+3. Nav ritar upp konturen den hittat och visar **Area utan hål**, **Yttermått** och antalet **Hål**. Kontrollera att bilden och yttermåtten stämmer.
+4. **Använd arean** skriver arean i fältet **Area (mm²)**. Den sparas med **Spara**.
+
+Så läses filen:
+
+- Linjer, bågar, cirklar, ellipser, polylinjer och splines kopplas ihop till slutna konturer. Den yttersta konturen är detaljen, och konturerna inuti den är hål. Bågar räknas exakt.
+- Öppna linjer räknas inte, till exempel bockningslinjer och märkning. Går en öppen linje utanför detaljen visas en varning, eftersom ytterkonturen då troligen inte är sluten.
+- Ändpunkter som ligger närmare varandra än 0,01 mm räknas som samma punkt.
+- Har filen flera skikt kan du välja vilka som räknas. Dolda skikt och skikt vars namn liknar bockningslinjer, märkning, text eller mått (BEND, MARK, TEXT, DIM, bock, mått …) är avbockade från början, så att en graverad bokstav inte räknas som ett hål.
+- Anger filen ingen enhet läses den som mm, och du kan välja cm, m eller tum i stället. Yttermåtten visar direkt om enheten är fel.
+- Har filen flera detaljer väljs den största. Du väljer en annan i listan **Detalj** eller genom att klicka på den i bilden.
+- Text, måttsättning och skrafferingar räknas inte. En binär DXF kan inte läsas, så spara den som DXF i textformat (ASCII).
+
+Väljer du filen från datorn sparas den också under [Filer](#filer) när **Spara filen under Filer** är ikryssad. Rutan är inte ikryssad från början om en fil med samma namn och storlek redan ligger där.
 
 Fyrkant- och rektangelrörens **Standard** avgör vilka hörnradier som räknas när radiefälten lämnas tomma:
 
@@ -914,7 +939,7 @@ Medan du skriver räknar Nav fram:
 
 Ett tomt **Vikt per meter (kg/m)** visar den teoretiska vikten per meter som Nav räknar ur formen, till exempel 21,385 för ett KKR 120 × 80 × 8 i konstruktionsstål. Siffran sparas inte utan följer material, standard och mått. Skriver du i stället leverantörens tabellvärde, till exempel 21,4, gäller det som teoretisk vikt — på artikeln och på [inköpsraden](/hjalp/inkop#teoretisk-vikt-och-pris-per-kg), där leverantören fakturerar efter sin tabell. Den verkliga vikten räknas fortfarande med den fysiska densiteten, och utan material visas bara den teoretiska vikten. Skiljer sig den inskrivna siffran mer än 5 % från den som räknas ur formen visas en upplysning under fälten, till exempel om ett mått har ändrats efter att siffran skrevs. Upplysningen hindrar inte att du sparar.
 
-Vikten visas per meter (plåt per m²) och, när längden är ifylld, per styck. Ett rundrör 60,3 × 3,2 i kolstål väger till exempel 4,506 kg/m teoretiskt. Raden **Verklig vikt per** grundenhet visar vad en grundenhet väger — per meter när grundenheten är **m**, per m² när den är **m2**, per styck när den är **st** — och **Använd som vikt** skriver den i **Vikt (kg)** under Vikt & mått, som sparas med **Spara**. Med andra grundenheter (förp, l …) räknas ingen vikt per enhet. Vikterna sparas inte på artikeln utan räknas om varje gång, så en ändrad densitet i registret syns direkt. Saknas mått som formen behöver, eller är måtten omöjliga (en godstjocklek över halva diametern), säger Nav det och sparar inte förrän det är rättat.
+Vikten visas per meter (plåt och plåtdetalj per m²) och, när längden är ifylld, per styck — en plåtdetalj alltid per styck. Ett rundrör 60,3 × 3,2 i kolstål väger till exempel 4,506 kg/m teoretiskt. Raden **Verklig vikt per** grundenhet visar vad en grundenhet väger — per meter när grundenheten är **m**, per m² när den är **m2**, per styck när den är **st** — och **Använd som vikt** skriver den i **Vikt (kg)** under Vikt & mått, som sparas med **Spara**. Med andra grundenheter (förp, l …) räknas ingen vikt per enhet. Vikterna sparas inte på artikeln utan räknas om varje gång, så en ändrad densitet i registret syns direkt. Saknas mått som formen behöver, eller är måtten omöjliga (en godstjocklek över halva diametern), säger Nav det och sparar inte förrän det är rättat.
 
 **Kopiera från** → **Information** tar med material och form.
 

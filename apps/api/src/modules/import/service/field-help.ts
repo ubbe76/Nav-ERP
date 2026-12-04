@@ -128,7 +128,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       required: false,
       header: "Form",
       description:
-        "Artikelns form: Plåt, Plattstång, Rundstång, Fyrkantstång, Sexkantstång, Rundrör, Fyrkant-/rektangelrör eller Balk/standardprofil. Formen läses tillsammans med radens Form-mått och ersätter den sparade formen i sin helhet — ett mått som formen kräver måste vara ifyllt, och ett tomt valfritt mått tas bort. Tom cell lämnar formen och måtten orörda.",
+        "Artikelns form: Plåt, Plåtdetalj, Plattstång, Rundstång, Fyrkantstång, Sexkantstång, Rundrör, Fyrkant-/rektangelrör eller Balk/standardprofil. Formen läses tillsammans med radens Form-mått och ersätter den sparade formen i sin helhet — ett mått som formen kräver måste vara ifyllt, och ett tomt valfritt mått tas bort. Tom cell lämnar formen och måtten orörda.",
       example: "Fyrkant-/rektangelrör",
     },
     {
@@ -136,7 +136,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Form: tjocklek (mm)",
       required: false,
       header: "Form: tjocklek (mm)",
-      description: `Plåtens eller plattstångens tjocklek, i millimeter, ${DECIMAL}. Läses bara när Form är ifylld på raden; ett mått som formen inte har ignoreras med en varning.`,
+      description: `Tjockleken på plåt, plåtdetalj och plattstång, i millimeter, ${DECIMAL}. Läses bara när Form är ifylld på raden; ett mått som formen inte har ignoreras med en varning.`,
       example: "2",
     },
     {
@@ -146,6 +146,14 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       header: "Form: bredd (mm)",
       description: `Bredden på plåt, plattstång och fyrkant-/rektangelrör, i millimeter, ${DECIMAL}. Läses bara när Form är ifylld på raden; ett mått som formen inte har ignoreras med en varning.`,
       example: "40",
+    },
+    {
+      field: "profileArea",
+      label: "Form: area (mm²)",
+      required: false,
+      header: "Form: area (mm²)",
+      description: `Plåtdetaljens area utan hål, i kvadratmillimeter, ${DECIMAL} — den utbredda plåtens yta, som artikelkortets Läs in DXF räknar fram. Vikten per styck är arean × tjockleken × densiteten. Läses bara när Form är ifylld på raden; ett mått som formen inte har ignoreras med en varning.`,
+      example: "12345,67",
     },
     {
       field: "profileHeight",
@@ -225,7 +233,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Form: längd (mm)",
       required: false,
       header: "Form: längd (mm)",
-      description: `Längden per styck (plåtens längd) för alla former, valfri — tom cell betyder att artikeln säljs per meter, m² eller kg, i millimeter, ${DECIMAL}. Läses bara när Form är ifylld på raden; ett mått som formen inte har ignoreras med en varning.`,
+      description: `Längden per styck (plåtens längd) för alla former utom plåtdetalj, valfri — tom cell betyder att artikeln säljs per meter, m² eller kg, i millimeter, ${DECIMAL}. Läses bara när Form är ifylld på raden; ett mått som formen inte har ignoreras med en varning.`,
       example: "6000",
     },
     {

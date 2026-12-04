@@ -962,13 +962,15 @@ export function createArticleRepository(db: Db) {
     async linkFileToDrawingRevision(articleId: string, drawingRevisionId: string, fileId: string) {
       return db.transaction(async (tx) => {
         const [file] = await tx
-          .select({ id: articleFiles.id, drawingRevisionId: articleFiles.drawingRevisionId })
+          .select({ id: articleFiles.id, drawingRevisionId: articleFiles.drawingRevisionId, contentType: articleFiles.contentType })
           .from(articleFiles)
           .where(and(eq(articleFiles.id, fileId), eq(articleFiles.articleId, articleId)))
           .for("update");
         if (!file) return { kind: "not-found" as const };
         if (file.drawingRevisionId === drawingRevisionId) return { kind: "linked" as const };
         if (file.drawingRevisionId !== null) return { kind: "not-loose" as const };
+        // A revision's file is a drawing (article.service.ts DXF_CONTENT_TYPE).
+        if (file.contentType === "application/dxf") return { kind: "not-drawing" as const };
         await tx.delete(articleFiles).where(eq(articleFiles.drawingRevisionId, drawingRevisionId));
         await tx.update(articleFiles).set({ drawingRevisionId }).where(eq(articleFiles.id, fileId));
         return { kind: "linked" as const };

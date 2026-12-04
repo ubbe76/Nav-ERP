@@ -96,7 +96,8 @@ const MESSAGES: Record<string, MessageEntry> = {
   "attestation-not-found": "Ingen attestering hittades.",
   "article-not-found": "Artikeln hittades inte.",
   "duplicate-article-barcode": "En annan artikel har redan den streckkoden (EAN).",
-  "invalid-file-type": "Filen måste vara en PDF, JPEG eller PNG.",
+  "invalid-file-type": "Filen måste vara en PDF, JPEG, PNG eller DXF.",
+  "drawing-revision-file-type": "En ritningsrevisions fil ska vara en PDF, JPEG eller PNG — lägg DXF-filen under Filer.",
   // Företagsinfo's logo upload.
   "logo-file-missing": "Välj en bildfil att ladda upp.",
   "invalid-logo-file-type": "Logotypen måste vara en bild (PNG, JPEG …).",
