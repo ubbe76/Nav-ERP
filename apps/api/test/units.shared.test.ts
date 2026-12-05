@@ -8,6 +8,7 @@ import {
   secondsPerUnitToMinutesPerUnit,
   enteredBasePrice,
   enteredBaseQuantity,
+  enteredRestQuantity,
   toBasePrice,
   toBaseQuantity,
   toUnitPrice,
@@ -41,6 +42,21 @@ describe("unit conversion helpers", () => {
     expect(enteredBasePrice(49.1667, 5, 245.8333)).toBe(245.8333);
     expect(enteredBasePrice(50, 5, 245.8333)).toBe(250);
     expect(enteredBaseQuantity(7, null, 7)).toBe(7);
+  });
+
+  it("receives or delivers exactly the rest when the entry is the rest as shown (IO-1024)", () => {
+    // A 24 kg plate bought in st: 1/24 = 0,041667 st per kg. 1 st converted
+    // back is 23,9998 kg — the order stood as Delvis mottagen for 0,0002 kg.
+    const plate = "0.041667";
+    expect(toBaseQuantity(1, plate)).toBe(23.9998);
+    expect(enteredRestQuantity(1, plate, 24, 0)).toBe(24);
+    // Two plates in two receipts: the first is converted, the second is the rest.
+    expect(enteredRestQuantity(1, plate, 48, 0)).toBe(23.9998);
+    expect(enteredRestQuantity(1, plate, 48, 23.9998)).toBe(24.0002);
+    // Anything but the rest converts as before; float noise in the rest is rounded.
+    expect(enteredRestQuantity(0.5, plate, 24, 0)).toBe(toBaseQuantity(0.5, plate));
+    expect(enteredRestQuantity(0.3, null, 0.3, 0)).toBe(0.3);
+    expect(enteredRestQuantity(0.1, null, 0.3, 0.2)).toBe(0.1);
   });
 
   it("treats factor 1, null and undefined as identity", () => {

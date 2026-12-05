@@ -50,7 +50,7 @@ import { ManualStatusChange } from "../documents/ManualStatusChange";
 import { TermsFields, termsFrom, termsLabel, termsPayload, type TermsRegisters, type TermsValue } from "../documents/TermsFields";
 import { formatStockholmDate, formatStockholmDateTime } from "../../lib/date";
 import { configuredDeliveryWarning } from "../../lib/configuredDelivery";
-import { enteredBaseQuantity, toBaseQuantity, toBasePrice, toUnitPrice, toUnitQuantity } from "../../lib/units";
+import { enteredBaseQuantity, enteredRestQuantity, toBaseQuantity, toBasePrice, toUnitPrice, toUnitQuantity } from "../../lib/units";
 import { requoteFor } from "../../lib/rowRequote";
 import { marginLabel, useArticleSelfCost, useConfiguredSelfCost } from "./useArticleMargin";
 import { computeLineMargin, sumMargins } from "../../lib/margin";
@@ -2561,18 +2561,22 @@ function DeliverGoodsForm({
   // Quantities are entered in the row's unit and converted to the base unit
   // before hitting the deliver endpoint (stock is always base).
   const selectedRow = rows.find((r) => r.id === rowId) ?? rows[0];
+  // The rest as shown is exactly the rest (enteredRestQuantity).
+  const deliverBase = selectedRow
+    ? enteredRestQuantity(Number(quantity), selectedRow.unitFactor, Number(selectedRow.quantityOrdered), Number(selectedRow.quantityDelivered))
+    : toBaseQuantity(Number(quantity), null);
   const stockSerial = selectedRow ? isStockSerial(selectedRow.articleTracking, serialModes, selectedRow.articleId) : false;
   const deliverySerial = selectedRow ? isDeliverySerial(selectedRow.articleTracking, serialModes, selectedRow.articleId) : false;
   // Konfigurator 4c: delivering a configured row beyond its finished TOs warns, never blocks.
   const deliveryWarning = selectedRow
-    ? configuredDeliveryWarning(selectedRow, toBaseQuantity(Number(quantity), selectedRow.unitFactor))
+    ? configuredDeliveryWarning(selectedRow, deliverBase)
     : null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     if (deliverySerial && givenSerials.length > 0) {
-      const styck = toBaseQuantity(Number(quantity), selectedRow?.unitFactor ?? null);
+      const styck = deliverBase;
       if (givenSerials.length !== styck) {
         setError(`Ange ett serienummer per styck — ${givenSerials.length} av ${styck} angivna.`);
         return;
@@ -2593,7 +2597,7 @@ function DeliverGoodsForm({
           rows: [
             {
               rowId,
-              quantity: toBaseQuantity(Number(quantity), selectedRow?.unitFactor ?? null),
+              quantity: deliverBase,
               ...(selectedRow?.articleBatchTracked ? batchIdField(batch) : {}),
               ...(stockSerial && serialIds.length > 0 ? { serialIds } : {}),
               ...(deliverySerial && givenSerials.length > 0 ? { serialNumbers: givenSerials } : {}),
@@ -2696,7 +2700,7 @@ function DeliverGoodsForm({
           <DeliverySerialsField
             ariaLabel="Serienummer"
             articleId={selectedRow.articleId}
-            count={serialCountOf(toBaseQuantity(Number(quantity), selectedRow.unitFactor))}
+            count={serialCountOf(deliverBase)}
             value={givenSerials}
             onChange={setGivenSerials}
           />

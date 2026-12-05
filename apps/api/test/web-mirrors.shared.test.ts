@@ -38,6 +38,8 @@ describe("units mirror (apps/web/lib/units.ts)", () => {
           expect(webUnits.enteredBaseQuantity(q, f, stored)).toBe(shared.enteredBaseQuantity(q, f, stored));
           expect(webUnits.enteredBasePrice(q, f, stored)).toBe(shared.enteredBasePrice(q, f, stored));
           expect(webUnits.enteredBaseQuantity(shared.toUnitQuantity(stored, f), f, stored)).toBe(stored);
+          for (const done of [0, 0.2, 1, 12.3456])
+            expect(webUnits.enteredRestQuantity(q, f, stored, done)).toBe(shared.enteredRestQuantity(q, f, stored, done));
         }
       }
   });

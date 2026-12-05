@@ -19,7 +19,7 @@ import { notify } from "../../lib/notice";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { useUnsavedGuard } from "../../lib/unsavedGuard";
 import { runWithShortageConfirm } from "../../lib/materialShortage";
-import { toBaseQuantity, toUnitQuantity } from "../../lib/units";
+import { enteredRestQuantity, toUnitQuantity } from "../../lib/units";
 import { SERIAL_NUMBERS_MAX, serialCountOf } from "../../lib/serialInput";
 import { SerialNumbersInput, isStockSerial, useSerialModes } from "../stock/SerialNumbers";
 import {
@@ -78,6 +78,12 @@ interface RowBatches {
 const NO_BATCHES: RowBatches = { batchNumber: "", expiresOn: "", parts: [] };
 
 const articleLabel = (a: { articleNumber: string; name: string }) => `${a.articleNumber} · ${a.name}`;
+
+// An entered quantity in the row's unit → base unit; the rest as shown is
+// exactly the rest (enteredRestQuantity), so a factor that is not exact never
+// leaves a row 0,0002 short of received (IO-1024).
+const receiptBase = (row: PurchaseOrderRow, quantity: number) =>
+  enteredRestQuantity(quantity, row.unitFactor, Number(row.quantityOrdered), Number(row.quantityReceived));
 
 // Inleverans routine — report a whole goods receipt in one go. Quantities are
 // prefilled with each row's remaining amount; rows set to 0 are skipped. Each
@@ -518,7 +524,7 @@ export function GoodsReceiptPageClient({
       const serialRow = isStockSerial(row.articleTracking, serialModes, row.articleId);
       const rowSerials = serialRow ? (serials[row.id] ?? []) : [];
       if (serialRow && quantity > 0) {
-        const styck = toBaseQuantity(quantity, row.unitFactor);
+        const styck = receiptBase(row, quantity);
         if (rowSerials.length !== styck) {
           errors[row.id] = `Ange ett serienummer per styck — ${rowSerials.length} av ${styck} angivna.`;
           continue;
@@ -534,7 +540,16 @@ export function GoodsReceiptPageClient({
       });
       if (parts.length === 0) continue;
       let rowBooked = false;
+      // What this run has sent for the row so far (base unit): a part that
+      // is the rest as shown receives exactly the rest (enteredRestQuantity).
+      let sentBase = 0;
       for (const part of parts) {
+        const partBase = enteredRestQuantity(
+          part.quantity,
+          row.unitFactor,
+          Number(row.quantityOrdered),
+          Number(row.quantityReceived) + sentBase
+        );
         try {
           const result = await runWithShortageConfirm((allowMaterialShortage) =>
             apiFetch<{
@@ -548,7 +563,7 @@ export function GoodsReceiptPageClient({
                 method: "POST",
                 body: JSON.stringify({
                   locationId: locationId || undefined,
-                  quantity: toBaseQuantity(part.quantity, row.unitFactor),
+                  quantity: partBase,
                   ...(backdated ? { receivedOn } : {}),
                   ...(serialRow ? { serialNumbers: rowSerials } : {}),
                   ...(row.articleBatchTracked && part.batchNumber ? { batchNumber: part.batchNumber } : {}),
@@ -571,6 +586,7 @@ export function GoodsReceiptPageClient({
           }
           if (part.extraIndex === null) bookedRowIds.push(row.id);
           else bookedParts[row.id] = (bookedParts[row.id] ?? 0) + 1;
+          sentBase += partBase;
           // A serial row books one receipt per styck (receiptIds), the others one.
           const partReceipts =
             result.receiptIds && result.receiptIds.length > 0 ? result.receiptIds : result.receiptId ? [result.receiptId] : [];
@@ -900,7 +916,7 @@ export function GoodsReceiptPageClient({
                         <SerialNumbersInput
                           ariaLabel={`Serienummer — ${row.articleNumber}`}
                           value={serials[row.id] ?? []}
-                          count={serialCountOf(toBaseQuantity(Number(enteredQuantity(scanRows.find((r) => r.id === row.id)!, count, suggestRest)), row.unitFactor))}
+                          count={serialCountOf(receiptBase(row, Number(enteredQuantity(scanRows.find((r) => r.id === row.id)!, count, suggestRest))))}
                           onChange={(next) => {
                             setSerials((prev) => ({ ...prev, [row.id]: next }));
                             // The quantity follows the numbers: one styck each.
