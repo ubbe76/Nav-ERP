@@ -27,7 +27,7 @@ import { DocumentHeaderCard } from "../documents/DocumentHeaderCard";
 import { DocumentActionBar } from "../documents/DocumentActionBar";
 import { ManualStatusChange } from "../documents/ManualStatusChange";
 import { TermsFields, termsFrom, termsLabel, termsPayload, type TermsRegisters, type TermsValue } from "../documents/TermsFields";
-import { toBaseQuantity, toUnitPrice, toUnitQuantity } from "../../lib/units";
+import { enteredRestQuantity, toBaseQuantity, toUnitPrice, toUnitQuantity } from "../../lib/units";
 import { requoteFor } from "../../lib/rowRequote";
 import { formatMoney, formatUnitPrice, formatQuantity, round2 } from "../../lib/format";
 import { currencyLabel } from "../../lib/currency";
@@ -1686,7 +1686,15 @@ function ReceiveGoodsForm({
             method: "POST",
             body: JSON.stringify({
               locationId: locationId || undefined,
-              quantity: toBaseQuantity(Number(quantity), selectedRow?.unitFactor ?? null),
+              // The rest as shown is exactly the rest (enteredRestQuantity).
+              quantity: selectedRow
+                ? enteredRestQuantity(
+                    Number(quantity),
+                    selectedRow.unitFactor,
+                    Number(selectedRow.quantityOrdered),
+                    Number(selectedRow.quantityReceived)
+                  )
+                : toBaseQuantity(Number(quantity), null),
               ...(backdated ? { receivedOn } : {}),
               allowMaterialShortage,
             }),

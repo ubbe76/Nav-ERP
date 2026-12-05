@@ -31,7 +31,7 @@ import {
   unfinishedManufacturingOrders,
   usableOnHand,
 } from "../../lib/deliveryStock";
-import { toBaseQuantity, toUnitQuantity } from "../../lib/units";
+import { enteredRestQuantity, toUnitQuantity } from "../../lib/units";
 import {
   countScan,
   enteredQuantity,
@@ -74,6 +74,12 @@ type ArticleMatch = Extract<ScanMatch, { kind: "article" }>;
 type LocationOption = Pick<StockLocation, "id" | "name" | "warehouseName"> & { blocked?: boolean };
 
 const articleLabel = (a: { articleNumber: string; name: string }) => `${a.articleNumber} · ${a.name}`;
+
+// An entered quantity in the row's unit → base unit; the rest as shown is
+// exactly the rest (enteredRestQuantity), so a factor that is not exact never
+// leaves a row 0,0002 short of delivered.
+const deliveryBase = (row: SalesOrderRow, quantity: number) =>
+  enteredRestQuantity(quantity, row.unitFactor, Number(row.quantityOrdered), Number(row.quantityDelivered));
 
 // Utleverans routine — report a whole delivery in one go. Quantities are
 // prefilled with each row's remaining amount; rows set to 0 are skipped. All
@@ -263,7 +269,7 @@ export function DeliveryPageClient({
       id: row.id,
       articleId: row.articleId,
       articleType: row.articleType,
-      quantity: toBaseQuantity(Number(enteredQuantity(scanRowOf(row), count, suggestRest)) || 0, row.unitFactor),
+      quantity: deliveryBase(row, Number(enteredQuantity(scanRowOf(row), count, suggestRest)) || 0),
       locationId: rowSource(row),
     })),
     balances
@@ -553,7 +559,7 @@ export function DeliveryPageClient({
     for (const { row, quantity } of toDeliver) {
       if (!deliverySerial(row)) continue;
       const given = rowGivenSerials[row.id] ?? [];
-      const styck = toBaseQuantity(quantity, row.unitFactor);
+      const styck = deliveryBase(row, quantity);
       if (given.length > 0 && given.length !== styck) {
         serialErrors[row.id] = `Ange ett serienummer per styck — ${given.length} av ${styck} angivna.`;
       }
@@ -579,7 +585,7 @@ export function DeliveryPageClient({
             locationId: locationId || undefined,
             rows: toDeliver.map(({ row, quantity }) => ({
               rowId: row.id,
-              quantity: toBaseQuantity(quantity, row.unitFactor),
+              quantity: deliveryBase(row, quantity),
               // Only a row that overrides the field above carries its own plats.
               locationId:
                 rowLocations[row.id] ||
@@ -682,7 +688,7 @@ export function DeliveryPageClient({
         <DeliverySerialsField
           ariaLabel={`Serienummer — ${row.articleNumber}`}
           articleId={row.articleId}
-          count={serialCountOf(toBaseQuantity(Number(enteredQuantity(scanRowOf(row), count, suggestRest)), row.unitFactor))}
+          count={serialCountOf(deliveryBase(row, Number(enteredQuantity(scanRowOf(row), count, suggestRest))))}
           value={rowGivenSerials[row.id] ?? []}
           onChange={(next) => setRowGivenSerials((prev) => ({ ...prev, [row.id]: next }))}
         />
@@ -1004,7 +1010,7 @@ export function DeliveryPageClient({
                       {(() => {
                         const warning = configuredDeliveryWarning(
                           row,
-                          toBaseQuantity(Number(enteredQuantity(scanRowOf(row), count, suggestRest)), row.unitFactor)
+                          deliveryBase(row, Number(enteredQuantity(scanRowOf(row), count, suggestRest)))
                         );
                         return warning ? <FormNotice>{warning}</FormNotice> : null;
                       })()}

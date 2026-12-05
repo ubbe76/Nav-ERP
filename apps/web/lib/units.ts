@@ -71,6 +71,17 @@ export function enteredBasePrice(entered: number, factor: UnitFactor, storedBase
   return toUnitPrice(storedBase, factor) === entered ? storedBase : toBasePrice(entered, factor);
 }
 
+// An entry against what is left on a row (inleverans, utleverans): the rest
+// shown in the row's unit IS the rest. A factor that is not exact rounds the
+// way back — 1 st of a 24 kg plate (1/24 = 0,041667 st per kg) came back as
+// 23,9998 kg, and the order stood as Delvis mottagen for 0,0002 kg (IO-1024,
+// the user 2026-12-05: "Allt är inlevererat..."). `done` is what the row has
+// received/delivered so far, in the base unit; any other entry converts as
+// toBaseQuantity.
+export function enteredRestQuantity(entered: number, factor: UnitFactor, ordered: number, done: number): number {
+  return enteredBaseQuantity(entered, factor, round4(ordered - done));
+}
+
 // Routing/MO operation time — "Tid/enhet" is always stored/returned in
 // minutes per unit (canonical, used unchanged by costing, capacity planning,
 // import and the external configurator API). The per-operation time_unit is
