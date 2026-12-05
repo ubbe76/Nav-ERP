@@ -82,6 +82,8 @@ const TabsContext = createContext<TabsValue>({
 });
 
 const STORAGE_KEY = "nav-erp-tabs";
+// A new tab's frame is shown at its page's load, or after this at the latest.
+const FRAME_SHOW_FALLBACK_MS = 3000;
 
 function readSession(key: string): string | null {
   try {
@@ -140,6 +142,13 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
   // Tabs whose page has answered (its bridge listens); a go for one that has
   // not waits here until it does.
   const ready = useRef(new Set<string>());
+  // Tabs whose page has loaded once: a new tab's frame is hidden until then
+  // (data-loading), so the layer's background shows instead of whatever the
+  // engine paints while the page comes (a white flash in Safari).
+  const [loadedIds, setLoadedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const markLoaded = useCallback((id: string) => {
+    setLoadedIds((set) => (set.has(id) ? set : new Set(set).add(id)));
+  }, []);
   const pendingGo = useRef(new Map<string, string>());
   const nextId = useRef(0);
   const tabsRef = useRef(tabs);
@@ -486,7 +495,9 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
 
   // The shown tab takes the keyboard — and a hidden one gives it back: focus
   // left in a hidden iframe would send every key (Ctrl+K, N, ↑/↓) to a page
-  // nobody sees.
+  // nobody sees. Again when a new tab's page has loaded: its frame was
+  // hidden (data-loading) and could not take focus before.
+  const activeLoaded = activeId !== null && loadedIds.has(activeId);
   useEffect(() => {
     if (showLayer && activeId) {
       frames.current.get(activeId)?.contentWindow?.focus();
@@ -496,7 +507,7 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
       document.activeElement.blur();
       window.focus();
     }
-  }, [showLayer, activeId]);
+  }, [showLayer, activeId, activeLoaded]);
 
   const value = useMemo(
     () => ({
@@ -529,12 +540,27 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
               <iframe
                 key={tab.id}
                 ref={(node) => {
-                  if (node) frames.current.set(tab.id, node);
+                  if (!node) return;
+                  // A page whose load never comes (an image that hangs) is
+                  // shown anyway.
+                  if (!frames.current.has(tab.id)) window.setTimeout(() => markLoaded(tab.id), FRAME_SHOW_FALLBACK_MS);
+                  frames.current.set(tab.id, node);
                 }}
                 className={styles.frame}
                 src={sources.current.get(tab.id)}
                 title={tab.title}
                 data-active={tab.id === activeId || undefined}
+                data-loading={loadedIds.has(tab.id) ? undefined : ""}
+                onLoad={(e) => {
+                  // src is set before the frame is inserted, so the first
+                  // load is the page's — the initial about:blank never counts.
+                  try {
+                    if (e.currentTarget.contentWindow?.location.href === "about:blank") return;
+                  } catch {
+                    // another origin: loaded all the same
+                  }
+                  markLoaded(tab.id);
+                }}
               />
             );
           })}

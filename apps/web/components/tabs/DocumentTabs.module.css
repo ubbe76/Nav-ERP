@@ -15,14 +15,27 @@
 .layer[data-shown] {
   display: block;
 }
-/* Hidden tabs stay loaded (display: none keeps the page and its scroll). */
+/* Hidden tabs stay loaded (display: none keeps the page and its scroll).
+   color-scheme light in every theme: a frame whose scheme differs from its
+   page's paints an opaque backdrop in the page's scheme (CSS Color
+   Adjustment). A page that has not got its stylesheet yet (and the frame's
+   first about:blank) is light — against a dark frame that backdrop was
+   white, a flash the first time a function was opened in the dark theme
+   (the user 2026-12-05, Safari; Firefox too). Against a light frame it is
+   transparent over the layer, and a styled dark page paints its own. */
 .frame {
   display: none;
   width: 100%;
   height: 100%;
   border: 0;
   background: var(--color-bg);
+  color-scheme: light;
 }
 .frame[data-active] {
   display: block;
+}
+/* And shown only once its page has loaded (DocumentTabs), whatever an
+   engine paints before that. */
+.frame[data-loading] {
+  visibility: hidden;
 }
