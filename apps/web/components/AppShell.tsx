@@ -5,7 +5,7 @@ import { Nav } from "./ui/Nav";
 import { AppToolbar } from "./AppToolbar";
 import { StatusBar } from "./StatusBar";
 import { PermissionsProvider } from "./PermissionsProvider";
-import { ArticleOverviewProvider } from "./articles/ArticleOverviewProvider";
+import { OverviewProvider } from "./overview/OverviewProvider";
 import { ConfirmDialogHost } from "./ui/ConfirmDialogHost";
 import { NoticeHost } from "./ui/NoticeHost";
 import { EmbeddedBridge } from "./tabs/EmbeddedBridge";
@@ -25,8 +25,9 @@ const ROLE_LABELS: Record<string, string> = { admin: "Administratör", superviso
 
 interface AppShellProps {
   children: ReactNode;
-  // The floating Artikelöversikt panel, opened from any row's
-  // ArticleOverviewButton — Översikten deliberately has none.
+  // The floating overview panel (Artikelöversikt and the order overviews,
+  // OverviewProvider), opened from any row's overview button — Översikten
+  // deliberately has none.
   articleOverview?: boolean;
 }
 
@@ -69,7 +70,7 @@ export async function AppShell({ children, articleOverview = true }: AppShellPro
                 <TabbedContent>
                   <ReadOnlyBanner readOnly={user.readOnly} />
                   {/* Flera lager: whether a place is shown with its warehouse. */}
-                  {articleOverview ? <ArticleOverviewProvider>{page}</ArticleOverviewProvider> : page}
+                  {articleOverview ? <OverviewProvider>{page}</OverviewProvider> : page}
                 </TabbedContent>
                 <ConfirmDialogHost />
                 <NoticeHost />

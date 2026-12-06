@@ -116,3 +116,16 @@ export function rowsFollowQuestion(rows: readonly ConfirmationRow[], next: strin
     `Uppdatera raderna = raderna följer ordern\nAvbryt = raderna behåller sina datum`
   );
 }
+
+// The order's Bekräftad av leverantör from its rows — the list's
+// supplierConfirmationSql over the rows still to come, for a view that has
+// the rows but not the list's field (Inköpsorderöversikten). null = nothing
+// left to come (or the order is not open).
+export function orderSupplierConfirmation(order: ConfirmationOrder, rows: readonly ConfirmationRow[]): "confirmed" | "partial" | "none" | null {
+  if (!OPEN_STATUSES.has(order.status)) return null;
+  const open = rows.filter(hasRest);
+  if (open.length === 0) return null;
+  const confirmed = open.filter((r) => rowConfirmedDate(r, order) !== null).length;
+  if (confirmed === open.length) return "confirmed";
+  return confirmed === 0 ? "none" : "partial";
+}

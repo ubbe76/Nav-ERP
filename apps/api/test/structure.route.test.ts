@@ -474,17 +474,143 @@ describe("GET /planning/structure — the contract", () => {
   });
 });
 
+// withMaterials=true (Tillverkningsorderöversikten, the user's choice
+// 2026-12-06: every row): each drawn TO node carries ALL its material rows —
+// the TO card's rows, also a fully withdrawn one — and a TO that is not open
+// its operations.
+describe("GET /planning/structure?withMaterials=true", () => {
+  type CardMaterial = { id: string; componentArticleId: string; quantityPlanned: string; quantityConsumed: string; unitCode: string; unitFactor: string | null };
+  const withMaterials = (cookie: string, id: string) => get(cookie, `/planning/structure?manufacturingOrderId=${id}&withMaterials=true`);
+  const cardMaterials = async (cookie: string, id: string): Promise<CardMaterial[]> => (await get(cookie, `/manufacturing-orders/${id}/materials`)).json();
+  const rowsOf = (result: unknown) => result as unknown as { id: string; code: string }[];
+
+  // P's rows made different: B fully withdrawn, G linked to operation 10,
+  // H (unlinked) in another unit than the base unit.
+  async function prepared() {
+    const w = await world();
+    await db.execute(sql`UPDATE mo_material_consumptions SET quantity_consumed = quantity_planned WHERE manufacturing_order_id = ${w.p.id} AND component_article_id = ${w.beslag.id}`);
+    const [op10] = rowsOf(await db.execute(sql`SELECT id, sequence_no::text AS code FROM mo_operations WHERE manufacturing_order_id = ${w.p.id} AND sequence_no = 10`));
+    await db.execute(sql`UPDATE mo_material_consumptions SET mo_operation_id = ${op10!.id} WHERE manufacturing_order_id = ${w.p.id} AND component_article_id = ${w.gavel.id}`);
+    const [other] = rowsOf(
+      await db.execute(sql`SELECT u.id, u.code FROM units u WHERE u.id <> (SELECT unit_id FROM articles WHERE id = ${w.halv.id}) ORDER BY u.code LIMIT 1`)
+    );
+    await db.execute(sql`UPDATE mo_material_consumptions SET unit_id = ${other!.id}, unit_factor = 4, quantity_consumed = 0.5 WHERE manufacturing_order_id = ${w.p.id} AND component_article_id = ${w.halv.id}`);
+    return { ...w, op10: op10!, otherUnit: other! };
+  }
+
+  it("every row of each TO, in the TO card's order with the card's numbers — also a fully withdrawn one and an unlinked one", async () => {
+    const w = await prepared();
+    const res = await withMaterials(w.cookie, w.p.id);
+    expect(res.statusCode, res.body).toBe(200);
+    const tree: StructureResult = res.json();
+    const p = orderNode(tree, w.p.id);
+    const card = await cardMaterials(w.cookie, w.p.id);
+    expect(card).toHaveLength(3);
+    // The card's rows, order and numbers.
+    expect(p.materials!.map((m) => [m.materialRowId, m.articleId, m.quantityPlanned, m.quantityConsumed, m.displayUnit, m.unitFactor])).toEqual(
+      card.map((c) => [`mat:${c.id}`, c.componentArticleId, Number(c.quantityPlanned), Number(c.quantityConsumed), c.unitCode, c.unitFactor === null ? null : Number(c.unitFactor)])
+    );
+    const [b, g, h] = p.materials!;
+    expect(b).toMatchObject({ articleNumber: w.beslag.articleNumber, articleName: "Beslag", articleType: "purchased", moOperationId: null, sequenceNo: null, quantityPlanned: 4, quantityConsumed: 4, remaining: 0, unitFactor: null });
+    expect(b!.displayUnit).toBe(b!.unit);
+    expect(g).toMatchObject({ articleNumber: w.gavel.articleNumber, articleType: "manufactured", moOperationId: w.op10.id, sequenceNo: 10, quantityPlanned: 2, quantityConsumed: 0, remaining: 2 });
+    expect(h).toMatchObject({ articleNumber: w.halv.articleNumber, moOperationId: null, sequenceNo: null, quantityPlanned: 2, quantityConsumed: 0.5, remaining: 1.5, displayUnit: w.otherUnit.code, unitFactor: 4 });
+    expect(h!.unit).not.toBe(w.otherUnit.code);
+
+    // The fully withdrawn row is no need: no material node — but the open
+    // rows' nodes carry the very same id.
+    const nodes = childrenOf(tree, p.id).flatMap((n) => (n.kind === "material" ? [n.materialRowId] : []));
+    expect(nodes.sort()).toEqual([g!.materialRowId, h!.materialRowId].sort());
+
+    // A TO below has its own rows.
+    const hNode = orderNode(tree, w.h.id);
+    expect(hNode.materials!.map((m) => [m.articleId, m.quantityPlanned, m.quantityConsumed, m.remaining])).toEqual([[w.stomme.id, 2, 0, 2]]);
+    expect(orderNode(tree, w.s.id).materials!.map((m) => m.articleId)).toEqual([w.raw.id]);
+    for (const n of tree.nodes) if (n.kind === "order") expect(Array.isArray(n.materials)).toBe(true);
+    expect(res.body).not.toMatch(/price|cost|amount|discount|margin/i);
+  });
+
+  it("without the flag (or with false) the answer is what it was: no materials key", async () => {
+    const w = await prepared();
+    const plain = await structureOfOrder(w.cookie, w.p.id);
+    const off = await get(w.cookie, `/planning/structure?manufacturingOrderId=${w.p.id}&withMaterials=false`);
+    expect(plain.body).not.toContain('"materials"');
+    expect(off.body).toBe(plain.body);
+    const flagged: StructureResult = (await withMaterials(w.cookie, w.p.id)).json();
+    const stripped = { ...flagged, nodes: flagged.nodes.map((n) => (n.kind === "order" ? (({ materials: _m, ...rest }) => rest)(n) : n)) };
+    expect(stripped).toEqual(plain.json());
+  });
+
+  it("a repeatOf node has no rows; a kundorder root works the same", async () => {
+    const w = await world();
+    const ko = await w.salesOrder("confirmed", [
+      { articleId: w.product.id, quantity: 1 },
+      { articleId: w.product.id, quantity: 1 },
+    ]);
+    const res = await get(w.cookie, `/planning/structure?salesOrderId=${ko.id}&withMaterials=true`);
+    expect(res.statusCode, res.body).toBe(200);
+    const tree: StructureResult = res.json();
+    const places = tree.nodes.filter((n): n is StructureOrderNode => n.kind === "order" && n.manufacturingOrderId === w.p.id);
+    expect(places.map((n) => [n.repeatOf === null, n.materials?.length])).toEqual([
+      [true, 3],
+      [false, undefined],
+    ]);
+    expect("materials" in places[1]!).toBe(false);
+  });
+
+  it("a TO that is not open still has its rows — and its operations, without days", async () => {
+    const w = await prepared();
+    const open: StructureResult = (await withMaterials(w.cookie, w.p.id)).json();
+    for (const status of ["done", "closed"] as const) {
+      await db.execute(sql`UPDATE mo_operations SET status = 'done' WHERE id = ${w.op10.id}`);
+      await db.update(manufacturingOrders).set({ status }).where(eq(manufacturingOrders.id, w.p.id));
+      const res = await withMaterials(w.cookie, w.p.id);
+      expect(res.statusCode, res.body).toBe(200);
+      const tree: StructureResult = res.json();
+      // No coverage for a TO that is not open: the node alone.
+      expect(tree.nodes).toHaveLength(1);
+      const p = orderNode(tree, w.p.id);
+      expect(p.orderStatus).toBe(status);
+      expect(p.materials).toEqual(orderNode(open, w.p.id).materials);
+      expect(p.operations.map((o) => [o.sequenceNo, o.status, o.workCenterCode, o.workCenterName, o.description, o.days, o.plannedStartDate, o.planLocked])).toEqual([
+        [10, "done", "101", "Kap", "Kapa", [], null, false],
+        [20, "pending", "201", "Montering", null, [], null, false],
+      ]);
+      expect(p.operations[0]!.moOperationId).toBe(w.op10.id);
+      expect(p.operations[0]!.remainingHours).toBe(0);
+      expect(p.operations[1]!.remainingHours).toBe(3);
+      expect(p.lockedOperations).toBe(0);
+      expect(tree.axis.days).toHaveLength(14);
+      // Without the flag: as before, no operations.
+      expect(orderNode((await structureOfOrder(w.cookie, w.p.id)).json(), w.p.id).operations).toEqual([]);
+    }
+  });
+
+  it("400 for another value than true/false", async () => {
+    const cookie = await adminCookie();
+    for (const value of ["yes", "1", ""]) {
+      const res = await get(cookie, `/planning/structure?manufacturingOrderId=${crypto.randomUUID()}&withMaterials=${value}`);
+      expect(res.statusCode, value).toBe(400);
+    }
+  });
+});
+
 describe("the loads behind the tree", () => {
   it("one pegging batch per TO level, however wide the level — under a kundorder the first one is Leveransläget's own", async () => {
     const w = await world();
     const repo = createPlanningRepository(db);
     const peggings: string[][] = [];
+    const materialLoads: string[][] = [];
     const service = createPlanningService(
       {
         ...repo,
         coverageParents: (...args: Parameters<typeof repo.coverageParents>) => {
           peggings.push([...args[0]].sort());
           return repo.coverageParents(...args);
+        },
+        structureMaterialRows: (...args: Parameters<typeof repo.structureMaterialRows>) => {
+          materialLoads.push([...args[0]].sort());
+          return repo.structureMaterialRows(...args);
         },
       },
       {
@@ -513,6 +639,14 @@ describe("the loads behind the tree", () => {
     const wider = await service.getStructure({ manufacturingOrderId: w.p.id });
     expect(wider.totals.orders).toBe(6);
     expect(peggings).toEqual([[w.p.id], [w.g.id, gavel2.id, w.h.id].sort(), [w.s.id, stomme2.id].sort()]);
+    // withMaterials: no pegging more, and ONE material query for all six TOs
+    // — none without the flag.
+    expect(materialLoads).toEqual([]);
+    peggings.length = 0;
+    const flagged = await service.getStructure({ manufacturingOrderId: w.p.id, withMaterials: true });
+    expect(flagged.nodes.filter((n) => n.kind === "order" && n.materials !== undefined)).toHaveLength(6);
+    expect(peggings).toHaveLength(3);
+    expect(materialLoads).toEqual([[w.p.id, w.g.id, gavel2.id, w.h.id, w.s.id, stomme2.id].sort()]);
 
     // A kundorder at the top: the rows' TOs are the batch Leveransläget
     // pegs for Halvfabrikat sent — the tree draws them from it, then one

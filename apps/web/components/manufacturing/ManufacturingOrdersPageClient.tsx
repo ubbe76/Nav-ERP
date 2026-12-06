@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArticleOverviewButton } from "../articles/ArticleOverviewButton";
+import { OverviewButton } from "../overview/OverviewButton";
 import { useRouter } from "next/navigation";
 import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
@@ -296,9 +297,12 @@ export function ManufacturingOrdersPageClient({
             }
             case "orderNumber":
               return (
-                <Link href={`/tillverkning/ordrar/${order.id}`} className={styles.rowLink}>
-                  {order.orderNumber}
-                </Link>
+                <>
+                  <Link href={`/tillverkning/ordrar/${order.id}`} className={styles.rowLink}>
+                    {order.orderNumber}
+                  </Link>
+                  <OverviewButton target={{ kind: "manufacturing_order", id: order.id }} label={`Översikt för ${order.orderNumber}`} />
+                </>
               );
             case "articleNumber":
               return (

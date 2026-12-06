@@ -79,6 +79,9 @@ export function EmbeddedBridge() {
         postToFrame({ type: "nav-tab-open", href: doc, title: provisionalTitle(anchor.textContent), own: true });
         return;
       }
+      // An order link the open Översiktsfönster follows: the page's own
+      // click handler shows it there (OverviewFollowLink), the tab stays.
+      if (anchor.hasAttribute("data-overview-follow")) return;
       if (functionOf(page) === functionOf(window.location.pathname)) return;
       e.preventDefault();
       e.stopPropagation();

@@ -18,7 +18,7 @@
 // A TO covering two places is drawn once, depth first; the next place is a
 // node with `repeatOf` and neither operations nor children (S25). The tree
 // is a read view (B8): nothing here is written anywhere.
-import { round2 } from "@navet/shared";
+import { round2, round4 } from "@navet/shared";
 import { compareArticleNumbers } from "../../manufacturing/service/operation-materials.js";
 import { addDays } from "../../system/service/delivery-days.js";
 import { isoWeekOf } from "../../timereport/service/schedule.service.js";
@@ -130,6 +130,31 @@ export interface StructureInput {
   workCenters: ReadonlyMap<string, PlanWorkCenter>;
   // Operations with an open or paused stamp session (stampedOperationIds).
   stamped: ReadonlySet<string>;
+  // withMaterials (TO-översikten) — both left out without the flag, and the
+  // answer is then exactly what it was:
+  // every material row of the tree's TOs, per TO in the TO card's order. A
+  // drawn TO node gets `materials` (a TO without rows an empty list).
+  materialRowsByOrder?: ReadonlyMap<string, StructureMaterialRow[]>;
+  // The operations of the TOs that are NOT open (`operations` above holds
+  // only open orders' — the capacity load). Drawn without days: such a TO
+  // is no load and has no plan to show.
+  closedOperations?: CapacityOperationRow[];
+}
+
+// One mo_material_consumptions row as loaded (base unit).
+export interface StructureMaterialRow {
+  rowId: string;
+  articleId: string;
+  articleNumber: string;
+  articleName: string;
+  articleType: "manufactured" | "purchased" | "service";
+  moOperationId: string | null;
+  sequenceNo: number | null;
+  quantityPlanned: number;
+  quantityConsumed: number;
+  unit: string | null;
+  displayUnit: string | null;
+  unitFactor: number | null;
 }
 
 // --- Output ----------------------------------------------------------------
@@ -154,6 +179,30 @@ export interface StructureOperation {
   // operationLoadDays in hours — the matrix's bucket, a passed day clamped
   // to today. Empty for lego, a done operation and an undated unplanned one.
   days: { date: string; hours: number }[];
+}
+
+// withMaterials: one of a TO's material rows — ALL of them, also a fully
+// withdrawn one (the `kind: "material"` nodes are only the open needs).
+export interface StructureOrderMaterial {
+  // The `materialRowId` of this TO's material nodes ("mat:<row id>") — pair
+  // a row with its coverage nodes using ===.
+  materialRowId: string;
+  articleId: string;
+  articleNumber: string;
+  articleName: string;
+  articleType: "manufactured" | "purchased" | "service";
+  moOperationId: string | null; // the operation the row is drawn at (null = unlinked)
+  sequenceNo: number | null; // that operation's number
+  // Base unit, 4 decimals — the unit of the tree's other quantities.
+  quantityPlanned: number;
+  quantityConsumed: number;
+  remaining: number; // max(0, planned − consumed)
+  unit: string | null; // the base unit's code
+  // The TO card shows the row in the unit snapshotted on it:
+  // quantity / unitFactor in displayUnit. Without a row unit displayUnit is
+  // the base unit and unitFactor null (÷ 1).
+  displayUnit: string | null;
+  unitFactor: number | null;
 }
 
 // The coupling to the parent (the material row or the kundorder row).
@@ -190,6 +239,8 @@ export type StructureNode =
       repeatOf: string | null; // S25: the id of the node where the TO is drawn
       lockedOperations: number;
       operations: StructureOperation[];
+      // Only with withMaterials, and never on a `repeatOf` node.
+      materials?: StructureOrderMaterial[];
     }
   | {
       kind: "material";
@@ -343,13 +394,15 @@ export function nextStructureLevel(demands: Iterable<StructureDemand>, expanded:
 
 function structureOperation(
   op: CapacityOperationRow,
-  input: Pick<StructureInput, "today" | "workCenters" | "stamped">
+  input: Pick<StructureInput, "today" | "workCenters" | "stamped">,
+  // An operation of a TO that is not open: no bars.
+  closed = false
 ): StructureOperation {
   const wc = input.workCenters.get(op.workCenterId) ?? null;
   const subcontract = wc?.type === "subcontract";
   const range = plannedDateRange(op);
   const days: StructureOperation["days"] = [];
-  if (!subcontract) {
+  if (!subcontract && !closed) {
     for (const d of operationLoadDays(op, input.today)) {
       if (d.date !== null) days.push({ date: d.date, hours: round2(d.minutes / 60) });
     }
@@ -371,6 +424,17 @@ function structureOperation(
     plannedStartDate: range?.start ?? null,
     plannedEndDate: range?.end ?? null,
     days,
+  };
+}
+
+function structureOrderMaterial(row: StructureMaterialRow): StructureOrderMaterial {
+  const { rowId, quantityPlanned, quantityConsumed, ...rest } = row;
+  return {
+    materialRowId: `mat:${rowId}`,
+    ...rest,
+    quantityPlanned,
+    quantityConsumed,
+    remaining: Math.max(0, round4(quantityPlanned - quantityConsumed)),
   };
 }
 
@@ -399,6 +463,12 @@ export function buildStructureTree(input: StructureInput): StructureResult {
   for (const op of input.operations) {
     const list = operationsByOrder.get(op.manufacturingOrderId);
     const mapped = structureOperation(op, input);
+    if (list) list.push(mapped);
+    else operationsByOrder.set(op.manufacturingOrderId, [mapped]);
+  }
+  for (const op of input.closedOperations ?? []) {
+    const list = operationsByOrder.get(op.manufacturingOrderId);
+    const mapped = structureOperation(op, input, true);
     if (list) list.push(mapped);
     else operationsByOrder.set(op.manufacturingOrderId, [mapped]);
   }
@@ -461,6 +531,9 @@ export function buildStructureTree(input: StructureInput): StructureResult {
       repeatOf: firstId,
       lockedOperations: lockedCount(operationsByOrder.get(orderId) ?? []),
       operations,
+      ...(input.materialRowsByOrder && firstId === null
+        ? { materials: (input.materialRowsByOrder.get(orderId) ?? []).map(structureOrderMaterial) }
+        : {}),
     });
     dates.push(link?.needDate ?? null);
 

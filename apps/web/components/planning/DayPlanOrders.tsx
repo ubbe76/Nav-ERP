@@ -4,7 +4,7 @@ import { allocationHref, allocationText, COMPONENT_LATE_LABEL, outlookDate, outl
 import { arrivalConfirmationText, orderRowQuantity, orderRowsSummary, splitOverdue, type DayPlanOrdersView } from "../../lib/dayPlan";
 import { weekdayShortDate } from "../../lib/planning";
 import { PURCHASE_ORDER_STATUS_PILL, type DayPlanArrival, type DayPlanOrdersResult, type DayPlanShipment } from "../../lib/types";
-import { GatedLink } from "../ui/GatedLink";
+import { OverviewFollowLink, useOverviewRowClick } from "../overview/OverviewFollowLink";
 import { StatusPill } from "../ui/StatusPill";
 import styles from "./DayPlanOrders.module.css";
 
@@ -22,6 +22,8 @@ const TEXTS: Record<DayPlanOrdersView, { title: string; empty: string; dayLabel:
 };
 
 export function DayPlanOrders({ view, result, meeting }: { view: DayPlanOrdersView; result: DayPlanOrdersResult; meeting: boolean }) {
+  // With the Översiktsfönster open, a row shows its order there.
+  const rowClick = useOverviewRowClick();
   const texts = TEXTS[view];
   const rows: (DayPlanShipment | DayPlanArrival)[] = view === "shipments" ? result.shipments : result.arrivals;
   const { overdue, day } = splitOverdue(rows);
@@ -32,11 +34,20 @@ export function DayPlanOrders({ view, result, meeting }: { view: DayPlanOrdersVi
   function renderShipment(s: DayPlanShipment) {
     const quantity = (q: number) => orderRowQuantity(q, s.unit);
     return (
-      <li key={s.key} className={styles.row} data-overdue={s.overdue ? "true" : undefined}>
+      <li
+        key={s.key}
+        className={styles.row}
+        data-overdue={s.overdue ? "true" : undefined}
+        onClick={(e) => rowClick(e, { kind: "sales_order", id: s.salesOrderId })}
+      >
         <span className={styles.order}>
-          <GatedLink href={`/forsaljning/ordrar/${s.salesOrderId}`} className={styles.orderLink}>
+          <OverviewFollowLink
+            href={`/forsaljning/ordrar/${s.salesOrderId}`}
+            target={{ kind: "sales_order", id: s.salesOrderId }}
+            className={styles.orderLink}
+          >
             {s.orderNumber}
-          </GatedLink>
+          </OverviewFollowLink>
         </span>
         <span className={styles.party} title={s.customerName}>
           {s.customerName}
@@ -65,10 +76,10 @@ export function DayPlanOrders({ view, result, meeting }: { view: DayPlanOrdersVi
             const href = allocationHref(a);
             return (
               <li key={i}>
-                {href ? (
-                  <GatedLink href={href} className={styles.documentLink}>
+                {href && a.documentId && a.kind !== "stock" ? (
+                  <OverviewFollowLink href={href} target={{ kind: a.kind, id: a.documentId }} className={styles.documentLink}>
                     {text.label}
-                  </GatedLink>
+                  </OverviewFollowLink>
                 ) : (
                   text.label
                 )} {a.kind === "stock" ? "" : "· "}
@@ -86,11 +97,20 @@ export function DayPlanOrders({ view, result, meeting }: { view: DayPlanOrdersVi
   function renderArrival(a: DayPlanArrival) {
     const pill = PURCHASE_ORDER_STATUS_PILL[a.orderStatus];
     return (
-      <li key={a.key} className={styles.row} data-overdue={a.overdue ? "true" : undefined}>
+      <li
+        key={a.key}
+        className={styles.row}
+        data-overdue={a.overdue ? "true" : undefined}
+        onClick={(e) => rowClick(e, { kind: "purchase_order", id: a.purchaseOrderId })}
+      >
         <span className={styles.order}>
-          <GatedLink href={`/inkop/ordrar/${a.purchaseOrderId}`} className={styles.orderLink}>
+          <OverviewFollowLink
+            href={`/inkop/ordrar/${a.purchaseOrderId}`}
+            target={{ kind: "purchase_order", id: a.purchaseOrderId }}
+            className={styles.orderLink}
+          >
             {a.orderNumber}
-          </GatedLink>
+          </OverviewFollowLink>
         </span>
         <span className={styles.party} title={a.supplierName}>
           {a.supplierName}
@@ -114,9 +134,13 @@ export function DayPlanOrders({ view, result, meeting }: { view: DayPlanOrdersVi
           {a.lego && (
             <li>
               Lego ·{" "}
-              <GatedLink href={`/tillverkning/ordrar/${a.lego.manufacturingOrderId}`} className={styles.documentLink}>
+              <OverviewFollowLink
+                href={`/tillverkning/ordrar/${a.lego.manufacturingOrderId}`}
+                target={{ kind: "manufacturing_order", id: a.lego.manufacturingOrderId }}
+                className={styles.documentLink}
+              >
                 {a.lego.orderNumber}
-              </GatedLink>{" "}
+              </OverviewFollowLink>{" "}
               op {a.lego.sequenceNo}
             </li>
           )}

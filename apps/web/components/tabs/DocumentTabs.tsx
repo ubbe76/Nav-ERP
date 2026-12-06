@@ -430,6 +430,9 @@ export function DocumentTabsProvider({ children }: { children: ReactNode }) {
         openPage(doc, title, { own: true });
         return;
       }
+      // An order link the open Översiktsfönster follows: the page's own
+      // click handler shows it there (OverviewFollowLink).
+      if (anchor.hasAttribute("data-overview-follow")) return;
       e.preventDefault();
       e.stopPropagation();
       openPage(page, title, { mode: anchor.closest("[data-nav-menu]") ? "menu" : "link" });

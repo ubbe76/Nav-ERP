@@ -15,7 +15,7 @@ import { weekdayShortDate } from "../../lib/planning";
 import type { RunPlanMaterialGroup, RunPlanRow } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Field";
-import { GatedLink } from "../ui/GatedLink";
+import { OverviewFollowLink, useOverviewRowClick } from "../overview/OverviewFollowLink";
 import { StatusPill } from "../ui/StatusPill";
 import styles from "./MaterialGroups.module.css";
 
@@ -56,6 +56,8 @@ export function MaterialGroups({
   const sections = useMemo(() => materialSections(rows, groups, unlinkedRowKeys), [rows, groups, unlinkedRowKeys]);
   const chosen = useMemo(() => selectedInListOrder(rows, selected), [rows, selected]);
   const selecting = canSelect && onCoRun !== undefined;
+  // With the Översiktsfönster open, a row shows its TO there.
+  const rowClick = useOverviewRowClick();
 
   function toggle(id: string, on: boolean) {
     setSelected((current) => {
@@ -71,7 +73,13 @@ export function MaterialGroups({
     const need = group ? rowMaterialNeed(row, group.articleId) : null;
     const state = need ? materialText(need.material) : null;
     return (
-      <li key={row.key} className={styles.row} data-select={withCheckbox ? "true" : undefined} data-late={row.late ? "true" : undefined}>
+      <li
+        key={row.key}
+        className={styles.row}
+        data-select={withCheckbox ? "true" : undefined}
+        data-late={row.late ? "true" : undefined}
+        onClick={(e) => rowClick(e, { kind: "manufacturing_order", id: row.manufacturingOrderId })}
+      >
         {withCheckbox && (
           <span className={styles.check}>
             {id && selectableForCoRun(row) && (
@@ -88,9 +96,13 @@ export function MaterialGroups({
           {row.date ? weekdayShortDate(row.date) : "Ej planerad"}
         </span>
         <span className={styles.order}>
-          <GatedLink href={`/tillverkning/ordrar/${row.manufacturingOrderId}`} className={styles.orderLink}>
+          <OverviewFollowLink
+            href={`/tillverkning/ordrar/${row.manufacturingOrderId}`}
+            target={{ kind: "manufacturing_order", id: row.manufacturingOrderId }}
+            className={styles.orderLink}
+          >
             {row.orderNumber}
-          </GatedLink>
+          </OverviewFollowLink>
         </span>
         <span className={styles.operation}>
           <span className={styles.operationText}>
@@ -126,9 +138,13 @@ export function MaterialGroups({
                 {state.document && (
                   <>
                     {" · "}
-                    <GatedLink href={materialDocumentHref(state.document)} className={styles.document}>
+                    <OverviewFollowLink
+                      href={materialDocumentHref(state.document)}
+                      target={{ kind: state.document.kind, id: state.document.id }}
+                      className={styles.document}
+                    >
                       {state.document.number}
-                    </GatedLink>
+                    </OverviewFollowLink>
                     {state.document.draft ? " (utkast)" : ""}
                   </>
                 )}

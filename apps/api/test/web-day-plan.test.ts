@@ -380,10 +380,15 @@ describe("the order lists", () => {
   });
 
   // The links work in Mötesläget too (the user's wish 2026-11-28): the
-  // kundorder, the inköpsorder, what covers a row and the legorad's TO.
+  // kundorder, the inköpsorder, what covers a row and the legorad's TO. They
+  // are OverviewFollowLinks (2026-12-06: with the Översiktsfönster open a
+  // click shows the order there — a GatedLink otherwise), and the only
+  // click handler is the row's, which shows its order in the window.
   it("keeps the lists read-only, with their links in Mötesläget too", () => {
-    expect(lists).not.toMatch(/apiFetch|method:|onClick/);
-    expect(lists.match(/<GatedLink/g) ?? []).toHaveLength(4);
+    expect(lists).not.toMatch(/apiFetch|method:/);
+    expect(lists.match(/<OverviewFollowLink/g) ?? []).toHaveLength(4);
+    expect(lists.match(/onClick=/g) ?? []).toHaveLength(2);
+    expect(lists.match(/onClick=\{\(e\) => \w+\(/g) ?? []).toEqual(["onClick={(e) => rowClick(", "onClick={(e) => rowClick("]);
     expect(lists).not.toMatch(/meeting \?\s*\(?\s*<span|meeting \?\s*\(?\s*legoText/);
   });
 });

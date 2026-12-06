@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArticlePicker, type ArticlePickerValue } from "../ui/ArticlePicker";
 import { StatusPill } from "../ui/StatusPill";
@@ -11,7 +11,9 @@ import { apiFetch } from "../../lib/api";
 import { ArticleFileLink } from "./ArticleFileLink";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { useCanOpen } from "../PermissionsProvider";
-import { useArticleOverviewPlanning } from "./ArticleOverviewProvider";
+import { useArticleOverviewPlanning } from "../overview/OverviewProvider";
+import { OverviewLink } from "../overview/OverviewLink";
+import type { OverviewTarget } from "../../lib/overview";
 import { withTypedQuantities, type PlannedDisplayRow } from "../../lib/articleOverviewPlanned";
 import { ARTICLE_TYPE_LABELS, OVERVIEW_KIND_LABELS, type ArticleFile, type ArticleOverview, type ArticleOverviewRow } from "../../lib/types";
 import styles from "./ArticleOverview.module.css";
@@ -22,6 +24,14 @@ interface ArticleOverviewContentProps {
   onChangeArticle: (articleId: string) => void;
   // Unique per host — the page and the floating panel can both be mounted.
   pickerId: string;
+  // The panel and the window: a clicked order is shown there (drill-down).
+  // Absent (the page): the order links open the cards.
+  onOpen?: (target: OverviewTarget) => void;
+  // "1001 Bänkskiva" once loaded — the window's title and Tillbaka.
+  onLabel?: (label: string) => void;
+  // Visa förslag on from the start where no Behovsberäkning shares its run
+  // here (the window, opened from the Behovsberäkning).
+  plannedDefault?: boolean;
 }
 
 // The first row is the current stock, so the running balance column reads
@@ -41,15 +51,15 @@ const COLUMNS = [
   { key: "balance", label: "Disponibelt", width: "84px", align: "right" as const },
 ];
 
+// The order a row belongs to — its overview (panel/window) or card (page).
 // Forecast rows have no document: null = no link.
-function hrefFor(row: ArticleOverviewRow): string | null {
+function targetFor(row: ArticleOverviewRow): OverviewTarget | null {
+  if (!row.documentId) return null;
   switch (row.documentType) {
     case "sales_order":
-      return `/forsaljning/ordrar/${row.documentId}`;
     case "purchase_order":
-      return `/inkop/ordrar/${row.documentId}`;
     case "manufacturing_order":
-      return `/tillverkning/ordrar/${row.documentId}`;
+      return { kind: row.documentType, id: row.documentId };
     default:
       return null;
   }
@@ -70,7 +80,7 @@ const isPlannedRow = (row: ArticleOverviewRow) => row.kind === "proposal" || row
 // field, the article header and the date-ordered row list with its running
 // balance (Monitor G5's planeringsbild). Data is fetched here, keyed on the
 // article id, so re-targeting the panel is just a prop change.
-export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }: ArticleOverviewContentProps) {
+export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId, onOpen, onLabel, plannedDefault = false }: ArticleOverviewContentProps) {
   const canOpen = useCanOpen();
   const [data, setData] = useState<ArticleOverview | null>(null);
   const [files, setFiles] = useState<ArticleFile[]>([]);
@@ -85,7 +95,10 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
   // its run, off elsewhere; the box overrides either way.
   const planning = useArticleOverviewPlanning();
   const [plannedChoice, setPlannedChoice] = useState<boolean | null>(null);
-  const planned = plannedChoice ?? planning !== null;
+  // Read when the answer lands, so a new callback never refetches.
+  const onLabelRef = useRef(onLabel);
+  onLabelRef.current = onLabel;
+  const planned = plannedChoice ?? (planning !== null || plannedDefault);
   // A new run on the page (Uppdatera, Skapa ordrar) refetches the planned view.
   const plannedRun = planned ? (planning?.computedAt ?? "") : null;
 
@@ -111,6 +124,7 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
         // Files of superseded drawing revisions are left out.
         setFiles(fileRows.filter((f) => !f.drawingRevisionId || f.revisionActive));
         setPicked({ id: res.article.articleId, articleNumber: res.article.articleNumber, name: res.article.name });
+        onLabelRef.current?.(`${res.article.articleNumber} ${res.article.name}`);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -290,17 +304,15 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId }:
                 case "kind":
                   return isPlannedRow(row) ? <span className={styles.plannedKind}>{OVERVIEW_KIND_LABELS[row.kind]}</span> : OVERVIEW_KIND_LABELS[row.kind];
                 case "document": {
-                  const href = hrefFor(row);
+                  const target = targetFor(row);
                   return (
                     <>
-                      {href === null ? (
+                      {target === null ? (
                         <span className={styles.muted}>{row.documentNumber}</span>
-                      ) : canOpen(href) ? (
-                        <Link href={href} className={styles.rowLink}>
-                          {row.documentNumber}
-                        </Link>
                       ) : (
-                        <span>{row.documentNumber}</span>
+                        <OverviewLink target={target} onOpen={onOpen} className={styles.rowLink}>
+                          {row.documentNumber}
+                        </OverviewLink>
                       )}
                       {row.isDraft && (
                         <>
