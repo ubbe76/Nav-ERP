@@ -524,7 +524,7 @@ Datumet vägras på samma sätt som för en justering, se [Bokför per ett tidig
 
 ### Skanna i inleveransen
 
-Överst i rutinen finns skanningsfältet (**Skanna inköpsorder, artikel eller lagerplats…**) — skanna med handskanner eller med knappen **Kamera**, precis som på [Lager → Skanna](/hjalp/lager#skanna). Rutinen fungerar i mobilen, så inleveransen kan göras ute vid godset. Under fältet visas vad den senaste skanningen gjorde; en varning visas i rött (och telefonen vibrerar, där det går).
+Överst i rutinen finns skanningsfältet (**Skanna inköpsorder, artikel eller lagerplats…**) — skanna med handskanner eller med knappen **Kamera**, precis som på [Lager → Skanna](/hjalp/lager#skanna). På en telefon görs inleveransen i [mobildelen](/hjalp/mobilen#inleverans), med samma regler. Under fältet visas vad den senaste skanningen gjorde; en varning visas i rött (och telefonen vibrerar, där det går).
 
 - **Inköpsordern** väljer ordern. Inköpsorderns PDF har ordernumret som streckkod uppe till höger (inställningen **Streckkod på inköpsorder** under [System → Inställningar](/hjalp/system#installningar), på som standard), så en utskriven order kan skannas direkt. En order som inte är **Skickad**, **Bekräftad** eller **Delvis mottagen** kan inte väljas ("IO-1006 kan inte tas emot — Utkast"). Har du redan räknat något på en annan order frågar rutinen först — **Byt order** släpper det räknade.
 - **Lagerplatsens etikett** (LP-koden) väljer **Lagerplats**. En plats som inte har något saldo kan vara inaktiv — den aktiveras igen när varorna tas emot på den.

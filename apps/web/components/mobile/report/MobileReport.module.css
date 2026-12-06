@@ -1,0 +1,52 @@
+/* Rapportera in the mobile part — beside the shared Mobile.module.css.
+   Theme tokens only (web-theme.md). */
+
+/* The desktop fields used here (DateInput, DurationInput, the kassation's
+   reason) at touch height. */
+.touchField input:not([type="checkbox"]),
+.touchField select {
+  min-height: 50px;
+  box-sizing: border-box;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.searchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  gap: 8px;
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.noticeText {
+  flex: 1;
+  min-width: 0;
+}
+
+.progress {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.numberLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}

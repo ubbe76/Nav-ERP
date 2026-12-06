@@ -26,14 +26,21 @@ export interface NewPurchaseOrderDeviation {
   quantity: number | null;
 }
 
-// Pass `lockedSupplier` (e.g. from the supplier card) to skip the supplier
-// picker and create the order for that supplier directly.
-export function NewPurchaseOrderForm({
+// Where the created order opens: the desktop card.
+const desktopCardHref = (order: PurchaseOrder) => `/inkop/ordrar/${order.id}`;
+
+// Ny inköpsorder — the form's state and rules, shared by the desktop dialog
+// below and the mobile part's Ny inköpsorder (/mobil/inkopsorder/ny, which
+// passes its own `cardHref`): the supplier's förval ("manuellt vinner"), the
+// rate of a foreign supplier, and the create call.
+export function useNewPurchaseOrder({
   lockedSupplier,
   deviation,
+  cardHref = desktopCardHref,
 }: {
   lockedSupplier?: Supplier;
   deviation?: NewPurchaseOrderDeviation;
+  cardHref?: (order: PurchaseOrder) => string;
 }) {
   const router = useRouter();
   const [supplier, setSupplier] = useState<Supplier | null>(lockedSupplier ?? null);
@@ -97,8 +104,8 @@ export function NewPurchaseOrderForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function submit() {
+    if (pending) return;
     if (!supplier) {
       setError("Välj en leverantör");
       return;
@@ -141,11 +148,79 @@ export function NewPurchaseOrderForm({
           // keep going to the order
         }
       }
-      router.push(`/inkop/ordrar/${order.id}`);
+      router.push(cardHref(order));
     } catch (err) {
       setError(apiErrorMessage(err, "Kunde inte skapa inköpsordern"));
       setPending(false);
     }
+  }
+
+  // Anything chosen or typed (the mobile form's unsaved-changes guard).
+  const dirty =
+    !pending &&
+    ((supplier !== null && !lockedSupplier) ||
+      dateTouched ||
+      referenceTouched ||
+      freightTouched ||
+      exchangeRate !== "" ||
+      ourReference !== "" ||
+      note !== (deviation ? `Ersättning för ${deviation.number}` : ""));
+
+  return {
+    supplier,
+    pickSupplier,
+    supplierCurrency,
+    foreign,
+    rateLookup,
+    expectedDeliveryDate,
+    typeDeliveryDate: (value: string) => {
+      setDateTouched(true);
+      setExpectedDeliveryDate(value);
+    },
+    dateSummary: summary,
+    dateWarning: warning,
+    exchangeRate,
+    setExchangeRate,
+    yourReference,
+    typeYourReference: (value: string) => {
+      referenceTouchedNow.current = true;
+      setReferenceTouched(true);
+      setYourReference(value);
+    },
+    ourReference,
+    setOurReference,
+    freightPaidByUs,
+    typeFreightPaidByUs: (value: boolean) => {
+      setFreightTouched(true);
+      setFreightPaidByUs(value);
+    },
+    note,
+    setNote,
+    error,
+    pending,
+    dirty,
+    submit,
+  };
+}
+
+// Pass `lockedSupplier` (e.g. from the supplier card) to skip the supplier
+// picker and create the order for that supplier directly.
+export function NewPurchaseOrderForm({
+  lockedSupplier,
+  deviation,
+}: {
+  lockedSupplier?: Supplier;
+  deviation?: NewPurchaseOrderDeviation;
+}) {
+  const form = useNewPurchaseOrder({ lockedSupplier, deviation });
+  const { supplier, pickSupplier, supplierCurrency, foreign, rateLookup, expectedDeliveryDate, exchangeRate, setExchangeRate } = form;
+  const { yourReference, ourReference, setOurReference, freightPaidByUs, note, setNote, error, pending } = form;
+  const summary = form.dateSummary;
+  const warning = form.dateWarning;
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    void form.submit();
   }
 
   return (
@@ -176,10 +251,7 @@ export function NewPurchaseOrderForm({
             id="expectedDeliveryDate"
             size="sm"
             value={expectedDeliveryDate}
-            onValueChange={(value) => {
-              setDateTouched(true);
-              setExpectedDeliveryDate(value);
-            }}
+            onValueChange={form.typeDeliveryDate}
           />
           <DeliveryDateHint summary={summary} warning={warning} />
         </Field>
@@ -211,11 +283,7 @@ export function NewPurchaseOrderForm({
             id="yourReference"
             maxLength={100}
             value={yourReference}
-            onChange={(e) => {
-              referenceTouchedNow.current = true;
-              setReferenceTouched(true);
-              setYourReference(e.target.value);
-            }}
+            onChange={(e) => form.typeYourReference(e.target.value)}
           />
         </Field>
         <Field label="Vår referens (valfritt)" htmlFor="ourReference">
@@ -234,10 +302,7 @@ export function NewPurchaseOrderForm({
         <Toggle
           id="freightPaidByUs"
           checked={freightPaidByUs}
-          onChange={(e) => {
-            setFreightTouched(true);
-            setFreightPaidByUs(e.target.checked);
-          }}
+          onChange={(e) => form.typeFreightPaidByUs(e.target.checked)}
         />
       </Field>
 

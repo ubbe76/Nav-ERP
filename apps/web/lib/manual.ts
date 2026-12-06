@@ -101,6 +101,13 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     group: "Flöden",
   },
   {
+    slug: "mobilen",
+    title: "Mobilen",
+    file: "mobilen.md",
+    description: "Mobildelen på telefonen: inleverans, utleverans, inköpsorder, kundorder, artikel och saldo, flytta och rapportera.",
+    group: "Flöden",
+  },
+  {
     slug: "kvalitet",
     title: "Kvalitet",
     file: "kvalitet.md",

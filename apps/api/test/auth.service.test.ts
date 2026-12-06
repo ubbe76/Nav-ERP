@@ -340,7 +340,7 @@ describe("auth service — audit log", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.entityId).toBe(op.email);
     expect(rows[0]!.userId).toBe(admin.id);
-    expect(rows[0]!.detail).toEqual({ name: "Op", role: "user", permissionGroupId: null, readOnly: false });
+    expect(rows[0]!.detail).toEqual({ name: "Op", role: "user", permissionGroupId: null, readOnly: false, fullNavOnPhone: false });
   });
 
   it("logs Endast läsning with before/after when it changes", async () => {

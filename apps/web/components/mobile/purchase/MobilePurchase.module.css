@@ -1,0 +1,135 @@
+/* Inköpsorder in the mobile part (/mobil/inkopsorder). The frame's classes
+   are Mobile.module.css; only what these screens add lives here. Colours are
+   the theme's tokens only (web-theme.md). */
+
+/* The desktop pickers and date fields (SearchPicker, ArticlePicker,
+   DateInput) and the send dialog inside a mobile form: touch height, and
+   16 px so iOS never zooms in on focus. */
+.touch input,
+.touch select,
+.touch textarea {
+  font-size: 16px;
+  min-height: 48px;
+}
+.touch input[type="checkbox"] {
+  min-height: 0;
+  width: 22px;
+  height: 22px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+/* An order card in the list: number and status on one line. */
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cardLine {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.supplier {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.late {
+  color: var(--status-stopped-text);
+  font-weight: 600;
+}
+.unconfirmed {
+  color: var(--status-delayed-text);
+  font-weight: 600;
+}
+
+/* Ring / E-post and the other half-width links of the card. */
+.linkRow {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* One order row on the card. */
+.orderRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+.rowNumber {
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.rowName {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.rowNote {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.quantities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.rowMoney {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-divider);
+  font-size: 14px;
+}
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: -4px -8px -8px;
+}
+.dangerText {
+  color: var(--status-stopped-text);
+}
+
+.total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  font-size: 15px;
+}
+.totalValue {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.warningList {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-weight: 400;
+}

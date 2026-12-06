@@ -8,8 +8,8 @@ import { Field, Input, Select } from "../ui/Field";
 import { HelpLink } from "../ui/HelpLink";
 import { apiFetch } from "../../lib/api";
 import { BatchSelect, useBatchBalances } from "./BatchSelect";
-import { BATCH_AUTO, batchIdField, batchOptions } from "../../lib/batch";
-import { serialArticleIds } from "../../lib/serialInput";
+import { BATCH_AUTO } from "../../lib/batch";
+import { transferDefaultQuantity, transferDoneText, transferRowBody, transferTracking } from "../../lib/stockTransfer";
 import { SerialCellPicker } from "./SerialNumbers";
 import { usePlaceLabels } from "./WarehouseMode";
 import type { StockBalance, StockLocation, StockTransferResult } from "../../lib/types";
@@ -59,28 +59,27 @@ export function StockTransferPageClient({
   );
 
   const { rows: batchRows, reload: reloadBatches } = useBatchBalances(balances.map((b) => b.articleId));
-  const serialIds = useMemo(() => serialArticleIds(batchRows), [batchRows]);
-  const batchTrackedIds = useMemo(
-    () => new Set(batchRows.filter((r) => !serialIds.has(r.articleId)).map((r) => r.articleId)),
-    [batchRows, serialIds]
-  );
+  // Which articles move by batch and which by serienummer (lib/stockTransfer.ts).
+  const tracking = useMemo(() => transferTracking(batchRows), [batchRows]);
+  const { serialIds, batchTrackedIds } = tracking;
 
   const fromLocation = locations.find((l) => l.id === fromLocationId) ?? null;
   const targetOptions = locations.filter((l) => l.id !== fromLocationId);
 
+  function choiceOf(row: RowWithId) {
+    return {
+      articleId: row.articleId,
+      batchChoice: batchChoices[row.articleId] ?? BATCH_AUTO,
+      serialChoice: serialChoices[row.articleId] ?? [],
+    };
+  }
+
   // Linked from a single balance row: only that article is prefilled.
+  // Otherwise the whole balance, a chosen batch's or the picked serial
+  // numbers' (transferDefaultQuantity).
   function defaultQuantity(row: RowWithId): string {
     if (preselectedArticleId && row.articleId !== preselectedArticleId) return "0";
-    // Picked serial numbers: one styck each.
-    const pickedSerials = serialChoices[row.articleId] ?? [];
-    if (serialIds.has(row.articleId) && pickedSerials.length > 0) return String(pickedSerials.length);
-    // A chosen batch moves at most its own balance on the location.
-    const choice = batchChoices[row.articleId] ?? BATCH_AUTO;
-    if (choice !== BATCH_AUTO && batchTrackedIds.has(row.articleId)) {
-      const o = batchOptions(batchRows, row.articleId, fromLocationId).find((x) => x.value === choice);
-      if (o) return String(Math.min(Number(row.quantityOnHand), o.quantity));
-    }
-    return String(Number(row.quantityOnHand));
+    return transferDefaultQuantity({ ...choiceOf(row), quantityOnHand: row.quantityOnHand }, { batchRows, tracking, fromLocationId });
   }
 
   function enteredQuantity(row: RowWithId): string {
@@ -102,14 +101,7 @@ export function StockTransferPageClient({
     setDone(null);
 
     const payloadRows = rows
-      .map((row) => ({
-        articleId: row.articleId,
-        quantity: Number(enteredQuantity(row)),
-        ...(batchTrackedIds.has(row.articleId) ? batchIdField(batchChoices[row.articleId] ?? BATCH_AUTO) : {}),
-        ...(serialIds.has(row.articleId) && (serialChoices[row.articleId] ?? []).length > 0
-          ? { serialIds: serialChoices[row.articleId] }
-          : {}),
-      }))
+      .map((row) => transferRowBody({ ...choiceOf(row), quantity: enteredQuantity(row) }, tracking))
       .filter((row) => row.quantity > 0);
 
     if (payloadRows.length === 0) {
@@ -132,15 +124,7 @@ export function StockTransferPageClient({
           rows: payloadRows,
         }),
       });
-      const moved =
-        result.movedRows === 1
-          ? `1 artikel flyttad till ${result.toLocationName}`
-          : `${result.movedRows} artiklar flyttade till ${result.toLocationName}`;
-      setDone(
-        result.deactivatedSourceLocation
-          ? `${moved}. Lagerplatsen ${result.fromLocationName} är nu tom och har inaktiverats.`
-          : moved
-      );
+      setDone(transferDoneText(result));
       setQuantities({});
       setBatchChoices({});
       setSerialChoices({});

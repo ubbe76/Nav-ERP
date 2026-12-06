@@ -15,16 +15,27 @@ import { CameraScanner } from "../ui/ScanInput";
 import { apiFetch } from "../../lib/api";
 import { confirmDialog } from "../../lib/confirm";
 import { stockholmToday } from "../../lib/date";
-import { DURATION_HINT, durationFromHours, hoursFromDuration, parseDuration } from "../../lib/duration";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { runWithShortageConfirm } from "../../lib/materialShortage";
-import { defaultReportKind, suggestedReportHours } from "../../lib/moSuggestions";
-import { reportNotice, rowProgress, singleMatch, suggestsDone, type ReportSummary } from "../../lib/operationReport";
+import { defaultReportKind } from "../../lib/moSuggestions";
+import {
+  UNDO_REPORT_CONFIRM_LABEL,
+  UNDO_REPORT_QUESTION,
+  operationReportRequest,
+  reportNotice,
+  rowProgress,
+  singleMatch,
+  suggestsDone,
+  undoReportPath,
+  type OperationReportResult,
+  type ReportSummary,
+} from "../../lib/operationReport";
 import { restFieldValue } from "../../lib/restSuggestion";
 import { formatQuantity } from "../../lib/stampSessions";
 import { filterTerminalOperations, readinessLabel, sortTerminalOperations } from "../../lib/terminalOperations";
+import { useReportTimeSuggestion } from "../../lib/useReportTimeSuggestion";
 import { useScrapReasons } from "../../lib/useScrapReasons";
-import type { EmployeeDirectoryEntry, MOOperation, TerminalOperation, TerminalStation, TimeKind, TimeReport } from "../../lib/types";
+import type { EmployeeDirectoryEntry, TerminalOperation, TerminalStation, TimeKind } from "../../lib/types";
 import shellStyles from "../AppShell.module.css";
 import styles from "./OperationReportPageClient.module.css";
 
@@ -37,13 +48,7 @@ import styles from "./OperationReportPageClient.module.css";
 
 type Sort = "planned" | "urgent";
 type Row = TerminalOperation & { id: string };
-
-interface ReportResult {
-  reportId: string;
-  received: number;
-  orderCompleted: boolean;
-  receivedSerialNumbers: string[];
-}
+type ReportResult = OperationReportResult;
 
 interface Notice {
   text: string;
@@ -167,14 +172,12 @@ export function OperationReportPageClient({
 
   async function undo() {
     if (!notice) return;
-    const ok = await confirmDialog("Ångra rapporten? Tiden och antalen tas bort, och materialet läggs tillbaka i lager.", {
-      confirmLabel: "Ångra rapporten",
-    });
+    const ok = await confirmDialog(UNDO_REPORT_QUESTION, { confirmLabel: UNDO_REPORT_CONFIRM_LABEL });
     if (!ok) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
-      await apiFetch(`/api/v1/manufacturing-orders/${notice.orderId}/reports/${notice.reportId}/undo`, { method: "POST" });
+      await apiFetch(undoReportPath(notice.orderId, notice.reportId), { method: "POST" });
       setNotice({ ...notice, text: "Rapporten är ångrad.", reportId: "" });
       void load();
     } catch (err) {
@@ -350,39 +353,20 @@ function ReportForm({
   const p = rowProgress(row);
   // Typ: förval Produktion with Dela tid i ställ och produktion on.
   const [kind, setKind] = useState<TimeKind | "">(defaultReportKind(timeKindSplit));
-  // Tid starts with what remains of the operation's planned time — setup +
-  // run time per unit × order quantity, less the time already reported on
-  // it (per Typ when the time is split) — the TO card's Rapportera tid rule
-  // (suggestedReportHours). The operation's times and time reports are read
-  // when the dialog opens; a time typed before they land wins ("manuellt
-  // vinner"), and a failed read leaves the field empty.
-  const [planned, setPlanned] = useState<{ operation: MOOperation | undefined; timeReports: TimeReport[] } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      apiFetch<MOOperation[]>(`/api/v1/manufacturing-orders/${row.manufacturingOrderId}/operations`),
-      apiFetch<TimeReport[]>(`/api/v1/manufacturing-orders/${row.manufacturingOrderId}/time-reports`),
-    ])
-      .then(([operations, timeReports]) => {
-        if (!cancelled) setPlanned({ operation: operations.find((op) => op.id === row.operationId), timeReports });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [row.manufacturingOrderId, row.operationId]);
+  // Tid starts with what remains of the operation's planned time
+  // (useReportTimeSuggestion, read when the dialog opens); a time typed
+  // before it lands wins ("manuellt vinner"), and a failed read leaves the
+  // field empty.
+  const suggestion = useReportTimeSuggestion(row, kind, timeKindSplit);
   const [typedHours, setTypedHours] = useState<string | null>(null);
-  const suggestedHours = planned
-    ? suggestedReportHours(planned.operation, row.orderQuantity, planned.timeReports, timeKindSplit ? kind : "")
-    : "";
-  const hours = typedHours ?? (suggestedHours === "" ? "" : durationFromHours(suggestedHours));
+  const hours = typedHours ?? suggestion.text;
   // The suggestion lands after Tid got its focus: select it then, so typing
   // replaces it instead of appending to it.
   useEffect(() => {
-    if (planned === null) return;
+    if (!suggestion.loaded) return;
     const field = document.getElementById("or-hours");
     if (field instanceof HTMLInputElement && document.activeElement === field && field.value !== "") field.select();
-  }, [planned]);
+  }, [suggestion.loaded]);
   // Antal OK starts with Kvar — Rest som förslag i antalsfältet → Rapportering,
   // the TO card's box (on by default).
   const [quantityOk, setQuantityOk] = useState(() => restFieldValue(suggestRest, p.remaining));
@@ -415,28 +399,15 @@ function ReportForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const employee = employees.find((emp) => emp.id === employeeId);
-    if (!employee) {
-      setError("Välj anställd");
-      return;
-    }
-    if (date === "") {
-      setError("Ange datum");
-      return;
-    }
-    const minutes = parseDuration(hours);
-    if (minutes === null || minutes <= 0) {
-      setError(minutes === null ? `Tid: ${DURATION_HINT}` : "Ange en tid större än 0:00.");
-      return;
-    }
-    const ok = Number(quantityOk) || 0;
-    const scrapped = Number(quantityScrapped) || 0;
-    if (scrapped > 0 && reasonRegister && !scrapReasonId) {
-      setError("Välj en orsak när kasserat antal är större än 0");
-      return;
-    }
-    if (scrapped > 0 && !reasonRegister && !scrapReason.trim()) {
-      setError("Ange en kassationsorsak när kasserat antal är större än 0");
+    // The checks and the body (lib/operationReport.ts — the mobile part's
+    // Rapportera sends the same).
+    const request = operationReportRequest(
+      row.operationId,
+      { employeeId, date, hours, kind, note, quantityOk, quantityScrapped, scrapReasonId, scrapReason, markDone },
+      { employees, timeKindSplit, reasonRegister }
+    );
+    if ("error" in request) {
+      setError(request.error);
       return;
     }
     setBusy(true);
@@ -444,27 +415,14 @@ function ReportForm({
       const result = await runWithShortageConfirm((allowMaterialShortage) =>
         apiFetch<ReportResult>("/api/v1/operation-reports", {
           method: "POST",
-          body: JSON.stringify({
-            moOperationId: row.operationId,
-            employeeId,
-            date,
-            hours: hoursFromDuration(hours),
-            ...(timeKindSplit && kind ? { kind } : {}),
-            note: note.trim() || undefined,
-            quantityOk: ok,
-            quantityScrapped: scrapped,
-            ...(scrapped > 0 && reasonRegister ? { scrapReasonId } : {}),
-            scrapReason: scrapReason.trim() || undefined,
-            markOperationDone: markDone,
-            allowMaterialShortage,
-          }),
+          body: JSON.stringify({ ...request.body, allowMaterialShortage }),
         })
       );
       if (result === null) {
         setBusy(false);
         return;
       }
-      onDone(result, { employeeName: employee.name, minutes, quantityOk: ok, quantityScrapped: scrapped, markedDone: markDone });
+      onDone(result, request.summary);
     } catch (err) {
       setError(apiErrorMessage(err, "Kunde inte rapportera"));
       setBusy(false);

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { reportNotice, singleMatch, suggestsDone } from "../../web/lib/operationReport";
+import {
+  operationReportRequest,
+  reportNotice,
+  singleMatch,
+  suggestsDone,
+  undoReportPath,
+  type OperationReportFields,
+} from "../../web/lib/operationReport";
 import type { TerminalOperation } from "../../web/lib/types";
 
 // Rapportera (Tillverkning → Rapportera, 2026-11-24): the page's pure rules —
@@ -72,5 +79,75 @@ describe("Rapportera — the page's rules", () => {
     expect(
       reportNotice({ ...base, quantityOk: 2, received: 2, orderCompleted: true, markedDone: true, receivedSerialNumbers: ["S-1", "S-2"] })
     ).toBe("Rapporterat på TO-1001 op 20: 1:30 för Anna Exempel, 2 st OK. 2 st levererades in i lager. Serienummer: S-1, S-2. Ordern är klar.");
+  });
+});
+
+describe("Rapportera — the request (desktop and the mobile part)", () => {
+  const OP = "11111111-1111-4111-8111-111111111111";
+  const EMP = "22222222-2222-4222-8222-222222222222";
+  const REASON = "33333333-3333-4333-8333-333333333333";
+  const employees = [{ id: EMP, name: "Anna Exempel" }];
+  const fields = (over: Partial<OperationReportFields> = {}): OperationReportFields => ({
+    employeeId: EMP,
+    date: "2026-12-04",
+    hours: "1:30",
+    kind: "",
+    note: "",
+    quantityOk: "5",
+    quantityScrapped: "",
+    scrapReasonId: "",
+    scrapReason: "",
+    markDone: false,
+    ...over,
+  });
+  const plain = { employees, timeKindSplit: false, reasonRegister: false };
+
+  it("asks for what is missing, in the form's order", () => {
+    expect(operationReportRequest(OP, fields({ employeeId: "" }), plain)).toEqual({ error: "Välj anställd" });
+    expect(operationReportRequest(OP, fields({ date: "" }), plain)).toEqual({ error: "Ange datum" });
+    expect(operationReportRequest(OP, fields({ hours: "4,5" }), plain)).toEqual({ error: expect.stringMatching(/^Tid: Skriv tiden som tt:mm/) });
+    expect(operationReportRequest(OP, fields({ hours: "0:00" }), plain)).toEqual({ error: "Ange en tid större än 0:00." });
+    expect(operationReportRequest(OP, fields({ quantityScrapped: "1" }), plain)).toEqual({
+      error: "Ange en kassationsorsak när kasserat antal är större än 0",
+    });
+    expect(operationReportRequest(OP, fields({ quantityScrapped: "1", scrapReason: "x" }), { ...plain, reasonRegister: true })).toEqual({
+      error: "Välj en orsak när kasserat antal är större än 0",
+    });
+  });
+
+  it("sends the body the API takes and sums up what was sent", () => {
+    const request = operationReportRequest(OP, fields({ note: "  arbetslapp ", markDone: true }), plain);
+    expect(request).toEqual({
+      body: {
+        moOperationId: OP,
+        employeeId: EMP,
+        date: "2026-12-04",
+        hours: 1.5,
+        note: "arbetslapp",
+        quantityOk: 5,
+        quantityScrapped: 0,
+        markOperationDone: true,
+      },
+      summary: { employeeName: "Anna Exempel", minutes: 90, quantityOk: 5, quantityScrapped: 0, markedDone: true },
+    });
+  });
+
+  it("sends Typ only with the split on, and the reason the installation asks for", () => {
+    const split = operationReportRequest(OP, fields({ kind: "setup" }), { ...plain, timeKindSplit: true });
+    expect("body" in split && split.body.kind).toBe("setup");
+    const notSplit = operationReportRequest(OP, fields({ kind: "setup" }), plain);
+    expect("body" in notSplit && "kind" in notSplit.body).toBe(false);
+    const register = operationReportRequest(OP, fields({ quantityOk: "", quantityScrapped: "2", scrapReasonId: REASON, scrapReason: " repa " }), {
+      ...plain,
+      reasonRegister: true,
+    });
+    expect("body" in register && register.body).toMatchObject({ quantityOk: 0, quantityScrapped: 2, scrapReasonId: REASON, scrapReason: "repa" });
+    // Nothing scrapped: no reason id, even when one is picked.
+    const noScrap = operationReportRequest(OP, fields({ scrapReasonId: REASON }), { ...plain, reasonRegister: true });
+    expect("body" in noScrap && "scrapReasonId" in noScrap.body).toBe(false);
+  });
+
+  it("undoes a report on its order", () => {
+    expect(undoReportPath("o1", "r1")).toBe("/api/v1/manufacturing-orders/o1/reports/r1/undo");
   });
 });

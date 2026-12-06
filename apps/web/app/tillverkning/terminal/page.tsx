@@ -8,6 +8,7 @@ import { StampTerminal } from "../../../components/timereport/StampTerminal";
 import { ConfirmDialogHost } from "../../../components/ui/ConfirmDialogHost";
 import { PermissionsProvider } from "../../../components/PermissionsProvider";
 import { ReadOnlyBanner } from "../../../components/ReadOnlyBanner";
+import { PhoneTerminalBlock } from "../../../components/PhoneGuard";
 import type {
   AttendanceSession,
   EmployeeDirectoryEntry,
@@ -48,17 +49,20 @@ export default async function StampTerminalPage() {
   return (
     <PermissionsProvider role={user.role} permissions={user.permissions}>
       <ReadOnlyBanner readOnly={user.readOnly} flush />
-      <StampTerminal
-        employees={employees.filter((e) => e.active)}
-        initialOpenSessions={openSessions}
-        initialOpenAttendance={openAttendance}
-        stations={stations}
-        allowMultipleStamps={settings.allowMultipleStamps}
-        timeKindSplit={settings.timeKindSplit === true}
-        restSuggestStamp={suggestsRest(settings, "stamp")}
-        pinRequired={settings.terminalPinRequired === true}
-        printWorkOrder={terminalPrintWorkOrderOf(settings.terminalPrintWorkOrder)}
-      />
+      {/* Mobildelen: never on a phone (no närvaro there), whatever user agent it sends (lib/mobile.ts). */}
+      <PhoneTerminalBlock>
+        <StampTerminal
+          employees={employees.filter((e) => e.active)}
+          initialOpenSessions={openSessions}
+          initialOpenAttendance={openAttendance}
+          stations={stations}
+          allowMultipleStamps={settings.allowMultipleStamps}
+          timeKindSplit={settings.timeKindSplit === true}
+          restSuggestStamp={suggestsRest(settings, "stamp")}
+          pinRequired={settings.terminalPinRequired === true}
+          printWorkOrder={terminalPrintWorkOrderOf(settings.terminalPrintWorkOrder)}
+        />
+      </PhoneTerminalBlock>
       <ConfirmDialogHost />
     </PermissionsProvider>
   );

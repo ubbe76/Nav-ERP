@@ -45,6 +45,12 @@ export const users = pgTable(
     // admin: System's own reads (users with e-mails, API clients) would stay
     // open, so the combination is refused in the service and here.
     readOnly: boolean("read_only").notNull().default(false),
+    // Mobildelen (2026-12-06, the user's choice): a phone always opens /mobil;
+    // with this on, the account may also open the rest of Nav there
+    // ("Öppna hela Nav"). Without it a phone only reaches the mobile part.
+    // Computers and tablets always get all of Nav. The web enforces it (the
+    // proxy and AppShell) — the API's rules are the same on every device.
+    fullNavOnPhone: boolean("full_nav_on_phone").notNull().default(false),
     kind: userKindEnum("kind").notNull().default("person"),
     // Sessions (granskningen 2026-11-10): stamped into every session JWT as
     // `ver`; a password change bumps it, so every session issued before the

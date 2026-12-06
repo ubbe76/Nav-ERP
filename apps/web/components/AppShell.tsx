@@ -17,6 +17,7 @@ import { getCurrentUser } from "../lib/api";
 import { loadShellSettings } from "../lib/favorites";
 import { loadNavPanel } from "../lib/navPanel";
 import { UserPrefsProvider } from "./UserPrefsProvider";
+import { PhoneGuard } from "./PhoneGuard";
 import { WarehouseModeProvider } from "./stock/WarehouseMode";
 import { loadMultipleWarehouses } from "../lib/warehouseMode";
 import styles from "./AppShell.module.css";
@@ -79,6 +80,8 @@ export async function AppShell({ children, articleOverview = true }: AppShellPro
             </div>
           </div>
           <StatusBar userName={user.name} userRole={roleLabel} />
+          {/* Mobildelen: a phone that sent a desktop user agent goes to /mobil (lib/mobile.ts). */}
+          <PhoneGuard fullNavOnPhone={user.fullNavOnPhone === true} />
         </PermissionsProvider>
       </UserPrefsProvider>
     </FavoritesProvider>

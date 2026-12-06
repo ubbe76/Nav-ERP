@@ -30,6 +30,7 @@ export function UserForm({
   const [role, setRole] = useState<UserRole>(user?.role ?? "user");
   const [active, setActive] = useState(user?.active ?? true);
   const [readOnly, setReadOnly] = useState(user?.readOnly ?? false);
+  const [fullNavOnPhone, setFullNavOnPhone] = useState(user?.fullNavOnPhone ?? false);
   const defaultGroupId = user ? (user.permissionGroupId ?? "") : (groups.find((g) => g.code === "ALLA")?.id ?? "");
   const [permissionGroupId, setPermissionGroupId] = useState(defaultGroupId);
   const [password, setPassword] = useState("");
@@ -54,6 +55,7 @@ export function UserForm({
         if (active !== user.active) changes.active = active;
         if ((permissionGroupId || null) !== (user.permissionGroupId ?? null)) changes.permissionGroupId = permissionGroupId || null;
         if (readOnlyValue !== user.readOnly) changes.readOnly = readOnlyValue;
+        if (fullNavOnPhone !== (user.fullNavOnPhone ?? false)) changes.fullNavOnPhone = fullNavOnPhone;
         if (password) changes.password = password;
         if (Object.keys(changes).length > 0) {
           await apiFetch(`/api/v1/auth/users/${user.id}`, { method: "PATCH", body: JSON.stringify(changes) });
@@ -61,7 +63,15 @@ export function UserForm({
       } else {
         await apiFetch("/api/v1/auth/users", {
           method: "POST",
-          body: JSON.stringify({ name, email, role, password, permissionGroupId: permissionGroupId || null, readOnly: readOnlyValue }),
+          body: JSON.stringify({
+            name,
+            email,
+            role,
+            password,
+            permissionGroupId: permissionGroupId || null,
+            readOnly: readOnlyValue,
+            fullNavOnPhone,
+          }),
         });
       }
       onSuccess();
@@ -132,6 +142,16 @@ export function UserForm({
           <FormHint attached>Kan öppna allt som behörighetsgruppen ger, men inte ändra något. För demokonton och revisorer.</FormHint>
         </>
       )}
+
+      {/* Mobildelen (lib/mobile.ts): admins too — a phone opens the mobile part for everyone. */}
+      <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <Checkbox id="user-full-nav-on-phone" checked={fullNavOnPhone} onChange={(e) => setFullNavOnPhone(e.target.checked)} />
+        <span>Får öppna hela Nav på telefonen</span>
+      </label>
+      <FormHint attached>
+        En telefon öppnar alltid mobildelen. Med rutan ikryssad finns också Öppna hela Nav där, annars bara mobildelen. Datorer och
+        surfplattor visar alltid hela Nav.
+      </FormHint>
 
       <Field label={user ? "Nytt lösenord" : "Lösenord"} htmlFor="user-password">
         <Input

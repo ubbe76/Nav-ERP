@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, checkSession } from "./lib/api";
 import { canOpen, landingFor } from "./lib/pageAccess";
+import { MOBILE_ROOT, fullNavChosenIn, isPhoneUserAgent, mobilePathFor, phoneMayOpen } from "./lib/mobile";
 
 const PUBLIC_PATHS = ["/login", "/register"];
 
@@ -40,6 +41,22 @@ export async function proxy(req: NextRequest) {
       const res = NextResponse.redirect(new URL("/login", req.url));
       res.cookies.delete(SESSION_COOKIE);
       return res;
+    }
+    // Mobildelen (lib/mobile.ts, the user's choice 2026-12-06): a phone
+    // always opens /mobil — a desktop address goes to its mobile screen (an
+    // e-mail's link to an order lands on that order), the stamp terminal
+    // never opens, and the rest of Nav only for an account with Får öppna
+    // hela Nav på telefonen that chose Öppna hela Nav in this session.
+    if (session.kind === "user" && isPhoneUserAgent(req.headers.get("user-agent"))) {
+      const path = req.nextUrl.pathname;
+      const account = {
+        fullNavOnPhone: session.user.fullNavOnPhone === true,
+        fullNavChosen: fullNavChosenIn(req.headers.get("cookie")),
+      };
+      if (!phoneMayOpen(path, account)) {
+        const mobile = mobilePathFor(path);
+        return NextResponse.redirect(new URL(canOpen(session.user, mobile) ? mobile : MOBILE_ROOT, req.url));
+      }
     }
     if (session.kind === "user" && !canOpen(session.user, req.nextUrl.pathname)) {
       const target = req.nextUrl.pathname === "/" ? landingFor(session.user) : "/ingen-behorighet";

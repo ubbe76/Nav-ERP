@@ -50,6 +50,9 @@ describe("page access table", () => {
         "/ingen-behorighet",
         // Mina inställningar is every account's own page.
         "/mina-installningar",
+        // Mobildelen's start is open to every account (a phone always lands
+        // there); its routines follow the desktop rules.
+        "/mobil",
         // Översiktsfönstret: its Artikelöversikt and TO overview (each gated inside).
         "/oversikt",
         "/tillverkning",

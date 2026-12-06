@@ -1,0 +1,146 @@
+/* Mobildelens Inleverans — what the shared Mobile.module.css has no class
+   for. Theme tokens only (web-theme.md). */
+
+.orderLink {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.orderTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.orderMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.late {
+  font-weight: 700;
+  color: var(--status-stopped-text);
+}
+
+.orders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.articleNumber {
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.articleName {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.quantities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.receiveRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.batchPart {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.partHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The shared field components inside a card: full width, phone height
+   (DateInput's wrap takes the class; the serial input is wrapped in it). */
+.tall input {
+  min-height: 50px;
+  font-size: 16px;
+  max-width: none;
+}
+.serials {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.rowError {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--status-stopped-text);
+}
+
+.countingNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.line:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.lineMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lineQuantity {
+  flex-shrink: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
