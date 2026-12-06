@@ -108,7 +108,7 @@ Varje fil har `paths:` i sin frontmatter och läses bara in när du läser en fi
 | `quality.md` | reklamationer och avvikelser, Avvikelseorsaker, genvägarnas `deviationId`, reklamationsrapporten |
 | `system.md` | exempeldata, Kom igång, favoriter, extern backup, talfältens gränser och `blankSafe` |
 | `web-theme.md` | färgteman och tokens |
-| `mobile.md` | mobildelen `/mobil`: telefonen omdirigeras (proxy, PhoneGuard), Hela Nav per användare, ingen terminal på telefon, delade mobilkomponenter |
+| `mobile.md` | mobildelen `/mobil`: telefonen omdirigeras (proxy, PhoneGuard), Hela Nav per användare, ingen närvaro på telefon men Stämpla för arbeten (`requireAttendance`), delade mobilkomponenter |
 
 **En ny funktion** skriver sina fällor och invarianter i modulens regelfil (eller en ny fil med `paths:` och en rad i tabellen) — kort: det som inte syns i koden, varför det är byggt så, låsordningar och vilka test som vaktar. Designen och detaljerna hör hemma i specen. Rot-CLAUDE.md växer bara med det som gäller hela kodbasen.
 

@@ -47,6 +47,9 @@ export interface StampTargetState {
   workCenterId: string;
   operationStatus: (typeof moOperations.$inferSelect)["status"];
   orderStatus: (typeof manufacturingOrders.$inferSelect)["status"] | null;
+  // Only with `lockAttendance`: whether the employee has an open attendance,
+  // read FOR SHARE (undefined otherwise).
+  attendancePresent?: boolean;
 }
 
 // Columns shared by every time-report listing; `source` marks whether the row
@@ -394,9 +397,24 @@ export function createTimeReportRepository(db: Db) {
       moOperationId: string,
       createdBy: string,
       kind: TimeKind | null = null,
-      check?: (locked: StampTargetState) => void
+      check?: (locked: StampTargetState) => void,
+      // Stämpla on a phone (stampIn's requireAttendance): the open attendance
+      // is read FOR SHARE first, before the operation's locks. Gå hem's
+      // UPDATE of that row then waits for this insert and its pausing (the
+      // next statement, a new snapshot) finds the new stamp too; a Gå hem
+      // that committed first leaves no open row, and `check` refuses.
+      options: { lockAttendance?: boolean } = {}
     ) {
       return db.transaction(async (tx) => {
+        let attendancePresent: boolean | undefined;
+        if (options.lockAttendance) {
+          const open = await tx
+            .select({ id: attendanceSessions.id })
+            .from(attendanceSessions)
+            .where(and(eq(attendanceSessions.employeeId, employeeId), isNull(attendanceSessions.stoppedAt)))
+            .for("share");
+          attendancePresent = open.length > 0;
+        }
         const [op] = await tx
           .select({
             workCenterId: moOperations.workCenterId,
@@ -413,7 +431,7 @@ export function createTimeReportRepository(db: Db) {
             .from(manufacturingOrders)
             .where(eq(manufacturingOrders.id, op.manufacturingOrderId))
             .for("share");
-          check({ workCenterId: op.workCenterId, operationStatus: op.status, orderStatus: order?.status ?? null });
+          check({ workCenterId: op.workCenterId, operationStatus: op.status, orderStatus: order?.status ?? null, attendancePresent });
         }
         // Skriv ut arbetsorder och ritning i terminalen: whether this is the
         // order's / the operation's first stamp-in, read before the insert —

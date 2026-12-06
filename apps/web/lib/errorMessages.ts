@@ -141,6 +141,8 @@ const MESSAGES: Record<string, MessageEntry> = {
   "period-not-locked": "Perioden är inte låst.",
   "invalid-attendance-interval": "Sluttiden måste vara efter starttiden",
   "already-present": "Medarbetaren är redan instämplad",
+  // Stämpla on a phone (requireAttendance): never clocks the employee in.
+  "not-present": "Du är inte instämplad som närvarande. Stämpla in närvaron på stämpelterminalen först.",
   "stamp-work-center-changed":
     "Operationen har flyttats till en annan resurs sedan listan hämtades — välj den i den uppdaterade listan.",
   "attendance-open-from-earlier-day": "Närvaron har stått öppen sedan en tidigare dag — ange när du gick hem.",

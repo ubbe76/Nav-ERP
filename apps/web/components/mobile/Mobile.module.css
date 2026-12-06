@@ -13,6 +13,10 @@
   color: var(--color-text-primary);
   font-family: var(--font-body);
   font-size: 15px;
+  /* The shared field components (Input, DateInput, DurationInput, the
+     pickers) at 16 px on every mobile screen: Safari on iPhone zooms the
+     page in on a focused field smaller than that. */
+  --font-size-control: 16px;
 }
 
 .header {

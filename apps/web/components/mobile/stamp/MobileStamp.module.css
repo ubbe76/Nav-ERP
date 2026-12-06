@@ -1,0 +1,109 @@
+/* Stämpla in the mobile part — beside the shared Mobile.module.css.
+   Theme tokens only (web-theme.md). */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* The anställningsnummer and the code: large digits, easy to check. */
+.code {
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.presence {
+  margin: 0;
+  font-size: 15px;
+}
+
+.elapsed {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bottomHint {
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+.noticeText {
+  flex: 1;
+  min-width: 0;
+}
+
+.searchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  gap: 8px;
+}
+
+/* The operation list's rows are choices: a box (several at a time) or a
+   round mark (one), filled when chosen. */
+/* Doubled so it outranks the row's hover, which a phone keeps after a tap. */
+.rowChecked.rowChecked,
+.rowChecked.rowChecked:hover {
+  background: var(--color-input-focus);
+}
+/* Already stamped in on: muted text (a token, never opacity — the
+   contrast stays the theme's). */
+.rowStamped {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+.checkMark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--color-border-control);
+  border-radius: 6px;
+  color: var(--accent-text);
+}
+.checkMark[data-round="true"] {
+  border-radius: 50%;
+}
+.checkMark[data-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.progress {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.packing {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.numberLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* The kassation's reason (the shared ScrapReasonFields) at touch height. */
+.touchField input:not([type="checkbox"]),
+.touchField select,
+.touchField textarea {
+  min-height: 50px;
+  box-sizing: border-box;
+}

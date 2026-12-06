@@ -27,8 +27,9 @@ export function PhoneGuard({ fullNavOnPhone }: { fullNavOnPhone: boolean }) {
 }
 
 // The stamp terminal (decision 1: no närvaro on a phone), whatever user agent
-// the phone sends: on a phone screen a message instead of the terminal. The
-// server can't see the screen, so the terminal waits for the first effect.
+// the phone sends: on a phone screen a message instead of the terminal, with
+// the way to the mobile part's Stämpla (work only). The server can't see the
+// screen, so the terminal waits for the first effect.
 export function PhoneTerminalBlock({ children }: { children: ReactNode }) {
   const [phone, setPhone] = useState<boolean | null>(null);
   useEffect(() => setPhone(onPhoneScreen()), []);
@@ -37,8 +38,10 @@ export function PhoneTerminalBlock({ children }: { children: ReactNode }) {
   return (
     <div style={{ padding: 24, maxWidth: 420, margin: "48px auto", textAlign: "center", lineHeight: 1.5 }}>
       <h1 style={{ fontSize: 20, margin: "0 0 12px" }}>Stämpelterminalen kan inte användas på en telefon</h1>
-      <p style={{ margin: "0 0 20px" }}>Närvaro stämplas på terminalen i verkstaden.</p>
-      <Link href={MOBILE_ROOT}>Till mobildelen</Link>
+      <p style={{ margin: "0 0 20px" }}>
+        Närvaro stämplas på terminalen i verkstaden. Arbeten stämplar du in och ut på under Stämpla i mobildelen.
+      </p>
+      <Link href={`${MOBILE_ROOT}/stampla`}>Till Stämpla</Link>
     </div>
   );
 }

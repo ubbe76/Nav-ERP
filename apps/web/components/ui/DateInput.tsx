@@ -338,6 +338,7 @@ export function DateInput({
         <Input
           id={id}
           type="date"
+          className={styles.native}
           value={value}
           onChange={(e) => {
             setText(e.target.value);

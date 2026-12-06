@@ -36,6 +36,8 @@ const ENTRIES: readonly Entry[] = [
   { path: "/mobil/utleverans", rule: ["forsaljning"] },
   { path: "/mobil/flytta", rule: ["lager"] },
   { path: "/mobil/rapportera", rule: ["tillverkning"] },
+  // Stämpla: the stamp terminal's work on a phone — the terminal's rule.
+  { path: "/mobil/stampla", rule: ["terminal"] },
   // Artikel och saldo and a lagerplats's contents read the articles and the
   // stock (office), like Lager → Skanna's lookup.
   { path: "/mobil/artikel", rule: ["office"] },

@@ -104,10 +104,12 @@ describe("mobilePathFor", () => {
     expect(mobilePathFor(`/artiklar/register/${UUID}`)).toBe(`${MOBILE_ROOT}/artikel/${UUID}`);
     expect(mobilePathFor("/lager/flytta")).toBe(`${MOBILE_ROOT}/flytta`);
     expect(mobilePathFor("/tillverkning/rapportera")).toBe(`${MOBILE_ROOT}/rapportera`);
+    // The stamp terminal (never on a phone) goes to Stämpla, work only.
+    expect(mobilePathFor("/tillverkning/terminal")).toBe(`${MOBILE_ROOT}/stampla`);
   });
 
   it("sends everything else to the start", () => {
-    for (const path of ["/", "/tillverkning/terminal", "/artiklar/register", "/ekonomi/verifikat", "/inkop/ordrar/not-a-uuid"]) {
+    for (const path of ["/", "/tillverkning/terminalx", "/artiklar/register", "/ekonomi/verifikat", "/inkop/ordrar/not-a-uuid"]) {
       expect(mobilePathFor(path)).toBe(MOBILE_ROOT);
     }
   });
@@ -116,6 +118,10 @@ describe("mobilePathFor", () => {
     const buyer = { role: "user" as const, permissions: ["inkop"] as const };
     expect(canOpen(buyer, mobilePathFor(`/inkop/ordrar/${UUID}`))).toBe(true);
     expect(canOpen(buyer, mobilePathFor(`/forsaljning/ordrar/${UUID}`))).toBe(false);
+    // Stämpla follows the stamp terminal's rule.
+    const workshop = { role: "user" as const, permissions: ["terminal"] as const };
+    expect(canOpen(workshop, mobilePathFor("/tillverkning/terminal"))).toBe(true);
+    expect(canOpen(buyer, mobilePathFor("/tillverkning/terminal"))).toBe(false);
     // The start never refuses — a refused phone would loop.
     expect(canOpen({ role: "user", permissions: [] }, MOBILE_ROOT)).toBe(true);
   });
@@ -141,6 +147,16 @@ describe("the frame", () => {
     expect(web("proxy.ts")).toMatch(/phoneMayOpen\(path, account\)/);
     expect(web("components/AppShell.tsx")).toMatch(/<PhoneGuard fullNavOnPhone=/);
     expect(web("app/tillverkning/terminal/page.tsx")).toMatch(/<PhoneTerminalBlock>/);
+  });
+
+  // Stämpla never clocks anyone in: every stamp-in it sends asks the server
+  // to refuse an employee who is not present (stampIn's requireAttendance).
+  it("Stämpla sends requireAttendance with every stamp-in, and no närvaro request", () => {
+    const source = web("components/mobile/stamp/MobileStamp.tsx");
+    const stampIns = source.match(/employeeFetch\("\/api\/v1\/stamp-sessions", \{[\s\S]*?\}\),\s*\}\)/g) ?? [];
+    expect(stampIns).toHaveLength(2);
+    for (const call of stampIns) expect(call).toMatch(/requireAttendance: true/);
+    expect(source).not.toMatch(/attendance-sessions"|attendance-sessions\/[^?]|\/atf/);
   });
 
   it("the mobile layout mounts the app's confirmation dialog (never window.confirm on iPhone)", () => {

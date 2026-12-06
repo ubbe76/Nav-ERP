@@ -21,6 +21,7 @@ import {
 import type { TimeReportService } from "../service/timereport.service.js";
 import {
   AlreadyPresentError,
+  NotPresentError,
   AlreadyStampedInError,
   AttendanceOpenFromEarlierDayError,
   AttendanceSessionAlreadyStoppedError,
@@ -268,7 +269,8 @@ export async function timeReportRoutes(app: FastifyInstance, opts: { service: Ti
         err instanceof InactiveEmployeeError ||
         err instanceof AlreadyStampedInError ||
         err instanceof InvalidStatusTransitionError ||
-        err instanceof StampWorkCenterChangedError
+        err instanceof StampWorkCenterChangedError ||
+        err instanceof NotPresentError
       ) {
         return reply.code(409).send(errorBody(err));
       }
