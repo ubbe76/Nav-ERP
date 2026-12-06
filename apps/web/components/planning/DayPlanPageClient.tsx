@@ -36,6 +36,8 @@ import buttonStyles from "../ui/Button.module.css";
 import { Select } from "../ui/Field";
 import { FormError, FormHint, FormNotice } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
+import { OverviewFollowLink, useOverviewRowClick } from "../overview/OverviewFollowLink";
+import { OverviewWindowButton } from "../overview/OverviewWindowButton";
 import { RowMenu } from "../ui/RowMenu";
 import { SegmentedToggle } from "../ui/SegmentedToggle";
 import { StatusPill } from "../ui/StatusPill";
@@ -453,6 +455,7 @@ export function DayPlanPageClient({ meeting = false }: { meeting?: boolean }) {
               Mötesläge
             </Link>
             {pdfHref && <PrintButton href={pdfHref} variant="secondary" />}
+            <OverviewWindowButton />
           </div>
         </div>
       )}
@@ -581,6 +584,8 @@ function ResourceSection({
   // Material-läget groups everything the section lists: Kvar från tidigare
   // first, then the day's operations — the order a co-run is sent in.
   const listed = useMemo(() => [...resource.carried, ...resource.rows], [resource]);
+  // With the Översiktsfönster open, a row shows its TO there.
+  const rowClick = useOverviewRowClick();
   const isToday = data.date === data.today;
   const ids = reorderableIds(resource.rows);
   const percent = loadPercent(load);
@@ -634,12 +639,17 @@ function ResourceSection({
         data-dragging={dragging && id && dragging.moOperationId === id ? "true" : undefined}
         data-drop={dropMark}
         {...(dragHandlers ?? {})}
+        onClick={(e) => rowClick(e, { kind: "manufacturing_order", id: row.manufacturingOrderId })}
       >
         <span className={`${styles.nr} num`}>{nr ?? "–"}</span>
         <span className={styles.order}>
-          <GatedLink href={`/tillverkning/ordrar/${row.manufacturingOrderId}`} className={styles.orderLink}>
+          <OverviewFollowLink
+            href={`/tillverkning/ordrar/${row.manufacturingOrderId}`}
+            target={{ kind: "manufacturing_order", id: row.manufacturingOrderId }}
+            className={styles.orderLink}
+          >
             {row.orderNumber}
-          </GatedLink>
+          </OverviewFollowLink>
         </span>
         <span className={styles.article} title={`${row.articleNumber} ${row.articleName}`}>
           <span className="num">{row.articleNumber}</span> <span className={styles.articleName}>{row.articleName}</span>

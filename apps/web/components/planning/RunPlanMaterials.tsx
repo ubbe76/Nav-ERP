@@ -1,6 +1,6 @@
 import { materialDocumentHref, materialText, materialTone } from "../../lib/dayPlan";
 import type { RunPlanRow } from "../../lib/types";
-import { GatedLink } from "../ui/GatedLink";
+import { OverviewFollowLink } from "../overview/OverviewFollowLink";
 import styles from "./RunPlanMaterials.module.css";
 
 // The material cell of a körplan row (Dagplan; Körplan in etapp 2): one line
@@ -33,9 +33,13 @@ export function RunPlanMaterials({ row }: { row: Pick<RunPlanRow, "materials" | 
               {t.document && (
                 <>
                   {" · "}
-                  <GatedLink href={materialDocumentHref(t.document)} className={styles.document}>
+                  <OverviewFollowLink
+                    href={materialDocumentHref(t.document)}
+                    target={{ kind: t.document.kind, id: t.document.id }}
+                    className={styles.document}
+                  >
                     {t.document.number}
-                  </GatedLink>
+                  </OverviewFollowLink>
                   {t.document.draft ? " (utkast)" : ""}
                 </>
               )}

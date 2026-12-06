@@ -21,6 +21,11 @@ const ENTRIES: readonly Entry[] = [
   { path: "/meddelanden", rule: ["office"] },
   { path: "/tillagg", rule: ["office"] },
   { path: "/hjalp", rule: ["any"] },
+  // Översiktsfönstret: every user who can open one of the overviews — office
+  // (Artikelöversikt, the order cards) or a workshop profile with
+  // Artikelöversikt or TO (läsläge). Each overview is gated by its own page
+  // inside (OverviewBody).
+  { path: "/oversikt", rule: ["office", "artikeloversikt", "tillverkningsorder_las"] },
   // Mina inställningar: the account's own settings (lösenord, e-postmallar,
   // utseende) — every logged-in user, like the user menu.
   { path: "/mina-installningar", rule: ["any"] },

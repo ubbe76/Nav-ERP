@@ -50,6 +50,8 @@ describe("page access table", () => {
         "/ingen-behorighet",
         // Mina inställningar is every account's own page.
         "/mina-installningar",
+        // Översiktsfönstret: its Artikelöversikt and TO overview (each gated inside).
+        "/oversikt",
         "/tillverkning",
         // Dagplan and its Mötesläge read like Körplan.
         "/tillverkning/dagplan",

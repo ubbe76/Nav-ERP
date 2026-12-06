@@ -240,6 +240,32 @@ Kundorder, offert, inköpsorder och förfrågan har samma uppbyggnad:
 - **Flikarna** delar upp resten av kortet: **Rader** först, sedan till exempel **Leverans**, **Dokument** och **Historik**. Fliken du väljer står i adressen.
 - **+ Ny rad** sist i radlistan lägger till rader utan dialog: sök artikel, skriv antal (och pris), **Enter** lägger till och raden står tom för nästa. Ikonen **Fler fält…** öppnar dialogen **Lägg till rad** för det som inte ryms på raden.
 
+## Översikter och översiktsfönstret
+
+Artikelöversikten (se [Artikelöversikt](/hjalp/artiklar#artikeloversikt)) har tre systrar för order, och alla kan ligga i en flyttbar panel eller i ett eget fönster som följer det du klickar på.
+
+### Orderöversikterna
+
+Ikonknappen (tre rader) efter ordernumret i listorna Inköpsorder, Kundorder (inte Offerter) och Tillverkningsordrar — i tabellvyn, se [Lista och kort](#lista-och-kort) — öppnar **Inköpsorderöversikt**, **Kundorderöversikt** respektive **Tillverkningsorderöversikt** i samma flyttbara panel som Artikelöversikten. Inuti en översikt visar ett klick på en order eller artikel den översikten i samma panel, och **← Tillbaka** går tillbaka. ⌘/Ctrl-klick öppnar kortet i en ny flik. I panelhuvudet finns **Eget fönster**, **Öppna sida** (artikel) eller **Öppna kortet** (order) och ✕. Priser visas inte i orderöversikterna.
+
+- **Inköpsorderöversikten** visar huvudet — **Leverantör**, **Leverantörens ordernummer**, **Önskat leveransdatum**, **Bekräftat leveransdatum**, **Bekräftad av leverantör**, referenser, **Leveransvillkor**, **Leveransadress** när ordern har en egen, och **Notering** — och raderna med **Artikel**, **Benämning**, **Antal**, **Mottaget**, **Kvar**, **Enhet** och **Leveransdatum**, märkt bekräftat eller önskat.
+- **Kundorderöversikten** visar huvudet med **Kund**, **Fakturakund** när den skiljer sig, **Kundens ordernummer**, referenser, **Leveransadress**, **Leveransdatum**, **Leveransvillkor**, **Speditör** och **Notering**, och raderna med bland annat **Levererat**, **Kvar**, **Leveransdatum** och **Tillverkningsorder**.
+- **Tillverkningsorderöversikten** visar huvudet (**Artikel**, **Antal kvar**, **Färdigdatum**, **Planerad**, **Går till**) och strukturen som ett träd. **Operationer** visar status, tid kvar, planerade dagar och om dagarna är **Låst**. **Material** visar varje materialrad med **Antal**, **Uttaget** och **Kvar**; under en rad med något kvar står det som täcker det: **Lager**, en inköpsorder, **Saknas** eller en tillverkningsorder, när materialet är ett halvfabrikat. Halvfabrikatets tillverkningsorder fälls ut till egna operationer och eget material, nivå för nivå. **Fäll ut alla** och **Fäll ihop alla** öppnar eller stänger hela trädet.
+
+Du ser bara de översikter du har behörighet till (samma som för motsvarande kort).
+
+### Översiktsfönstret
+
+**Översiktsfönstret** är ett separat webbläsarfönster som visar en översikt och följer det du klickar på, så att du kan arbeta i Nav i det ena fönstret och ha informationen i det andra. Öppna det med **Översiktsfönster** i verktygsraden i [Behovsberäkning](/hjalp/tillverkning#behovsberakning) och [Dagplan](/hjalp/tillverkning#dagplan), eller med **Eget fönster** i panelen. Medan fönstret är öppet står knappen som **Översiktsfönstret ✓**.
+
+- I Behovsberäkningen visar fönstret Artikelöversikten för raden du klickar på eller står i, med **Visa förslag** ikryssad.
+- I Dagplan visar ett klick på ett tillverkningsorder-nummer, eller var som helst på raden, **Tillverkningsorderöversikten** i fönstret, och Dagplan står kvar. Samma gäller IO- och TO-numren i materialkolumnen och KO- och IO-numren i **Utleveranser** och **Inleveranser**. Klickar du på en annan order byter fönstret.
+- Översiktsknapparna i listorna går också till fönstret medan det är öppet.
+- Utan öppet fönster öppnar numren korten som vanligt.
+- **Öppna kortet** i fönstret öppnar kortet i Nav, i en egen flik.
+
+Fönstret och sidan som öppnade det måste ligga i samma webbläsare: båda i den installerade webbappen eller båda i webbläsaren. Den installerade appen och webbläsaren ser inte varandra.
+
 ## Listor: sök, filter och bläddring
 
 Alla registerlistor (artiklar, kunder, leverantörer, ordrar, saldon, transaktioner, tidrapporter…) fungerar likadant:

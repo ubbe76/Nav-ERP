@@ -3,6 +3,7 @@ import {
   confirmableRows,
   fillWithWantedDates,
   initialConfirmationEntries,
+  orderSupplierConfirmation,
   rowConfirmationCell,
   rowConfirmationPatches,
   rowConfirmedDate,
@@ -112,5 +113,20 @@ describe("raderna och orderns nya bekräftade datum", () => {
       row("c", { confirmedDeliveryDate: "2026-11-19" }),
     ];
     expect(rowsFollowQuestion(many, "2026-11-26")).toMatch(/^3 rader har ett eget bekräftat leveransdatum \(2026-11-19, 2026-11-20\)\. Ska de följa/);
+  });
+});
+
+describe("Bekräftad av leverantör ur raderna (Inköpsorderöversikten)", () => {
+  it("counts only the rows still to come, each by its own date else the order's", () => {
+    const rows = [row("a", { confirmedDeliveryDate: "2026-12-02" }), row("b"), row("c", { quantityReceived: "10" })];
+    expect(orderSupplierConfirmation(order(), rows)).toBe("partial");
+    expect(orderSupplierConfirmation(order({ confirmedDeliveryDate: "2026-12-03" }), rows)).toBe("confirmed");
+    expect(orderSupplierConfirmation(order(), [row("b")])).toBe("none");
+  });
+
+  it("says nothing when nothing is left to come or the order is not open", () => {
+    expect(orderSupplierConfirmation(order(), [row("c", { quantityReceived: "10" })])).toBeNull();
+    expect(orderSupplierConfirmation(order({ status: "received" }), [row("b")])).toBeNull();
+    expect(orderSupplierConfirmation(order({ status: "cancelled" }), [row("b")])).toBeNull();
   });
 });

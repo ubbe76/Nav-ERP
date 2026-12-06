@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { OverviewButton } from "../overview/OverviewButton";
 import { useSearchParams } from "next/navigation";
 import { Table } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
@@ -90,9 +91,12 @@ export function PurchaseOrdersPageClient({ orders, source, pageSize }: { orders:
           switch (key) {
             case "orderNumber":
               return (
-                <Link href={`/inkop/ordrar/${order.id}`} className={styles.rowLink}>
-                  {order.orderNumber}
-                </Link>
+                <>
+                  <Link href={`/inkop/ordrar/${order.id}`} className={styles.rowLink}>
+                    {order.orderNumber}
+                  </Link>
+                  <OverviewButton target={{ kind: "purchase_order", id: order.id }} label={`Översikt för ${order.orderNumber}`} />
+                </>
               );
             case "supplierName":
               return order.supplierName;

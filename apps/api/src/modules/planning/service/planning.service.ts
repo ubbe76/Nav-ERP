@@ -3433,14 +3433,32 @@ export function createPlanningService(
     const plans = await loadOrderPlans([...expanded]);
     for (const [id, facts] of orders) facts.plan = plans.summaries.get(id) ?? null;
     const stamped = plans.operations.length > 0 ? await repo.stampedOperationIds() : new Set<string>();
+    let workCenters: ReadonlyMap<string, PlanWorkCenter> = plans.world?.workCenters ?? new Map<string, PlanWorkCenter>();
+    // withMaterials (TO-översikten, the user's choice 2026-12-06: every
+    // row): ALL material rows of the tree's TOs in ONE query, and the
+    // operations of the TOs that are not open (the capacity load above reads
+    // only open orders) in one more — never per node.
+    let extras: Pick<StructureInput, "materialRowsByOrder" | "closedOperations"> = {};
+    if (query.withMaterials === true) {
+      const ids = [...expanded];
+      const closedIds = ids.filter((id) => !OPEN_MO_STATUSES.has(orders.get(id)?.orderStatus ?? ""));
+      const [materialRowsByOrder, closed] = await Promise.all([repo.structureMaterialRows(ids), repo.structureClosedOperations(closedIds)]);
+      extras = { materialRowsByOrder, closedOperations: closed.operations };
+      if (closed.workCenters.length > 0) {
+        const merged = new Map(workCenters);
+        for (const wc of closed.workCenters) if (!merged.has(wc.workCenterId)) merged.set(wc.workCenterId, wc);
+        workCenters = merged;
+      }
+    }
     const input: Omit<StructureInput, "offDays"> = {
       today,
       root,
       demandsByOrder,
       orders,
       operations: plans.operations,
-      workCenters: plans.world?.workCenters ?? new Map<string, PlanWorkCenter>(),
+      workCenters,
       stamped,
+      ...extras,
     };
     // The axis' days off: the capacity load's full-day holidays reach the
     // plan horizon. Only a tree without any open TO, or one whose axis ends

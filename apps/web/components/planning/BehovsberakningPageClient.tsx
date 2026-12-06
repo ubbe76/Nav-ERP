@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { mergeUntouched, reconcileWithRecomputed } from "../../lib/rowStateMerge";
 import { GatedLink } from "../ui/GatedLink";
 import { ArticleOverviewButton } from "../articles/ArticleOverviewButton";
-import { useArticleOverview } from "../articles/ArticleOverviewProvider";
+import { useOverview } from "../overview/OverviewProvider";
+import { OverviewWindowButton } from "../overview/OverviewWindowButton";
 import { typedQuantities } from "../../lib/articleOverviewPlanned";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Table } from "../ui/Table";
@@ -472,10 +473,12 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
   }
 
   // An open Artikelöversikt panel follows the row the user works in — a click
-  // in the row or focus in its Antal field (user's request 2026-11-24). The
-  // row's icon still opens the panel; a closed panel stays closed.
-  const { follow: followArticle, setPlanning } = useArticleOverview();
-  const followRow = (row: DisplayRow) => followArticle(row.articleId);
+  // in the row or focus in its Antal field (user's request 2026-11-24) — and
+  // so does an open Översiktsfönster (2026-12-06; its Artikelöversikt with
+  // Visa förslag on). The row's icon still opens the panel (the window when
+  // open); a closed panel stays closed.
+  const { follow, setPlanning } = useOverview();
+  const followRow = (row: DisplayRow) => follow({ kind: "article", id: row.articleId }, { planned: true });
 
   // The overview shows this run's proposals and their material, with the
   // quantities typed here (user's goal 2026-11-24: "en bättre överblick på
@@ -723,6 +726,7 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
           <Button type="button" variant="ghost" size="small" disabled={loading} onClick={startOver}>
             Uppdatera
           </Button>
+          <OverviewWindowButton />
         </span>
         {view.chooser}
       </ListToolbar>

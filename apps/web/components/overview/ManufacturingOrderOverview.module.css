@@ -1,0 +1,365 @@
+/* Tillverkningsorderöversikten — the tree below the shared header
+   (OrderOverview.module.css): each TO's Operationer and Material, and under
+   a material row what covers the rest. Every TO block is its own size
+   container, so an unfolded halvfabrikat-TO deep in the tree stacks its
+   material rows when ITS width runs out, whatever the panel's width is. */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.toolbarButton {
+  padding: 3px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control-sm);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.toolbarButton:hover:not(:disabled) {
+  color: var(--accent-fg);
+}
+.toolbarButton:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.goesTo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.goesToLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.goesToLink:hover {
+  color: var(--accent-fg);
+}
+
+/* --- One TO ---------------------------------------------------------------- */
+
+.order {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+.section {
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0 0 4px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+
+.empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* --- Operationer ----------------------------------------------------------- */
+
+.ops {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-divider);
+}
+
+/* Two groups that wrap: what the operation is, then its status and days. */
+.op {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-3);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.op[data-done] {
+  color: var(--color-text-secondary);
+}
+
+.opMain {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.opNo {
+  flex: 0 0 30px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.opText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.opResource {
+  margin-left: var(--space-2);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.opMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 0;
+  /* Under the description when the row wraps, not under the op number. */
+  padding-left: calc(30px + var(--space-2));
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.opStatus {
+  font-weight: 600;
+}
+.opStatus[data-tone="done"] {
+  color: var(--status-done-text);
+}
+.opStatus[data-tone="running"] {
+  color: var(--status-running-text);
+}
+
+.locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: var(--space-2);
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control-sm);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* A "· "-separated run of facts that may break between the facts. */
+.part {
+  white-space: nowrap;
+}
+.part::before {
+  content: "·";
+  margin: 0 5px;
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.late {
+  font-weight: 600;
+  color: var(--status-stopped-text);
+}
+
+/* --- Material -------------------------------------------------------------- */
+
+.materials {
+  border-top: 1px solid var(--color-divider);
+}
+
+.material {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.matHead,
+.matRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px 66px 66px 66px 40px;
+  column-gap: var(--space-2);
+  align-items: baseline;
+}
+
+.matHead {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* A row with nothing left to withdraw is quieter than an open one. */
+.matRow[data-done] {
+  color: var(--color-text-secondary);
+}
+
+.matArticle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.matName {
+  margin-left: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rest {
+  font-weight: 600;
+}
+.matRow[data-done] .rest {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.unit {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+/* A narrow TO block (the panel at its minimum, a phone, a deep level): the
+   article on its own line and the numbers below it with their labels. */
+@container (max-width: 479px) {
+  .matHead {
+    display: none;
+  }
+
+  .matRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+  }
+
+  .matArticle {
+    flex: 1 0 100%;
+  }
+
+  .num::before {
+    content: attr(data-label) " ";
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+
+  .num[data-empty] {
+    display: none;
+  }
+
+  /* The unit follows Kvar. */
+  .unit {
+    margin-left: calc(-1 * var(--space-2));
+  }
+}
+
+/* --- What covers the rest -------------------------------------------------- */
+
+.covers {
+  list-style: none;
+  margin: 2px 0 0;
+  /* Room for the chevron of a halvfabrikat-TO (.toggle). */
+  padding: 0 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.need {
+  color: var(--color-text-muted);
+}
+
+.cover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
+.coverLabel {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.missing {
+  font-weight: 600;
+  color: var(--status-stopped-text);
+}
+
+.mark {
+  margin-left: var(--space-2);
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-delayed-bg);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--status-delayed-text);
+  white-space: nowrap;
+}
+
+.subOrder {
+  min-width: 0;
+}
+
+/* The chevron sits in the list's left padding so the TO number lines up
+   with the Lager/IO labels above and below it. */
+.toggle,
+.toggleSpace {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0 2px 0 -22px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.toggle:hover {
+  background: var(--color-divider);
+  color: var(--accent-fg);
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--color-input-focus);
+  outline-offset: 1px;
+}
+
+/* An unfolded halvfabrikat-TO: a modest indent per level and a rule that
+   shows how far the level reaches. */
+.branch {
+  /* Pulled back under the chevron: 22 px of indent per level in all. */
+  margin: 4px 0 6px -14px;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border);
+}

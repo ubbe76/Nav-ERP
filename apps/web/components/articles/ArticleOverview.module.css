@@ -45,6 +45,10 @@
 
 .title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 0;
   font-family: var(--font-display);
   font-size: 16px;
@@ -53,6 +57,7 @@
 }
 
 .headerLink {
+  white-space: nowrap;
   font-size: 13px;
   color: var(--color-text-secondary);
 }
@@ -60,8 +65,26 @@
   color: var(--accent-fg);
 }
 
+/* Tillbaka and Eget fönster — text buttons beside the header link. */
+.headerButton {
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--radius-control-sm);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.headerButton:hover {
+  background: var(--color-divider);
+  color: var(--accent-fg);
+}
+
 .closeButton {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 30px;

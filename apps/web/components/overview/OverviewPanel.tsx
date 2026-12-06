@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { ArticleOverviewContent } from "./ArticleOverviewContent";
-import { useArticleOverview } from "./ArticleOverviewProvider";
-import styles from "./ArticleOverview.module.css";
+import { OverviewBody } from "./OverviewBody";
+import { useOverview } from "./OverviewProvider";
+import { useCanOpen } from "../PermissionsProvider";
+import { OVERVIEW_KIND_TITLES, overviewCardHref, type OverviewTarget } from "../../lib/overview";
+import styles from "../articles/ArticleOverview.module.css";
 
 // Where the panel was last dragged to and how big it was made — per browser,
 // like the sidebar's collapsed state (Nav.tsx). Wrapped in try/catch
@@ -79,27 +81,60 @@ function store(key: string, value: Position | Size) {
   }
 }
 
-// The floating, draggable, NON-modal Artikelöversikt. Rendered by the
-// provider; null while closed so the content (and its fetch) unmounts and a
-// re-open always loads fresh rows. The hooks live in PanelFrame so this
-// wrapper can return early.
-export function ArticleOverviewPanel() {
-  const { articleId, show, close } = useArticleOverview();
-  if (articleId === null) return null;
+// The floating, draggable, NON-modal overview panel — Artikelöversikt or one
+// of the order overviews (OverviewProvider). Rendered by the provider; null
+// while closed so the content (and its fetch) unmounts and a re-open always
+// loads fresh rows. The hooks live in PanelFrame so this wrapper can return
+// early.
+export function OverviewPanel() {
+  const { target, history, drill, back, replace, close, windowAvailable, openWindow } = useOverview();
+  const canOpen = useCanOpen();
+  if (target === null) return null;
+  // The article's own page (with its search field), an order's card.
+  const page =
+    target.kind === "article"
+      ? { href: `/artiklar/oversikt?article=${target.id}`, label: "Öppna sida" }
+      : { href: overviewCardHref(target), label: "Öppna kortet" };
   return (
-    <PanelFrame onClose={close} pageHref={`/artiklar/oversikt?article=${articleId}`}>
-      <ArticleOverviewContent articleId={articleId} onChangeArticle={show} pickerId="article-overview-panel-picker" />
+    <PanelFrame
+      title={OVERVIEW_KIND_TITLES[target.kind]}
+      onClose={close}
+      onBack={history.length > 0 ? back : undefined}
+      onOwnWindow={
+        windowAvailable
+          ? () => {
+              openWindow(target);
+              close();
+            }
+          : undefined
+      }
+      page={canOpen(page.href) ? page : null}
+    >
+      <OverviewBody
+        target={target}
+        onOpen={drill}
+        onReplace={(next: OverviewTarget) => replace(next)}
+        pickerId="overview-panel-picker"
+      />
     </PanelFrame>
   );
 }
 
 function PanelFrame({
+  title,
   onClose,
-  pageHref,
+  onBack,
+  onOwnWindow,
+  page,
   children,
 }: {
+  title: string;
   onClose: () => void;
-  pageHref: string;
+  // Tillbaka after a drill-down inside the panel.
+  onBack?: () => void;
+  // Eget fönster: the same overview in the linked Översiktsfönster.
+  onOwnWindow?: () => void;
+  page: { href: string; label: string } | null;
   children: React.ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -254,7 +289,7 @@ function PanelFrame({
       style={style}
       role="dialog"
       aria-modal="false"
-      aria-label="Artikelöversikt"
+      aria-label={title}
       tabIndex={-1}
     >
       <div
@@ -264,10 +299,28 @@ function PanelFrame({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        <h2 className={styles.title}>Artikelöversikt</h2>
-        <Link href={pageHref} className={styles.headerLink}>
-          Öppna sida
-        </Link>
+        {onBack && (
+          <button type="button" className={styles.headerButton} onClick={onBack} title="Tillbaka till föregående översikt">
+            ← Tillbaka
+          </button>
+        )}
+        <h2 className={styles.title}>{title}</h2>
+        {/* A phone has no second window to put beside Nav. */}
+        {onOwnWindow && !narrow && (
+          <button
+            type="button"
+            className={styles.headerButton}
+            onClick={onOwnWindow}
+            title="Visa översikten i ett eget fönster som följer det du klickar på i Behovsberäkningen och Dagplan"
+          >
+            Eget fönster
+          </button>
+        )}
+        {page && (
+          <Link href={page.href} className={styles.headerLink}>
+            {page.label}
+          </Link>
+        )}
         <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Stäng">
           ✕
         </button>

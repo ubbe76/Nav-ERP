@@ -400,9 +400,20 @@ export type ArticleForecastUpdateInput = z.infer<typeof articleForecastUpdateSch
 
 // GET /planning/structure — Strukturvyn (planeringsverktyget etapp 4): ONE
 // order's whole tree, opened on a tillverkningsorder or on a kundorder —
-// exactly one of the two.
+// exactly one of the two. `withMaterials=true` (opt-in like withOutlook /
+// withAbc; Tillverkningsorderöversikten): every drawn TO node also carries
+// ALL its material rows (planned, withdrawn, rest) — the tree's own material
+// nodes are only the open needs — and a TO that is not open its operations.
+// Without it the answer is unchanged.
 export const structureQuerySchema = z
-  .object({ manufacturingOrderId: z.string().uuid().optional(), salesOrderId: z.string().uuid().optional() })
+  .object({
+    manufacturingOrderId: z.string().uuid().optional(),
+    salesOrderId: z.string().uuid().optional(),
+    withMaterials: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
+  })
   .refine((q) => (q.manufacturingOrderId ? 1 : 0) + (q.salesOrderId ? 1 : 0) === 1, {
     message: "exactly one of manufacturingOrderId and salesOrderId",
   });

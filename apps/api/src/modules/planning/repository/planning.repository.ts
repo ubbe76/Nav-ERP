@@ -1,4 +1,5 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { legoOneOffSql, legoOrderedQuantitySql } from "../../manufacturing/repository/lego-one-off.js";
 // Leaf: Makulera's rule and Minska antal's floor, shared with the
 // kundorder's follow-ups (KO → TO → inköp etapp 5) — no module cycle.
@@ -70,7 +71,9 @@ import { stockValuedAt } from "../../stock/repository/valued-at.js";
 import { loadAbcSettings, loadForecastSettings } from "../../system/repository/plan-settings.js";
 import type { ForecastMonth } from "../service/forecast.js";
 import { loadPriceBreaks } from "../../purchase/repository/price-breaks.js";
-import type { CapacityInput, OperationResourceOption, PlannedDay } from "../service/capacity-calc.js";
+import type { CapacityInput, CapacityOperationRow, OperationResourceOption, PlannedDay } from "../service/capacity-calc.js";
+import type { PlanWorkCenter } from "../service/capacity-book.js";
+import type { StructureMaterialRow } from "../service/structure-tree.js";
 import type { OperationPlan } from "../service/production-plan.js";
 import type { RunPlanPlannedOperation } from "../service/run-plan.js";
 import type { OperationMaterialRow } from "../../manufacturing/service/operation-materials.js";
@@ -1626,6 +1629,125 @@ export function createPlanningRepository(db: Db) {
         .leftJoin(units, eq(units.id, articles.unitId))
         .where(inArray(moMaterialConsumptions.moOperationId, operationIds));
       return rows.map((r) => ({ ...r, quantityPlanned: Number(r.quantityPlanned), quantityConsumed: Number(r.quantityConsumed) }));
+    },
+
+    // Strukturvyn with withMaterials (TO-översikten): EVERY material row of
+    // the given TOs — also a fully withdrawn one — in ONE query, per TO in
+    // the TO card's order (listMaterialConsumptions: the article number;
+    // the same article on two operations then by operation, unlinked last).
+    // Base unit quantities; the unit the card displays the row in (the unit
+    // snapshotted on the row, else the base unit) and its factor ride along.
+    async structureMaterialRows(orderIds: string[]): Promise<Map<string, StructureMaterialRow[]>> {
+      const byOrder = new Map<string, StructureMaterialRow[]>();
+      if (orderIds.length === 0) return byOrder;
+      const rowUnits = alias(units, "row_units");
+      const rows = await db
+        .select({
+          manufacturingOrderId: moMaterialConsumptions.manufacturingOrderId,
+          rowId: moMaterialConsumptions.id,
+          articleId: articles.id,
+          articleNumber: articles.articleNumber,
+          articleName: articles.name,
+          articleType: articles.type,
+          moOperationId: moMaterialConsumptions.moOperationId,
+          sequenceNo: moOperations.sequenceNo,
+          quantityPlanned: moMaterialConsumptions.quantityPlanned,
+          quantityConsumed: moMaterialConsumptions.quantityConsumed,
+          unit: units.code,
+          displayUnit: sql<string | null>`coalesce(${rowUnits.code}, ${units.code})`,
+          unitFactor: moMaterialConsumptions.unitFactor,
+        })
+        .from(moMaterialConsumptions)
+        .innerJoin(articles, eq(articles.id, moMaterialConsumptions.componentArticleId))
+        .leftJoin(units, eq(units.id, articles.unitId))
+        .leftJoin(rowUnits, eq(rowUnits.id, moMaterialConsumptions.unitId))
+        .leftJoin(moOperations, eq(moOperations.id, moMaterialConsumptions.moOperationId))
+        .where(inArray(moMaterialConsumptions.manufacturingOrderId, orderIds))
+        .orderBy(asc(articles.articleNumber), sql`${moOperations.sequenceNo} ASC NULLS LAST`, asc(moMaterialConsumptions.id));
+      for (const { manufacturingOrderId, ...r } of rows) {
+        const row: StructureMaterialRow = {
+          ...r,
+          quantityPlanned: Number(r.quantityPlanned),
+          quantityConsumed: Number(r.quantityConsumed),
+          unitFactor: r.unitFactor === null ? null : Number(r.unitFactor),
+        };
+        const list = byOrder.get(manufacturingOrderId);
+        if (list) list.push(row);
+        else byOrder.set(manufacturingOrderId, [row]);
+      }
+      return byOrder;
+    },
+
+    // Strukturvyn with withMaterials: the operations of TOs that are NOT
+    // open (loadCapacityInput reads only released/in-progress orders), as
+    // capacity rows without a plan, with their resources — two queries for
+    // all of them. Never a load: the tree draws them without days.
+    async structureClosedOperations(orderIds: string[]): Promise<{ operations: CapacityOperationRow[]; workCenters: PlanWorkCenter[] }> {
+      if (orderIds.length === 0) return { operations: [], workCenters: [] };
+      const filter = inArray(manufacturingOrders.id, orderIds);
+      const [rows, timeOnResources] = await Promise.all([
+        db
+          .select({
+            moOperationId: moOperations.id,
+            manufacturingOrderId: moOperations.manufacturingOrderId,
+            orderNumber: manufacturingOrders.orderNumber,
+            articleNumber: articles.articleNumber,
+            articleName: articles.name,
+            workCenterId: moOperations.workCenterId,
+            orderQuantity: manufacturingOrders.quantity,
+            dueDate: manufacturingOrders.dueDate,
+            sequenceNo: moOperations.sequenceNo,
+            description: moOperations.description,
+            setupTime: moOperations.setupTime,
+            runTimePerUnit: moOperations.runTimePerUnit,
+            operationStatus: moOperations.status,
+            quantityCompleted: moOperations.quantityCompleted,
+            quantityScrapped: moOperations.quantityScrapped,
+            wcCode: workCenters.code,
+            wcName: workCenters.name,
+            wcType: workCenters.type,
+            wcWeekScheduleId: workCenters.weekScheduleId,
+            wcHoursPerDay: workCenters.hoursPerDay,
+            wcCapacityFactor: workCenters.capacityFactor,
+            wcLeadTimeDays: workCenters.leadTimeDays,
+            wcQueueTimeDays: workCenters.queueTimeDays,
+            wcActive: workCenters.active,
+          })
+          .from(moOperations)
+          .innerJoin(manufacturingOrders, eq(manufacturingOrders.id, moOperations.manufacturingOrderId))
+          .innerJoin(articles, eq(articles.id, manufacturingOrders.articleId))
+          .innerJoin(workCenters, eq(workCenters.id, moOperations.workCenterId))
+          .where(filter),
+        operationTimeOnResources(db, filter),
+      ]);
+      const centers = new Map<string, PlanWorkCenter>();
+      const operations = rows.map(
+        ({ wcCode, wcName, wcType, wcWeekScheduleId, wcHoursPerDay, wcCapacityFactor, wcLeadTimeDays, wcQueueTimeDays, wcActive, ...r }) => {
+          centers.set(r.workCenterId, {
+            workCenterId: r.workCenterId,
+            code: wcCode,
+            name: wcName,
+            type: wcType,
+            weekScheduleId: wcWeekScheduleId,
+            hoursPerDay: wcHoursPerDay === null ? null : Number(wcHoursPerDay),
+            capacityFactor: Number(wcCapacityFactor),
+            leadTimeDays: wcLeadTimeDays === null ? null : Number(wcLeadTimeDays),
+            queueTimeDays: wcQueueTimeDays === null ? null : Number(wcQueueTimeDays),
+            active: wcActive,
+          });
+          return {
+            ...r,
+            orderQuantity: Number(r.orderQuantity),
+            setupTime: Number(r.setupTime),
+            runTimePerUnit: Number(r.runTimePerUnit),
+            quantityCompleted: r.quantityCompleted === null ? null : Number(r.quantityCompleted),
+            quantityScrapped: Number(r.quantityScrapped),
+            ...(timeOnResources.get(r.moOperationId) ?? NO_TIME),
+            plannedDays: null,
+          };
+        }
+      );
+      return { operations, workCenters: [...centers.values()] };
     },
 
     // Användbart saldo per article — onHandByArticle's rule (a Spärrad

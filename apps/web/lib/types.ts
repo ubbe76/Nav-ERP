@@ -7988,6 +7988,29 @@ export interface StructureOperation {
   days: { date: string; hours: number }[];
 }
 
+// GET /planning/structure?withMaterials=true (Tillverkningsorderöversikten):
+// one of a TO's material rows — ALL of them, also a fully withdrawn one (the
+// `kind: "material"` nodes are only the open needs).
+export interface StructureOrderMaterial {
+  // The `materialRowId` of this TO's material nodes — pair with ===.
+  materialRowId: string;
+  articleId: string;
+  articleNumber: string;
+  articleName: string;
+  articleType: "manufactured" | "purchased" | "service";
+  moOperationId: string | null; // null = not linked to an operation
+  sequenceNo: number | null;
+  // Base unit, 4 decimals.
+  quantityPlanned: number;
+  quantityConsumed: number;
+  remaining: number; // max(0, planned − consumed)
+  unit: string | null; // the base unit's code
+  // The TO card's unit for the row: toUnitQuantity(quantity, unitFactor) in
+  // displayUnit (the base unit and null without a unit on the row).
+  displayUnit: string | null;
+  unitFactor: number | null;
+}
+
 // The coupling to the parent (the material row or the kundorder row).
 export interface StructureLink {
   quantity: number;
@@ -8022,6 +8045,9 @@ export type StructureNode =
       repeatOf: string | null; // the id of the node where the TO is drawn
       lockedOperations: number;
       operations: StructureOperation[];
+      // Only with withMaterials=true, never on a `repeatOf` node. With the
+      // flag a TO that is not open also has its operations (without days).
+      materials?: StructureOrderMaterial[];
     }
   | {
       kind: "material";
