@@ -45,6 +45,9 @@ export const createUserSchema = z.object({
   // Mobildelen: "Får öppna hela Nav på telefonen" — without it a phone only
   // reaches /mobil. Enforced by the web.
   fullNavOnPhone: z.boolean().optional(),
+  // Surfplattan: "Får öppna hela Nav på surfplattan" — the same for a tablet
+  // (off for a new account; migration 0246 ticked it for the existing ones).
+  fullNavOnTablet: z.boolean().optional(),
 });
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
@@ -62,8 +65,9 @@ export const updateUserSchema = z.object({
   permissionGroupId: z.string().uuid().nullable().optional(),
   // Endast läsning — see createUserSchema.
   readOnly: z.boolean().optional(),
-  // Hela Nav på telefonen — see createUserSchema.
+  // Hela Nav på telefonen / surfplattan — see createUserSchema.
   fullNavOnPhone: z.boolean().optional(),
+  fullNavOnTablet: z.boolean().optional(),
 });
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 

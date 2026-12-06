@@ -8,10 +8,18 @@ import { displayScanCode, useScanFeedback, useScanQueue } from "../../ui/useOrde
 import { RECEIVABLE, articleLabel, receivableOrdersForArticle, type ReceiptArticleMatch } from "../../purchase/useGoodsReceipt";
 import { apiErrorMessage } from "../../../lib/errorMessages";
 import { resolveOrderScan } from "../../../lib/orderScan";
-import { MOBILE_DELIVERY_VIEWS, isLateDelivery, type MobileDeliveryView } from "../../../lib/mobileDelivery";
+import {
+  MOBILE_DELIVERY_LIMIT,
+  MOBILE_DELIVERY_VIEWS,
+  isLateDelivery,
+  mobileDeliveryTo,
+  type MobileDeliveryView,
+} from "../../../lib/mobileDelivery";
 import { deliveryDateKind, rowsLeftLabel } from "../../../lib/mobileReceiptList";
 import { PURCHASE_ORDER_STATUS_PILL, type PurchaseOrder, type PurchaseOrderStatus, type ScanMatch } from "../../../lib/types";
 import { MobileNotice, MobileScreen } from "../MobileScreen";
+import { useMobileDeliveryList } from "../useMobileDeliveryList";
+import { useOpenId } from "../MobileSplit";
 import styles from "../Mobile.module.css";
 import own from "./MobileReceipt.module.css";
 
@@ -23,23 +31,27 @@ const EMPTY_TEXT: Record<MobileDeliveryView, string> = {
   alla: "Inga ordrar väntar på inleverans.",
 };
 
+// The receivable inköpsordrar (Skickad, Bekräftad, Delvis mottagen — the
+// desktop routine's Mottagbara ordrar), earliest Nästa leveransdatum first,
+// so the late ones come first.
+function receivablePath(view: MobileDeliveryView, today: string): string {
+  const deliveryTo = mobileDeliveryTo(view, today);
+  return (
+    `/api/v1/purchase-orders?status=sent,confirmed,partially_received&withOpenRows=true&sort=delivery&limit=${MOBILE_DELIVERY_LIMIT}` +
+    (deliveryTo ? `&deliveryTo=${deliveryTo}` : "")
+  );
+}
+
 // Väntas in — the receivable inköpsordrar as cards, and the scan field: an
 // inköpsorder opens it; an article opens the order that waits for it (and
 // counts the scan there), or lists the orders when there are several. The
-// scan rules are the desktop routine's (lib/orderScan.ts).
-export function MobileReceiptList({
-  orders,
-  total,
-  filter,
-  today,
-}: {
-  // null = the list could not be read.
-  orders: PurchaseOrder[] | null;
-  total: number;
-  filter: MobileDeliveryView;
-  today: string;
-}) {
+// scan rules are the desktop routine's (lib/orderScan.ts). Rendered by the
+// section's layout (MobileSplit): beside the order on a tablet.
+export function MobileReceiptList() {
   const router = useRouter();
+  const { view: filter, chooseView, today, orders, total } = useMobileDeliveryList<PurchaseOrder>(ROOT, receivablePath);
+  // The order open beside the list (a tablet) is marked.
+  const openId = useOpenId(ROOT);
   const { feedback, ok, warn, clear } = useScanFeedback();
   // An article scanned that several orders wait for: the list narrows to
   // them; `code` is the scan, counted on the order that is picked.
@@ -132,7 +144,7 @@ export function MobileReceiptList({
               type="button"
               className={styles.segment}
               aria-pressed={f.key === filter}
-              onClick={() => router.replace(f.key === "idag" ? ROOT : `${ROOT}?visa=${f.key}`)}
+              onClick={() => chooseView(f.key)}
             >
               {f.label}
             </button>
@@ -140,8 +152,9 @@ export function MobileReceiptList({
         </div>
       )}
 
+      {orders === undefined && !articleOrders && <p className={styles.muted}>Läser ordrarna…</p>}
       {orders === null && !articleOrders && <MobileNotice tone="error">Kunde inte hämta ordrarna</MobileNotice>}
-      {orders !== null && listed.length === 0 && <p className={styles.empty}>{EMPTY_TEXT[filter]}</p>}
+      {orders && listed.length === 0 && <p className={styles.empty}>{EMPTY_TEXT[filter]}</p>}
 
       <div className={own.orders}>
         {listed.map((o) => {
@@ -154,6 +167,7 @@ export function MobileReceiptList({
               key={o.id}
               type="button"
               className={`${styles.orderCard} ${own.orderLink}`}
+              aria-current={openId === o.id ? "page" : undefined}
               onClick={() => router.push(orderHref(o.id, articleOrders?.code))}
             >
               <span className={own.orderTop}>
@@ -165,7 +179,7 @@ export function MobileReceiptList({
                 {o.nextDeliveryDate ? (
                   <span className={late ? own.late : undefined}>
                     {late ? "Sen · " : ""}
-                    {o.nextDeliveryDate}
+                    <span className={styles.nowrap}>{o.nextDeliveryDate}</span>
                     {kind ? ` (${kind})` : ""}
                   </span>
                 ) : (
@@ -178,7 +192,7 @@ export function MobileReceiptList({
         })}
       </div>
 
-      {!articleOrders && orders !== null && total > orders.length && (
+      {!articleOrders && orders && total > orders.length && (
         <p className={styles.muted}>
           Visar {orders.length} av {total} ordrar — skanna ordern eller en artikel för att hitta resten.
         </p>

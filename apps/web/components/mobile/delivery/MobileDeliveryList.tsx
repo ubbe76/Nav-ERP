@@ -12,6 +12,7 @@ import { resolveOrderScan } from "../../../lib/orderScan";
 import {
   isLateDelivery,
   MOBILE_DELIVERY_VIEWS,
+  mobileDeliveryListQuery,
   type MobileDeliveryView,
 } from "../../../lib/mobileDelivery";
 import {
@@ -21,6 +22,8 @@ import {
   type ScanResult,
 } from "../../../lib/types";
 import { MobileNotice, MobileScreen } from "../MobileScreen";
+import { useMobileDeliveryList } from "../useMobileDeliveryList";
+import { useOpenId } from "../MobileSplit";
 import mobile from "../Mobile.module.css";
 import styles from "./MobileDelivery.module.css";
 
@@ -30,24 +33,19 @@ const EMPTY_TEXT: Record<MobileDeliveryView, string> = {
   alla: "Inga ordrar väntar på utleverans.",
 };
 
-// Att leverera: the deliverable customer orders as cards, I dag / Veckan /
-// Alla (?visa=, read by the server page), and a scan field — a KO number
-// opens the order's utleverans. The scan is read with the routine's own rule
-// (resolveOrderScan without a chosen order), so it answers as Försäljning →
-// Utleverans does.
-export function MobileDeliveryList({
-  view,
-  today,
-  orders,
-  total,
-}: {
-  view: MobileDeliveryView;
-  today: string;
-  // null = the list could not be read.
-  orders: SalesOrder[] | null;
-  total: number;
-}) {
+const deliverablePath = (view: MobileDeliveryView, today: string) => `/api/v1/sales-orders?${mobileDeliveryListQuery(view, today)}`;
+
+// Att leverera: the deliverable customer orders (Försäljning → Utleverans'
+// Levererbara ordrar) as cards, I dag / Veckan / Alla (?visa=), and a scan
+// field — a KO number opens the order's utleverans. The scan is read with
+// the routine's own rule (resolveOrderScan without a chosen order), so it
+// answers as Försäljning → Utleverans does. Rendered by the section's
+// layout (MobileSplit): beside the order on a tablet.
+export function MobileDeliveryList() {
   const router = useRouter();
+  const { view, chooseView, today, orders, total } = useMobileDeliveryList<SalesOrder>("/mobil/utleverans", deliverablePath);
+  // The order open beside the list (a tablet) is marked.
+  const openId = useOpenId("/mobil/utleverans");
   const [message, setMessage] = useState<{
     tone: "warn" | "error";
     text: string;
@@ -123,14 +121,16 @@ export function MobileDeliveryList({
             type="button"
             className={mobile.segment}
             aria-pressed={v.key === view}
-            onClick={() => router.replace(`/mobil/utleverans?visa=${v.key}`)}
+            onClick={() => chooseView(v.key)}
           >
             {v.label}
           </button>
         ))}
       </div>
 
-      {orders === null ? (
+      {orders === undefined ? (
+        <p className={mobile.muted}>Läser kundordrarna…</p>
+      ) : orders === null ? (
         <MobileNotice tone="error">Kunde inte hämta kundordrarna.</MobileNotice>
       ) : orders.length === 0 ? (
         <p className={mobile.empty}>{EMPTY_TEXT[view]}</p>
@@ -144,6 +144,7 @@ export function MobileDeliveryList({
                 key={o.id}
                 href={`/mobil/utleverans/${o.id}`}
                 className={mobile.orderCard}
+                aria-current={openId === o.id ? "page" : undefined}
               >
                 <span className={styles.orderTop}>
                   <span className={mobile.orderNumber}>{o.orderNumber}</span>
@@ -152,9 +153,13 @@ export function MobileDeliveryList({
                 <span>{o.customerName}</span>
                 <span className={styles.orderMeta}>
                   <span className={late ? styles.late : undefined}>
-                    {o.nextDeliveryDate
-                      ? `Leverans ${o.nextDeliveryDate.slice(0, 10)}`
-                      : "Inget leveransdatum"}
+                    {o.nextDeliveryDate ? (
+                      <>
+                        Leverans <span className={mobile.nowrap}>{o.nextDeliveryDate.slice(0, 10)}</span>
+                      </>
+                    ) : (
+                      "Inget leveransdatum"
+                    )}
                     {late ? " · Sen" : ""}
                   </span>
                   {o.openRowCount != null && (

@@ -112,6 +112,13 @@ export function canOpen(user: PageUser, pathname: string): boolean {
   return satisfiesRule(user, rule.filter((t): t is AccessToken => t !== "any"));
 }
 
+// A terminal account: the stamp terminal and no office menu (the shop
+// floor's shared login — the same line as canSeePrices and the terminal
+// code's guard). On a tablet it lands straight in the terminal (lib/mobile.ts).
+export function isTerminalAccount(user: PageUser): boolean {
+  return canOpen(user, "/tillverkning/terminal") && !satisfiesRule(user, ["office"]);
+}
+
 // Where "/" sends someone who can't open the dashboard.
 export function landingFor(user: PageUser): "/" | "/tillverkning" | "/artiklar" | "/ingen-behorighet" {
   if (canOpen(user, "/")) return "/";

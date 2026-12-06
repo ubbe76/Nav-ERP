@@ -31,6 +31,8 @@ export function UserForm({
   const [active, setActive] = useState(user?.active ?? true);
   const [readOnly, setReadOnly] = useState(user?.readOnly ?? false);
   const [fullNavOnPhone, setFullNavOnPhone] = useState(user?.fullNavOnPhone ?? false);
+  // Off for a new account (migration 0246 ticked it for the existing ones).
+  const [fullNavOnTablet, setFullNavOnTablet] = useState(user?.fullNavOnTablet ?? false);
   const defaultGroupId = user ? (user.permissionGroupId ?? "") : (groups.find((g) => g.code === "ALLA")?.id ?? "");
   const [permissionGroupId, setPermissionGroupId] = useState(defaultGroupId);
   const [password, setPassword] = useState("");
@@ -56,6 +58,7 @@ export function UserForm({
         if ((permissionGroupId || null) !== (user.permissionGroupId ?? null)) changes.permissionGroupId = permissionGroupId || null;
         if (readOnlyValue !== user.readOnly) changes.readOnly = readOnlyValue;
         if (fullNavOnPhone !== (user.fullNavOnPhone ?? false)) changes.fullNavOnPhone = fullNavOnPhone;
+        if (fullNavOnTablet !== (user.fullNavOnTablet ?? false)) changes.fullNavOnTablet = fullNavOnTablet;
         if (password) changes.password = password;
         if (Object.keys(changes).length > 0) {
           await apiFetch(`/api/v1/auth/users/${user.id}`, { method: "PATCH", body: JSON.stringify(changes) });
@@ -71,6 +74,7 @@ export function UserForm({
             permissionGroupId: permissionGroupId || null,
             readOnly: readOnlyValue,
             fullNavOnPhone,
+            fullNavOnTablet,
           }),
         });
       }
@@ -143,14 +147,18 @@ export function UserForm({
         </>
       )}
 
-      {/* Mobildelen (lib/mobile.ts): admins too — a phone opens the mobile part for everyone. */}
+      {/* Mobildelen (lib/mobile.ts): admins too — a phone or tablet opens the mobile part for everyone. */}
       <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <Checkbox id="user-full-nav-on-phone" checked={fullNavOnPhone} onChange={(e) => setFullNavOnPhone(e.target.checked)} />
         <span>Får öppna hela Nav på telefonen</span>
       </label>
+      <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <Checkbox id="user-full-nav-on-tablet" checked={fullNavOnTablet} onChange={(e) => setFullNavOnTablet(e.target.checked)} />
+        <span>Får öppna hela Nav på surfplattan</span>
+      </label>
       <FormHint attached>
-        En telefon öppnar alltid mobildelen. Med rutan ikryssad finns också Öppna hela Nav där, annars bara mobildelen. Datorer och
-        surfplattor visar alltid hela Nav.
+        En telefon och en surfplatta öppnar alltid mobildelen. Med rutan ikryssad finns också Öppna hela Nav där, annars bara mobildelen.
+        Stämpelterminalen går alltid att öppna på en surfplatta, aldrig på en telefon. Datorer visar alltid hela Nav.
       </FormHint>
 
       <Field label={user ? "Nytt lösenord" : "Lösenord"} htmlFor="user-password">

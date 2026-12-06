@@ -3,27 +3,64 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MOBILE_ROOT, fullNavChosenIn, isPhoneScreen, mobilePathFor, phoneMayOpen } from "../lib/mobile";
+import {
+  MOBILE_ROOT,
+  deviceLandingFor,
+  deviceMayOpen,
+  deviceOfScreen,
+  fullNavChosenIn,
+  isPhoneScreen,
+  type Device,
+} from "../lib/mobile";
+import { useCanOpen } from "./PermissionsProvider";
 
 function onPhoneScreen(): boolean {
   return isPhoneScreen(window.screen, window.matchMedia("(pointer: coarse)").matches);
 }
 
-// Mobildelen (lib/mobile.ts): the proxy sends a phone to /mobil by its user
-// agent before the page renders; this catches the phone that sends a
-// desktop user agent (Safari's Begär datorwebbplats) by its screen, after
-// load. Same rule as the proxy: the rest of Nav only for an account with
-// Får öppna hela Nav på telefonen that chose Öppna hela Nav. Renders nothing.
-export function PhoneGuard({ fullNavOnPhone }: { fullNavOnPhone: boolean }) {
+function screenDevice(): Device {
+  return deviceOfScreen(window.screen, window.matchMedia("(pointer: coarse)").matches);
+}
+
+// Mobildelen (lib/mobile.ts): the proxy sends a phone or tablet to /mobil by
+// its user agent before the page renders; this catches the device that sends
+// a desktop user agent (an iPad's Safari by default, a phone's Begär
+// datorwebbplats) by its screen, after load. Same rules as the proxy: the
+// rest of Nav only with the device's Får öppna hela Nav and Öppna hela Nav
+// chosen; the stamp terminal for a terminal account on a tablet. Renders
+// nothing.
+export function DeviceGuard({
+  fullNavOnPhone,
+  fullNavOnTablet,
+  terminalAccount,
+}: {
+  fullNavOnPhone: boolean;
+  fullNavOnTablet: boolean;
+  terminalAccount: boolean;
+}) {
   const pathname = usePathname();
+  const canOpen = useCanOpen();
   useEffect(() => {
-    if (!onPhoneScreen()) return;
-    const account = { fullNavOnPhone, fullNavChosen: fullNavChosenIn(document.cookie) };
-    if (phoneMayOpen(pathname, account)) return;
+    const device = screenDevice();
+    if (device === "desktop") return;
+    const account = { fullNavOnPhone, fullNavOnTablet, fullNavChosen: fullNavChosenIn(document.cookie) };
+    if (deviceMayOpen(device, pathname, account)) return;
+    const target = deviceLandingFor(device, pathname, { terminalAccount });
     // A full load: the mobile part has its own frame, nothing of AppShell stays.
-    window.location.replace(mobilePathFor(pathname));
-  }, [pathname, fullNavOnPhone]);
+    window.location.replace(canOpen(target) ? target : MOBILE_ROOT);
+    // canOpen is a new function every render; the account's rules are the props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, fullNavOnPhone, fullNavOnTablet, terminalAccount]);
   return null;
+}
+
+// The device by its screen, after the first effect (`initial` until then —
+// a server page passes the user agent's guess). For what a screen shows,
+// not for guarding: DeviceGuard and the proxy do that.
+export function useDevice(initial: Device = "desktop"): Device {
+  const [device, setDevice] = useState<Device>(initial);
+  useEffect(() => setDevice(screenDevice()), []);
+  return device;
 }
 
 // The stamp terminal (decision 1: no närvaro on a phone), whatever user agent
@@ -44,12 +81,4 @@ export function PhoneTerminalBlock({ children }: { children: ReactNode }) {
       <Link href={`${MOBILE_ROOT}/stampla`}>Till Stämpla</Link>
     </div>
   );
-}
-
-// Mobilvyn in the user menu: shown only on a phone screen (an account with
-// Hela Nav på telefonen that opened the rest of Nav goes back with it).
-export function useOnPhoneScreen(): boolean {
-  const [phone, setPhone] = useState(false);
-  useEffect(() => setPhone(onPhoneScreen()), []);
-  return phone;
 }

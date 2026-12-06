@@ -46,6 +46,7 @@ export function createAuthRepository(db: Db) {
       permissionGroupId?: string | null;
       readOnly?: boolean;
       fullNavOnPhone?: boolean;
+      fullNavOnTablet?: boolean;
     }) {
       try {
         const [row] = await db
@@ -58,6 +59,7 @@ export function createAuthRepository(db: Db) {
             permissionGroupId: input.permissionGroupId ?? null,
             readOnly: input.readOnly ?? false,
             fullNavOnPhone: input.fullNavOnPhone ?? false,
+            fullNavOnTablet: input.fullNavOnTablet ?? false,
           })
           .returning();
         return row!;
@@ -140,6 +142,7 @@ export function createAuthRepository(db: Db) {
         permissionGroupId: string | null;
         readOnly: boolean;
         fullNavOnPhone: boolean;
+        fullNavOnTablet: boolean;
       }>,
       opts: { losesAdmin?: boolean; bumpTokenVersion?: boolean } = {}
     ) {

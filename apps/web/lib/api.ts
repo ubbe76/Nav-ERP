@@ -60,6 +60,7 @@ export interface SessionUser {
   // Mobildelen: may open all of Nav on a phone, not only /mobil
   // (lib/mobile.ts). Optional: an API older than the web leaves it out.
   fullNavOnPhone?: boolean;
+  fullNavOnTablet?: boolean;
 }
 
 // Server Components / middleware don't auto-forward the incoming request's
@@ -148,6 +149,12 @@ async function parseOrThrow<T>(res: Response): Promise<T> {
 
 // Client-side calls (form submissions, mutations) — the session cookie is
 // sent automatically by the browser.
+// A change the browser made through the API (any method but GET) went
+// through: lists that stay on screen beside the thing being changed — the
+// mobile part's list beside the order on a tablet (MobileSplit) — read
+// themselves again on it.
+export const API_WRITE_EVENT = "nav:api-write";
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
@@ -160,6 +167,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   try {
     const result = await parseOrThrow<T>(res);
     noteWriteSucceeded(init?.method ?? "GET", path);
+    if ((init?.method ?? "GET").toUpperCase() !== "GET" && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(API_WRITE_EVENT));
+    }
     return result;
   } catch (err) {
     noteWriteFailed(init?.method ?? "GET");

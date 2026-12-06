@@ -17,9 +17,10 @@ import { getCurrentUser } from "../lib/api";
 import { loadShellSettings } from "../lib/favorites";
 import { loadNavPanel } from "../lib/navPanel";
 import { UserPrefsProvider } from "./UserPrefsProvider";
-import { PhoneGuard } from "./PhoneGuard";
+import { DeviceGuard } from "./PhoneGuard";
 import { WarehouseModeProvider } from "./stock/WarehouseMode";
 import { loadMultipleWarehouses } from "../lib/warehouseMode";
+import { isTerminalAccount } from "../lib/pageAccess";
 import styles from "./AppShell.module.css";
 
 const ROLE_LABELS: Record<string, string> = { admin: "Administratör", supervisor: "Arbetsledare", user: "Användare" };
@@ -80,8 +81,12 @@ export async function AppShell({ children, articleOverview = true }: AppShellPro
             </div>
           </div>
           <StatusBar userName={user.name} userRole={roleLabel} />
-          {/* Mobildelen: a phone that sent a desktop user agent goes to /mobil (lib/mobile.ts). */}
-          <PhoneGuard fullNavOnPhone={user.fullNavOnPhone === true} />
+          {/* Mobildelen: a phone or tablet that sent a desktop user agent goes to /mobil (lib/mobile.ts). */}
+          <DeviceGuard
+            fullNavOnPhone={user.fullNavOnPhone === true}
+            fullNavOnTablet={user.fullNavOnTablet === true}
+            terminalAccount={isTerminalAccount(user)}
+          />
         </PermissionsProvider>
       </UserPrefsProvider>
     </FavoritesProvider>
