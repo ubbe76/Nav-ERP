@@ -24,3 +24,51 @@ export function operationProgress(orderQuantity: string, completed: string | nul
 }
 
 export type OperationProgress = ReturnType<typeof operationProgress>;
+
+// Stämpla ut — the terminal's and the phone's: what is checked before the
+// request and the body sent (POST /stamp-sessions/:id/stop). A scrapped
+// quantity needs its reason: the Avvikelseorsak when the register has scrap
+// reasons, else the free text. `allowMaterialShortage` is the answer to the
+// shortage question (Rapportera ändå).
+export interface StampOutFields {
+  quantityOk: string;
+  quantityScrapped: string;
+  scrapReasonId: string;
+  scrapReason: string;
+  note: string;
+  markDone: boolean;
+}
+
+export interface StampOutBody {
+  note?: string;
+  quantityOk: number;
+  quantityScrapped: number;
+  scrapReasonId?: string;
+  scrapReason?: string;
+  markOperationDone: boolean;
+  allowMaterialShortage: boolean;
+}
+
+export function stampOutRequest(
+  fields: StampOutFields,
+  opts: { scrapReasonRegister: boolean; allowMaterialShortage?: boolean }
+): { error: string } | { body: StampOutBody } {
+  const scrapped = Number(fields.quantityScrapped) || 0;
+  if (scrapped > 0 && opts.scrapReasonRegister && fields.scrapReasonId === "") {
+    return { error: "Välj en orsak när kasserat antal är större än 0." };
+  }
+  if (scrapped > 0 && !opts.scrapReasonRegister && fields.scrapReason.trim() === "") {
+    return { error: "Ange en kassationsorsak när kasserat antal är större än 0." };
+  }
+  return {
+    body: {
+      note: fields.note.trim() || undefined,
+      quantityOk: Number(fields.quantityOk) || 0,
+      quantityScrapped: scrapped,
+      ...(scrapped > 0 && opts.scrapReasonRegister ? { scrapReasonId: fields.scrapReasonId } : {}),
+      scrapReason: fields.scrapReason.trim() || undefined,
+      markOperationDone: fields.markDone,
+      allowMaterialShortage: opts.allowMaterialShortage === true,
+    },
+  };
+}

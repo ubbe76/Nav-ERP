@@ -53,6 +53,8 @@ describe("page access table", () => {
         // Mobildelen's start is open to every account (a phone always lands
         // there); its routines follow the desktop rules.
         "/mobil",
+        // Stämpla: the stamp terminal's work on a phone (the terminal's rule).
+        "/mobil/stampla",
         // Översiktsfönstret: its Artikelöversikt and TO overview (each gated inside).
         "/oversikt",
         "/tillverkning",

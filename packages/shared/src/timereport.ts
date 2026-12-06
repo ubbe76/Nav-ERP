@@ -341,6 +341,13 @@ export const stampInSchema = z.object({
   // the stamp is refused (409 stamp-work-center-changed) instead of
   // starting work on a station the planner moved it from. Absent = no check.
   workCenterId: z.string().uuid().optional(),
+  // Mobildelen's Stämpla (the user, 2026-12-06: work may be stamped on a
+  // phone, närvaro never): true = the employee must already be present —
+  // without an open attendance the stamp is refused (409 not-present)
+  // instead of clocking them in (regel 5). Asked again under the
+  // attendance's lock, so a Gå hem committing meanwhile is never undone.
+  // Absent = the terminal's rule.
+  requireAttendance: z.boolean().optional(),
 });
 export type StampInInput = z.infer<typeof stampInSchema>;
 

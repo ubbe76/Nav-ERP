@@ -16,6 +16,14 @@ paths:
   - "apps/web/lib/mobileDelivery.ts"
   - "apps/web/lib/mobileReceiptList.ts"
   - "apps/web/lib/purchaseRowEdit.ts"
+  - "apps/web/lib/mobileStamp.ts"
+  - "apps/web/lib/terminalPin.ts"
+  - "apps/web/lib/stampSessions.ts"
+  - "apps/web/lib/terminalOperations.ts"
+  - "apps/web/components/ui/DateInput.tsx"
+  - "apps/web/components/timereport/StampTerminal.tsx"
+  - "apps/api/test/web-mobile-stamp.test.ts"
+  - "apps/api/test/stamp-require-attendance.test.ts"
 ---
 
 # Mobildelen (/mobil)
@@ -24,7 +32,7 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
 
 ## Användarens beslut
 
-1. **Ingen närvarostämpling på telefonen.** Stämpelterminalen öppnas aldrig där, inte heller med Hela Nav.
+1. **Ingen närvarostämpling på telefonen.** Stämpelterminalen öppnas aldrig där, inte heller med Hela Nav. **Arbeten stämplas däremot på telefonen** (användaren samma dag: "Jag vill ha stämpelterminal även på mobil. Är man inte instämplad som närvarande får man en varning som säger det i stället, och man får inte stämpla arbeten."), i mobildelens egen **Stämpla** — se nedan.
 2. **En telefon öppnar alltid mobildelen.**
 3. **Resten av Nav per användare:** kryssrutan **Får öppna hela Nav på telefonen**, kolumnen `users.full_nav_on_phone` (migration 0245, av som förval, alla roller).
 4. **Med i första versionen:** utleverans, att skapa och ändra inköpsorder, och Rapportera (tid och antal i efterhand).
@@ -36,13 +44,13 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
     - Alltid öppna: `/mobil`, inloggningen, `/hjalp`, `/mina-installningar` och `/ingen-behorighet`. Den sista måste vara med, annars snurrar en nekad telefon runt.
     - Aldrig: `/tillverkning/terminal`.
     - Allt annat kräver kontots flagga **och** valet i kakan `nav-hela-nav`.
-  - `mobilePathFor` mappar en datoradress (IO, KO, artikel, inleverans, utleverans, flytta, rapportera) till samma sak i mobildelen, annars startskärmen.
+  - `mobilePathFor` mappar en datoradress (IO, KO, artikel, inleverans, utleverans, flytta, rapportera, stämpelterminalen → Stämpla) till samma sak i mobildelen, annars startskärmen.
   - `mobileScanHref` säger vad en skanning öppnar.
 - **Tre ställen frågar samma regler:**
   - `proxy.ts` gör det på user-agent före rendering och faller tillbaka till `/mobil` om `canOpen` nekar målet.
   - `PhoneGuard` i AppShell gör det på skärmen efter laddningen, eftersom Safaris Begär datorwebbplats skickar en datorsträng. Den gör en hel omladdning till mobildelen.
   - `PhoneTerminalBlock` runt stämpelterminalen.
-  - Det är bekvämlighet och ram, ingen säkerhetsgräns: API:ts regler är desamma på alla enheter.
+  - Det är bekvämlighet och ram, ingen säkerhetsgräns: API:ts regler är desamma på alla enheter. Undantaget är Stämplas `requireAttendance`, som servern prövar.
 - **Kakan:**
   - `/mobil/hela` (Öppna hela Nav) sätter sessionskakan `nav-hela-nav=1`. Den är inte httpOnly, eftersom PhoneGuard läser den.
   - `/mobil/tillbaka` (**Mobilvyn** i UserMenu, bara på en telefonskärm) tar bort den.
@@ -56,7 +64,8 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
   - `MobileScreen`: sticky huvud med tillbaka, rubrik och en åtgärd, innehållet och en sticky bottenrad.
   - `MobileList`/`MobileRow`, `MobileFact`, `MobileNotice`.
   - `MobileStepper`: − fält + med enhet, `type="number"` med punktdecimal som datorrutinernas `Number(text)`, och "" i stället för 0.
-  - `Mobile.module.css` innehåller bara tokens, och fälten har 16 px så att iOS inte zoomar.
+  - `Mobile.module.css` innehåller bara tokens, och fälten har 16 px så att iOS inte zoomar. `.screen` sätter `--font-size-control: 16px`, så datorns fältkomponenter (Input, DateInput, DurationInput, väljarna) får det också.
+  - **DateInput på pekskärm** är telefonens eget datumfält (`type="date"`). Safari på iPhone ger det en egen bredd efter värdet och centrerar texten, så i en smal kolumn gick Datum in över Tid (användarens skärmbild 2026-12-06). Klassen `.native` i `DateInput.module.css` tar bort det inbyggda utseendet (`appearance: none`, `min-width: 0`, vänsterställt värde).
 - **Regler delas, aldrig kopior.** Mobilskärmarna använder datorrutinernas rena filer och hookar, till exempel `orderScan.ts`, `useOrderScan.ts`, `restSuggestion.ts`, `materialShortage.ts` och `stockLocations.ts`. Det som bara fanns inne i en datorkomponent bröts ut 2026-12-06. Dator och mobil ritar var sin presentation ovanpå samma kod:
   - **Inleverans:** `components/purchase/useGoodsReceipt.ts`. Den tar `openOrder(id)` och `onBooked`. Listans skanning följer med i `?scan=`.
   - **Utleverans:** `components/sales/useDeliveryRoutine.ts`. Den tar `openOrder(id)` och `onDelivered`.
@@ -66,6 +75,11 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
   - **Artikelns siffror:** rena `lib/articleStockFigures.ts`, som också artikelregistrets `ArticleSummary` använder.
   - **Listornas I dag, Veckan och Alla:** `lib/mobileDelivery.ts`. Inleveransens lista importerar den, och `lib/mobileReceiptList.ts` har bara det som är unikt för inleveransen.
   - **Testerna:** `web-mobile-*.test.ts`, `web-stock-transfer`, `web-article-stock-figures`, `web-purchase-row-edit` och `web-operation-report`.
+- **Stämpla** (`/mobil/stampla`, sidregeln `terminal` som terminalen; rena `lib/mobileStamp.ts`, `web-mobile-stamp.test.ts`):
+  - **Bara arbete:** ingen Kom, Gå hem, ATF, inga meddelanden och ingen utskrift vid instämpling. `web-mobile.test.ts` underkänner en närvaro- eller ATF-rutt i `MobileStamp.tsx`.
+  - **Servern avgör närvaron:** varje instämpling skickar `requireAttendance: true` (`stampInSchema`). Utan öppen närvaro svarar `stampIn` 409 `not-present` i stället för att stämpla in närvaron (regel 5), och prövar igen under närvarons lås (`timereport.md`). Webbens varning (`presenceOf`: närvarande i dag, glömd sedan en tidigare dag, inte närvarande) är bara presentationen; en glömd närvaro rättas på terminalen. Stämpla ut kräver ingen flagga — utan närvaro visas inga arbeten att stämpla ut.
+  - **Identifieringen är terminalens:** anställningsnummer (telefonen minns det i `localStorage`, aldrig koden) och terminalkoden med samma steg och bevistoken (`X-Terminal-Pin-Token`). Ett 403 `terminal-pin-required` (token ute efter 15 min, nollställd kod, inställningen påslagen sedan sidan laddades) visar kodsteget igen.
+  - **Delat med terminalen** (ingen kopia): `findEmployeeByNumber`, `openedOnEarlierDay`, `splitSelection` och sorteringen i `lib/terminalOperations.ts`, `stampOutRequest` (Stämpla uts kontroll och kropp) i `lib/stampSessions.ts`, kodens texter och konstanter i `lib/terminalPin.ts`, restförslaget i `lib/restSuggestion.ts`. Materialbristens fråga är appens dialog (`runWithShortageConfirm`) — telefonen är personlig, terminalens skäl att fråga i steget gäller inte. Pallkortet blir en länk i beskedet (en telefons popup-spärr stoppar ett öppnat fönster).
 - **En ändring i en av rutinerna görs i den delade koden**, inte i en av presentationerna, annars glider dator och mobil isär.
 - **Medvetet bara på datorn:**
   - frakt (Boka transport), Byt leverantör, Bekräfta rader…, ordererkännanden och Ändra status manuellt

@@ -17,6 +17,26 @@
   max-width: 22ch;
 }
 
+/* The phone's own date field (a touch screen without a mouse). Safari on
+   iPhone sizes a date input by its value and centres it, so in a narrow
+   column it ran into the next field (Rapportera's Datum over Tid, the
+   user's screenshot 2026-12-06). Without the native box it takes its
+   column like any field, and the value sits left like the others'. The
+   value box keeps a line's height when the field is empty (Safari
+   collapses it otherwise). */
+.native {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: left;
+}
+.native::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.4em;
+}
+
 .wrap .field {
   padding-right: 34px;
   font-variant-numeric: tabular-nums;

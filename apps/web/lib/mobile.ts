@@ -2,7 +2,10 @@
 // part under /mobil instead of the desktop Nav squeezed onto a small screen.
 // The user's three decisions:
 //   1. No närvaro (attendance stamping) on a phone — the stamp terminal is
-//      never opened there, whatever the account may do elsewhere.
+//      never opened there, whatever the account may do elsewhere. Work is
+//      stamped on a phone in the mobile part's own Stämpla (/mobil/stampla,
+//      2026-12-06), only by an employee already present
+//      (lib/mobileStamp.ts).
 //   2. A phone always opens the mobile part.
 //   3. Whether the rest of Nav may be opened on a phone is a per-account
 //      setting, "Får öppna hela Nav på telefonen" (users.full_nav_on_phone).
@@ -46,7 +49,8 @@ function underPath(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-// Never on a phone (decision 1): the stamp terminal stamps närvaro.
+// Never on a phone (decision 1): the stamp terminal stamps närvaro. Its
+// address goes to Stämpla (mobilePathFor).
 const PHONE_BLOCKED = ["/tillverkning/terminal"];
 
 // Always open on a phone: the mobile part, signing in, Hjälp (the manual),
@@ -88,6 +92,7 @@ const MOBILE_EQUIVALENTS: readonly [RegExp, (m: RegExpMatchArray) => string][] =
   [new RegExp(`^/artiklar/(?:register/)?(${UUID})(/.*)?$`, "i"), (m) => `${MOBILE_ROOT}/artikel/${m[1]}`],
   [/^\/lager\/flytta\/?$/, () => `${MOBILE_ROOT}/flytta`],
   [/^\/tillverkning\/rapportera\/?$/, () => `${MOBILE_ROOT}/rapportera`],
+  [/^\/tillverkning\/terminal\/?$/, () => `${MOBILE_ROOT}/stampla`],
 ];
 
 export function mobilePathFor(path: string): string {

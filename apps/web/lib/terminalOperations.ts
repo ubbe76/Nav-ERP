@@ -1,5 +1,5 @@
 import { addDaysIso } from "./date";
-import type { TerminalOperation } from "./types";
+import type { EmployeeDirectoryEntry, TerminalOperation } from "./types";
 
 // Pure sort / filter / search / label helpers for the stamp terminal's
 // operation list (stämpelterminalens operationslista).
@@ -113,6 +113,24 @@ export function forgottenStopNowAllowed(startedAt: string, now: number): boolean
   const started = Date.parse(startedAt);
   if (Number.isNaN(started)) return false;
   return STOCKHOLM_DAY.format(started) === addDaysIso(STOCKHOLM_DAY.format(now), -1);
+}
+
+// Glömd utstämpling: an attendance still open since an earlier Stockholm day
+// (the terminal asks when the person went home; the phone's Stämpla sends
+// them to the terminal).
+export function openedOnEarlierDay(startedAt: string, now: number): boolean {
+  const started = Date.parse(startedAt);
+  if (Number.isNaN(started)) return false;
+  return STOCKHOLM_DAY.format(started) < STOCKHOLM_DAY.format(now);
+}
+
+// The anställningsnummer typed on the terminal's keypad or the phone: the
+// number as written, or its digits alone ("A-107" is found by 107).
+export function findEmployeeByNumber<T extends Pick<EmployeeDirectoryEntry, "employeeNumber">>(
+  employees: readonly T[],
+  typed: string
+): T | undefined {
+  return employees.find((e) => e.employeeNumber === typed || e.employeeNumber.replace(/\D/g, "") === typed);
 }
 
 // sv-SE with at most 4 decimals — hides float noise from the API.

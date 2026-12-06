@@ -41,14 +41,17 @@ import { StatusPill, type Status } from "../ui/StatusPill";
 import { SegmentedToggle } from "../ui/SegmentedToggle";
 import {
   filterTerminalOperations,
+  findEmployeeByNumber,
   forgottenStopNowAllowed,
+  openedOnEarlierDay,
   readinessLabel,
   sortTerminalOperations,
   splitSelection,
   type TerminalSort,
 } from "../../lib/terminalOperations";
 import { plannedDateLabel } from "../../lib/planning";
-import { formatElapsed, formatQuantity, operationProgress, type OperationProgress } from "../../lib/stampSessions";
+import { formatElapsed, formatQuantity, operationProgress, stampOutRequest, type OperationProgress } from "../../lib/stampSessions";
+import { PIN_HEADER, PIN_LENGTH, PIN_PROMPTS, lockedText } from "../../lib/terminalPin";
 import { formatHours } from "./SchedulesPageClient";
 import {
   MESSAGES_REFRESH_MS,
@@ -147,18 +150,11 @@ function durationText(minutes: number) {
 
 const IDLE_RESET_MS = 60_000;
 
-// Terminalkod: the code's length, the header its bevistoken travels in (as
-// TERMINAL_PIN_HEADER in shared) and how long before the token runs out the
-// terminal returns to the keypad on its own.
-const PIN_LENGTH = 4;
-const PIN_HEADER = "X-Terminal-Pin-Token";
+// Terminalkod (lib/terminalPin.ts has the code's length, the header its
+// bevistoken travels in — as TERMINAL_PIN_HEADER in shared — and the
+// texts): how long before the token runs out the terminal returns to the
+// keypad on its own.
 const PIN_EXPIRY_MARGIN_MS = 30_000;
-const PIN_PROMPTS = { enter: "Ange din kod", choose: "Välj en kod", repeat: "Upprepa koden" } as const;
-
-function lockedText(lockedUntil: string) {
-  const time = new Date(lockedUntil).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" });
-  return `För många felaktiga försök — koden är spärrad till kl. ${time}. Försök igen då, eller be en administratör nollställa koden.`;
-}
 
 // Skärmtangentbordets named keys: what stands on them and what they are called.
 const KEYBOARD_KEY_FACES: Record<string, string> = { shift: "⇧", backspace: "⌫", space: "mellanslag", enter: "↵" };
@@ -554,19 +550,17 @@ export function StampTerminal({
       return;
     }
     const typed = entry;
-    const matches = (e: EmployeeDirectoryEntry) =>
-      e.employeeNumber === typed || e.employeeNumber.replace(/\D/g, "") === typed;
     setError(null);
     setEntry("");
     setBusy(true);
-    let employee = employees.find(matches);
+    let employee = findEmployeeByNumber(employees, typed);
     let open: (() => void) | null = null;
     try {
       if (!employee) {
         try {
           const fresh = (await apiFetch<EmployeeDirectoryEntry[]>("/api/v1/employees/directory")).filter((e) => e.active);
           setEmployees(fresh);
-          employee = fresh.find(matches);
+          employee = findEmployeeByNumber(fresh, typed);
         } catch {
           // keep the list loaded with the page
         }
@@ -640,7 +634,7 @@ export function StampTerminal({
     }
     const open = attendance.find((a) => a.employeeId === found.id);
     const proceed = () => {
-      if (open && stockholmDay(open.startedAt) < stockholmDay(Date.now())) {
+      if (open && openedOnEarlierDay(open.startedAt, Date.now())) {
         void openForgotten(found, open.id, open.startedAt);
         return;
       }
@@ -1290,12 +1284,12 @@ export function StampTerminal({
   // material-shortage with overridable: true (Materialbrist vid rapportering
   // = warn); block mode is an ordinary error.
   async function stampOut(employee: EmployeeDirectoryEntry, session: StampSession, allowMaterialShortage = false) {
-    if (Number(quantityScrapped) > 0 && scrapReasonRegister && scrapReasonId === "") {
-      setError("Välj en orsak när kasserat antal är större än 0.");
-      return;
-    }
-    if (Number(quantityScrapped) > 0 && !scrapReasonRegister && scrapReason.trim() === "") {
-      setError("Ange en kassationsorsak när kasserat antal är större än 0.");
+    const request = stampOutRequest(
+      { quantityOk, quantityScrapped, scrapReasonId, scrapReason, note, markDone },
+      { scrapReasonRegister, allowMaterialShortage }
+    );
+    if ("error" in request) {
+      setError(request.error);
       return;
     }
     setShortageQuestion(null);
@@ -1303,15 +1297,7 @@ export function StampTerminal({
     try {
       const stopped = await employeeFetch(`/api/v1/stamp-sessions/${session.id}/stop`, {
         method: "POST",
-        body: JSON.stringify({
-          note: note.trim() || undefined,
-          quantityOk: Number(quantityOk) || 0,
-          quantityScrapped: Number(quantityScrapped) || 0,
-          ...(Number(quantityScrapped) > 0 && scrapReasonRegister ? { scrapReasonId } : {}),
-          scrapReason: scrapReason.trim() || undefined,
-          markOperationDone: markDone,
-          allowMaterialShortage,
-        }),
+        body: JSON.stringify(request.body),
       });
       // Pallkort: a stamp-out that reported a quantity auto-opens the pallet
       // card for exactly that quantity (best effort — a popup blocker may

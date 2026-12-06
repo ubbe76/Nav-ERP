@@ -133,6 +133,15 @@ export class AlreadyPresentError extends Error {
   }
 }
 
+// Mobildelen's Stämpla (stampIn with requireAttendance): the employee is not
+// clocked in as present, and a phone never stamps närvaro.
+export class NotPresentError extends Error {
+  constructor() {
+    super("Employee is not clocked in as present");
+    this.name = "NotPresentError";
+  }
+}
+
 // Regel 8: the terminal asks when the employee went home before it opens
 // today's attendance (attendanceIn with forgottenStoppedAt).
 export class AttendanceOpenFromEarlierDayError extends Error {
@@ -723,6 +732,10 @@ export function createTimeReportService(
       // between the reads above and the insert is refused too — never an
       // open stamp on a done operation or a cancelled order.
       const expectStampable = (locked: StampTargetState) => {
+        // Stämpla on a phone: still present on the locked attendance — a Gå
+        // hem committing since the check below refuses the stamp, and one
+        // that comes after waits and pauses it with the rest.
+        if (input.requireAttendance === true && locked.attendancePresent !== true) throw new NotPresentError();
         if (locked.operationStatus === "done") {
           throw new InvalidStatusTransitionError("Cannot stamp in on an operation that is already done");
         }
@@ -740,8 +753,11 @@ export function createTimeReportService(
       // an open attendance the stamp clocks them in too (and resumes work
       // paused by the previous Gå hem, exactly like Kom). That can need a
       // sen ankomst reason, asked before anything (the order's start) is
-      // written.
-      const startsAttendance = !(await repo.hasOpenAttendanceSession(input.employeeId));
+      // written. Not from a phone (requireAttendance): there the stamp is
+      // refused instead, before anything is written.
+      const present = await repo.hasOpenAttendanceSession(input.employeeId);
+      if (input.requireAttendance === true && !present) throw new NotPresentError();
+      const startsAttendance = !present;
       const at = clock();
       if (input.attendanceReason) await assertActiveReason(input.attendanceReason.reasonId);
       if (startsAttendance) await assertArrivalReason(input.employeeId, at, input.attendanceReason);
@@ -770,7 +786,9 @@ export function createTimeReportService(
       let session;
       try {
         // Ställ/produktion when the terminal sent it — never required.
-        session = await repo.createStampSession(input.employeeId, input.moOperationId, createdBy, input.kind ?? null, expectStampable);
+        session = await repo.createStampSession(input.employeeId, input.moOperationId, createdBy, input.kind ?? null, expectStampable, {
+          lockAttendance: input.requireAttendance === true,
+        });
       } catch (err) {
         if (isUniqueViolation(err, ONE_OPEN_STAMP)) throw new AlreadyStampedInError();
         throw err;

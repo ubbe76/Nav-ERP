@@ -1,6 +1,6 @@
 # Mobilen
 
-En telefon visar inte hela Nav i liten skala. Den får **mobildelen**, med de rutiner man behöver ute i lagret, i verkstaden och hos kunden: inleverans, utleverans, inköpsorder, kundorder, artikel och saldo, flytt mellan lagerplatser och rapportering av tid och antal. Allt annat görs på datorn eller surfplattan.
+En telefon visar inte hela Nav i liten skala. Den får **mobildelen**, med de rutiner man behöver ute i lagret, i verkstaden och hos kunden: inleverans, utleverans, inköpsorder, kundorder, artikel och saldo, flytt mellan lagerplatser, stämpling på arbeten och rapportering av tid och antal. Allt annat görs på datorn eller surfplattan.
 
 Mobildelen är en del av Nav, ingen egen app. Den har samma inloggning, samma behörigheter och samma version som resten av Nav, och allt du gör där syns direkt på datorn. Den når servern på samma sätt som datorn gör, via företagets nätverk eller en VPN.
 
@@ -26,7 +26,7 @@ Knappen med dina initialer uppe till höger har **Mina inställningar**, **Hjäl
 
 Bara mobildelen går att öppna på en telefon, om inte en administratör har kryssat i **Får öppna hela Nav på telefonen** på ditt konto under [System → Användare](/hjalp/system#anvandare). Med rutan ikryssad finns knappen **Öppna hela Nav** längst ner på startskärmen och i kontomenyn. Den öppnar resten av Nav tills du stänger webbläsaren eller appen. **Mobilvyn** i användarmenyn tar dig tillbaka till mobildelen.
 
-[Stämpelterminalen](/hjalp/terminal) går aldrig att öppna på en telefon, inte ens med **Får öppna hela Nav på telefonen**. Närvaro stämplas på terminalen i verkstaden.
+[Stämpelterminalen](/hjalp/terminal) går aldrig att öppna på en telefon, inte ens med **Får öppna hela Nav på telefonen**. Närvaro stämplas på terminalen i verkstaden. Adressen till terminalen öppnar i stället [Stämpla](#stampla), där du stämplar in och ut på arbeten.
 
 ## Inleverans
 
@@ -94,8 +94,24 @@ En skannad lagerplatsetikett öppnar lagerplatsen med artiklarna som står där.
 
 **Flytta** flyttar en artikel mellan två lagerplatser, som [lagerflytten](/hjalp/lager#lagerflytt) på datorn. Välj eller skanna artikeln. Den första lagerplatsetiketten du skannar blir **Från** och nästa blir **Till**, och du kan också välja dem i listorna. **Antal** börjar på hela saldot på platsen, och **Allt, N st** går tillbaka dit. Batch och serienummer väljs när artikeln kräver det. Tryck **Flytta N st**.
 
+## Stämpla
+
+**Stämpla** är stämpelterminalens arbeten på telefonen: du stämplar in på operationer och ut från dem, med samma regler som på [stämpelterminalen](/hjalp/terminal). Närvaron stämplar du däremot alltid på terminalen i verkstaden. Rutan syns för den som får öppna stämpelterminalen.
+
+1. Ange ditt **Anställningsnummer** och tryck **Fortsätt**. Telefonen kommer ihåg numret till nästa gång. Med **Kräv kod i stämpelterminalen** påslaget anger du din kod, samma kod som på terminalen. Har du ingen kod ännu väljer du en här.
+2. Är du instämplad som närvarande står **Närvarande sedan** med klockslaget, och under det dina pågående arbeten.
+3. Är du inte instämplad som närvarande visas en varning i stället, och du kan inte stämpla arbeten förrän du har stämplat in närvaron på terminalen. Tryck **Uppdatera** när du har gjort det. Har du glömt att stämpla ut en tidigare dag rättar du det också på terminalen först.
+
+**Stämpla in på arbete** öppnar listan med operationer. Den visar dina resurser (**Mina resurser**) när du har förvalda resurser på personalkortet, annars alla. Sök, skanna TO-numret eller byt resurs, markera operationen och tryck **Starta**. Med **Tillåt flera samtidiga stämplingar** kan du markera flera på en gång, och med **Dela tid i ställ och produktion** startar du med **Starta ställ** eller **Starta produktion**.
+
+Tryck på ett pågående arbete för att stämpla ut. Fyll i **Antal OK**, **Kasserat** (med orsak) och **Operationen är klar** som på terminalen och tryck **Stämpla ut**. Har du rapporterat antal finns **Pallkort** i beskedet efteråt. En ställtid avslutas med **Ställ klart — fortsätt med produktion**.
+
+Går du hem på terminalen medan telefonen står öppen vägrar Nav nästa instämpling från telefonen och visar varningen. **Byt** uppe till höger byter anställd.
+
+Utskrift av arbetsorder och ritning vid instämpling, meddelanden till den anställde och ATF finns bara på terminalen.
+
 ## Rapportera
 
-**Rapportera** rapporterar tid och antal på en operation i efterhand, som [Tillverkning → Rapportera](/hjalp/tillverkning#rapportera) på datorn. Det är ingen stämpling: närvaro och arbete stämplas på [stämpelterminalen](/hjalp/terminal).
+**Rapportera** rapporterar tid och antal på en operation i efterhand, som [Tillverkning → Rapportera](/hjalp/tillverkning#rapportera) på datorn. Det är ingen stämpling: närvaron stämplas på [stämpelterminalen](/hjalp/terminal) och arbeten under [Stämpla](#stampla).
 
 Listan visar operationerna som går att rapportera. Sök, skanna TO-numret eller välj resurs. En skannad tillverkningsorder med bara en operation öppnas direkt. På operationen fyller du i **Anställd**, **Datum**, **Tid (tt:mm)**, **Antal OK**, **Kasserat** och **Operationen är klar**. Tid och antal är förifyllda som på datorn. Tryck **Rapportera**. Administratörer och arbetsledare har **Ångra** i beskedet efteråt.
