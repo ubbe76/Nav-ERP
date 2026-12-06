@@ -4499,6 +4499,7 @@ export interface AdminUser {
   readOnly: boolean;
   // Får öppna hela Nav på telefonen (lib/mobile.ts).
   fullNavOnPhone?: boolean;
+  fullNavOnTablet?: boolean;
   // "plugin" = a Tillägg's technical user (managed under System → Tillägg).
   kind?: "person" | "plugin";
 }

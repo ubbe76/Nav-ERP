@@ -34,9 +34,9 @@ Det som bara räknar och visar ett svar fungerar som vanligt: **Leveranstidskont
 
 En administratör kan inte ha **Endast läsning** — kryssrutan visas bara för rollerna **Användare** och **Arbetsledare**, och ett läskonto får en behörighetsgrupp som vilken användare som helst. Ändringen gäller direkt, även för den som redan är inloggad. I listan står **Endast läsning** efter rollen.
 
-### Får öppna hela Nav på telefonen
+### Får öppna hela Nav på telefonen och surfplattan
 
-En telefon öppnar alltid [mobildelen](/hjalp/mobilen). Kryssrutan **Får öppna hela Nav på telefonen** på användaren ger kontot knappen **Öppna hela Nav** där, så att resten av Nav också går att använda på telefonen. Utan den kan kontot bara använda mobildelen på en telefon. Rutan är urkryssad för nya konton och gäller alla roller, även administratörer. Datorer och surfplattor visar alltid hela Nav, och [stämpelterminalen](/hjalp/terminal) går aldrig att öppna på en telefon.
+En telefon och en surfplatta öppnar alltid [mobildelen](/hjalp/mobilen). Kryssrutorna **Får öppna hela Nav på telefonen** och **Får öppna hela Nav på surfplattan** på användaren ger kontot knappen **Öppna hela Nav** där, så att resten av Nav också går att använda på den enheten. Utan rutan kan kontot bara använda mobildelen på enheten. Båda rutorna är urkryssade för nya konton och gäller alla roller, även administratörer. **Får öppna hela Nav på surfplattan** kryssades i för alla konton som fanns när surfplattan fick mobildelen. Datorer visar alltid hela Nav. [Stämpelterminalen](/hjalp/terminal) går aldrig att öppna på en telefon men alltid på en surfplatta.
 
 ## Behörighetsgrupper
 

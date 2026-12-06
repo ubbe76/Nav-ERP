@@ -51,6 +51,12 @@ export const users = pgTable(
     // Computers and tablets always get all of Nav. The web enforces it (the
     // proxy and AppShell) — the API's rules are the same on every device.
     fullNavOnPhone: boolean("full_nav_on_phone").notNull().default(false),
+    // Surfplattan (2026-12-06, the user's choice): a tablet opens the mobile
+    // part too, in a larger format; with this on, the account may open the
+    // rest of Nav there ("Öppna hela Nav"). The stamp terminal opens on a
+    // tablet whatever this says. Migration 0246 ticked it for every account
+    // that existed (nothing changed for them); new accounts start without it.
+    fullNavOnTablet: boolean("full_nav_on_tablet").notNull().default(false),
     kind: userKindEnum("kind").notNull().default("person"),
     // Sessions (granskningen 2026-11-10): stamped into every session JWT as
     // `ver`; a password change bumps it, so every session issued before the

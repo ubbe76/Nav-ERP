@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { apiFetch } from "../../../lib/api";
+import { stockholmToday } from "../../../lib/date";
+import { useAfterApiWrite, useAtSectionRoot, useOpenId } from "../MobileSplit";
 import { apiErrorMessage } from "../../../lib/errorMessages";
 import { COVERAGE_STATUSES } from "../../../lib/purchaseCoverage";
 import { PURCHASE_ORDER_STATUS_PILL, type Paged, type PurchaseOrder } from "../../../lib/types";
@@ -44,15 +47,18 @@ function listPath(filter: MobilePurchaseFilter, search: string, offset: number):
 // per order. The rows are read from the same list endpoint as the desktop
 // list; the filter and the search are kept in the address, so Tillbaka from
 // an order comes back to the same list.
-export function MobilePurchaseOrders({
-  initialFilter,
-  initialSearch,
-  today,
-}: {
-  initialFilter: MobilePurchaseFilter;
-  initialSearch: string;
-  today: string;
-}) {
+// Rendered by the section's layout (MobileSplit — beside the order on a
+// tablet), so the start is read from the address here: ?status=late (the
+// start screen's Sena inköpsorder) opens Sena, ?status=all Alla, anything
+// else Öppna; ?search= the search.
+export function MobilePurchaseOrders() {
+  const params = useSearchParams();
+  const [initialFilter] = useState<MobilePurchaseFilter>(() => {
+    const status = params.get("status");
+    return status === "late" ? "late" : status === "all" ? "all" : "open";
+  });
+  const [initialSearch] = useState(() => params.get("search") ?? "");
+  const [today] = useState(() => stockholmToday());
   const canWrite = useCan()(["inkop"]);
   const [filter, setFilter] = useState(initialFilter);
   const [searchText, setSearchText] = useState(initialSearch);
@@ -62,6 +68,14 @@ export function MobilePurchaseOrders({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestSeq = useRef(0);
+  // A change made through the API (an order sent, received): read again.
+  const [reloads, setReloads] = useState(0);
+  useAfterApiWrite(() => setReloads((n) => n + 1));
+  // The address follows the list while it is the page shown — beside an
+  // open order (a tablet, MobileSplit) it would close the order.
+  const atRoot = useAtSectionRoot(MOBILE_PURCHASE_ORDERS);
+  // The order open beside the list (a tablet) is marked.
+  const openId = useOpenId(MOBILE_PURCHASE_ORDERS);
 
   // The search follows the field after a short pause.
   useEffect(() => {
@@ -95,8 +109,8 @@ export function MobilePurchaseOrders({
     if (filter === "all") params.set("status", "all");
     if (search) params.set("search", search);
     const query = params.toString();
-    window.history.replaceState(window.history.state, "", query ? `${MOBILE_PURCHASE_ORDERS}?${query}` : MOBILE_PURCHASE_ORDERS);
-  }, [filter, search]);
+    if (atRoot) window.history.replaceState(window.history.state, "", query ? `${MOBILE_PURCHASE_ORDERS}?${query}` : MOBILE_PURCHASE_ORDERS);
+  }, [filter, search, reloads, atRoot]);
 
   function loadMore() {
     const seq = ++requestSeq.current;
@@ -158,14 +172,26 @@ export function MobilePurchaseOrders({
         const late = order.nextDeliveryDate != null && order.nextDeliveryDate < today;
         const confirmation = order.supplierConfirmation ?? null;
         return (
-          <Link key={order.id} href={mobilePurchaseOrderHref(order.id)} className={frame.orderCard}>
+          <Link
+            key={order.id}
+            href={mobilePurchaseOrderHref(order.id)}
+            className={frame.orderCard}
+            aria-current={openId === order.id ? "page" : undefined}
+          >
             <span className={styles.cardHead}>
               <span className={frame.orderNumber}>{order.orderNumber}</span>
               <StatusPill status={pill.status} label={pill.label} compact />
             </span>
             <span className={styles.supplier}>{order.supplierName}</span>
             <span className={styles.cardLine}>
-              <span className={late ? styles.late : undefined}>{date ? `Leverans ${date}${late ? " · Sen" : ""}` : "Inget leveransdatum"}</span>
+              <span className={late ? styles.late : undefined}>{date ? (
+                  <>
+                    Leverans <span className={frame.nowrap}>{date}</span>
+                    {late ? " · Sen" : ""}
+                  </>
+                ) : (
+                  "Inget leveransdatum"
+                )}</span>
               {confirmation && (
                 <span className={confirmation === "confirmed" ? undefined : styles.unconfirmed}>
                   Bekräftad av leverantör: {SUPPLIER_CONFIRMATION_LABEL[confirmation]}

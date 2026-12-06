@@ -199,9 +199,15 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
 }
-.cardSelected {
+.cardSelected,
+.orderCard[aria-current="page"] {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* A date kept whole — it breaks at its hyphens otherwise. */
+.nowrap {
+  white-space: nowrap;
 }
 
 .cardTitleRow {
@@ -641,4 +647,81 @@ button.row:hover {
 }
 .accountItem:hover {
   background: var(--color-divider);
+}
+
+/* Lists beside their order (MobileSplit, the tablet's larger format): on a
+   phone the list at the section's address and the order below it, one at
+   a time. */
+.split[data-at-root="true"] > .splitDetail,
+.split[data-at-root="false"] > .splitList {
+  display: none;
+}
+.splitEmpty {
+  display: none;
+}
+
+/* Surfplattan's larger format (lib/mobile.ts, the user's choice 2026-12-06):
+   a wide and tall screen — a tablet, or a computer opening /mobil; a phone
+   on its side stays the phone's layout (min-height). The content keeps a
+   readable column in the middle, the header and the bottom bar follow it,
+   the routines and facts use the width, and a list stands beside the order
+   it opened. */
+@media (min-width: 760px) and (min-height: 560px) {
+  .main {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+  .header {
+    padding-left: max(8px, calc((100% - 744px) / 2));
+    padding-right: max(8px, calc((100% - 744px) / 2));
+  }
+  .headerStart {
+    padding-left: max(16px, calc((100% - 728px) / 2));
+  }
+  .bottomBar {
+    padding-left: max(16px, calc((100% - 728px) / 2));
+    padding-right: max(16px, calc((100% - 728px) / 2));
+  }
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+  .facts {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+    height: 100dvh;
+  }
+  /* As specific as the phone's rule above, and after it, so it wins. */
+  .split[data-at-root] > .splitList,
+  .split[data-at-root] > .splitDetail {
+    display: block;
+    min-width: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .split > .splitList {
+    border-right: 1px solid var(--color-border);
+  }
+  /* Each side is its own screen: the sticky header and bottom bar keep to
+     their side. */
+  .split .screen {
+    min-height: 100%;
+  }
+  .splitEmpty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    padding: 24px;
+    box-sizing: border-box;
+    color: var(--color-text-muted);
+    font-size: 16px;
+    text-align: center;
+  }
 }

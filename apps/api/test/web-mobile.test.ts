@@ -4,18 +4,27 @@ import { describe, expect, it } from "vitest";
 import {
   FULL_NAV_COOKIE,
   MOBILE_ROOT,
+  deviceLandingFor,
+  deviceMayOpen,
+  deviceOfScreen,
+  deviceOfUserAgent,
+  fullNavAllowedOn,
   fullNavChosenIn,
   isPhoneBlockedPath,
   isPhoneScreen,
   isPhoneUserAgent,
+  isTabletUserAgent,
   mobilePathFor,
   mobileScanHref,
-  phoneMayOpen,
+  type DeviceAccount,
 } from "../../web/lib/mobile";
-import { canOpen } from "../../web/lib/pageAccess";
+import { canOpen, isTerminalAccount } from "../../web/lib/pageAccess";
 
 // Mobildelen (2026-12-06): the user's three decisions — no närvaro on a
-// phone, a phone always opens /mobil, the rest of Nav per account.
+// phone, a phone always opens /mobil, the rest of Nav per account. And for
+// the tablet (the same day): the mobile part too, in a larger format; its
+// own Får öppna hela Nav på surfplattan; the stamp terminal always opens,
+// and a terminal account lands in it.
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
@@ -52,11 +61,70 @@ describe("isPhoneScreen", () => {
   });
 });
 
-describe("phoneMayOpen", () => {
-  const plain = { fullNavOnPhone: false, fullNavChosen: false };
-  const allowedNotChosen = { fullNavOnPhone: true, fullNavChosen: false };
-  const allowedChosen = { fullNavOnPhone: true, fullNavChosen: true };
-  const chosenWithoutSetting = { fullNavOnPhone: false, fullNavChosen: true };
+describe("the tablet", () => {
+  const IPAD_MOBILE_SITE = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+  it("is known by its user agent where it says so — an iPad asking for the desktop site reports a Mac", () => {
+    expect(isTabletUserAgent(ANDROID_TABLET)).toBe(true);
+    expect(isTabletUserAgent(IPAD_MOBILE_SITE)).toBe(true);
+    expect(isTabletUserAgent(IPAD)).toBe(false);
+    expect(isTabletUserAgent(ANDROID_PHONE)).toBe(false);
+    expect(isTabletUserAgent(DESKTOP)).toBe(false);
+    expect([IPHONE, ANDROID_TABLET, IPAD, DESKTOP].map(deviceOfUserAgent)).toEqual(["phone", "tablet", "desktop", "desktop"]);
+  });
+
+  it("is known by its screen after load: a touch screen with a shorter side of 600 or more", () => {
+    expect(deviceOfScreen({ width: 820, height: 1180 }, true)).toBe("tablet");
+    expect(deviceOfScreen({ width: 1366, height: 1024 }, true)).toBe("tablet");
+    expect(deviceOfScreen({ width: 390, height: 844 }, true)).toBe("phone");
+    // A mouse or trackpad as the main pointer is a computer — an iPad with a trackpad too.
+    expect(deviceOfScreen({ width: 820, height: 1180 }, false)).toBe("desktop");
+  });
+});
+
+describe("deviceMayOpen", () => {
+  const plain: DeviceAccount = { fullNavOnPhone: false, fullNavOnTablet: false, fullNavChosen: false };
+  const allowedNotChosen: DeviceAccount = { fullNavOnPhone: true, fullNavOnTablet: true, fullNavChosen: false };
+  const allowedChosen: DeviceAccount = { fullNavOnPhone: true, fullNavOnTablet: true, fullNavChosen: true };
+  const chosenWithoutSetting: DeviceAccount = { fullNavOnPhone: false, fullNavOnTablet: false, fullNavChosen: true };
+  const phoneMayOpen = (path: string, account: DeviceAccount) => deviceMayOpen("phone", path, account);
+
+  it("a computer opens everything", () => {
+    for (const path of ["/", "/tillverkning/terminal", "/system/anvandare"]) expect(deviceMayOpen("desktop", path, plain)).toBe(true);
+  });
+
+  it("each device asks its own setting", () => {
+    const phoneOnly: DeviceAccount = { fullNavOnPhone: true, fullNavOnTablet: false, fullNavChosen: true };
+    const tabletOnly: DeviceAccount = { fullNavOnPhone: false, fullNavOnTablet: true, fullNavChosen: true };
+    expect(deviceMayOpen("phone", "/inkop/ordrar", phoneOnly)).toBe(true);
+    expect(deviceMayOpen("tablet", "/inkop/ordrar", phoneOnly)).toBe(false);
+    expect(deviceMayOpen("tablet", "/inkop/ordrar", tabletOnly)).toBe(true);
+    expect(deviceMayOpen("phone", "/inkop/ordrar", tabletOnly)).toBe(false);
+    expect(deviceMayOpen("tablet", "/inkop/ordrar", { ...tabletOnly, fullNavChosen: false })).toBe(false);
+    expect([fullNavAllowedOn("desktop", plain), fullNavAllowedOn("phone", tabletOnly), fullNavAllowedOn("tablet", tabletOnly)]).toEqual([true, false, true]);
+  });
+
+  it("a tablet always opens the stamp terminal, närvaro and all", () => {
+    expect(deviceMayOpen("tablet", "/tillverkning/terminal", plain)).toBe(true);
+    expect(deviceMayOpen("tablet", "/mobil/stampla", plain)).toBe(true);
+    expect(deviceMayOpen("tablet", "/tillverkning/terminalx", plain)).toBe(false);
+  });
+
+  it("a terminal account on a tablet lands in the terminal; everything else on its mobile screen", () => {
+    expect(deviceLandingFor("tablet", "/", { terminalAccount: true })).toBe("/tillverkning/terminal");
+    expect(deviceLandingFor("tablet", "/tillverkning", { terminalAccount: true })).toBe("/tillverkning/terminal");
+    expect(deviceLandingFor("tablet", `/inkop/ordrar/${UUID}`, { terminalAccount: false })).toBe(`${MOBILE_ROOT}/inkopsorder/${UUID}`);
+    // A phone never: Stämpla is its way to the work.
+    expect(deviceLandingFor("phone", "/", { terminalAccount: true })).toBe(MOBILE_ROOT);
+    expect(deviceLandingFor("phone", "/tillverkning/terminal", { terminalAccount: true })).toBe(`${MOBILE_ROOT}/stampla`);
+  });
+
+  it("a terminal account is the terminal without an office menu", () => {
+    expect(isTerminalAccount({ role: "user", permissions: ["terminal"] })).toBe(true);
+    expect(isTerminalAccount({ role: "user", permissions: ["terminal", "artikeloversikt", "tillverkningsorder_las"] })).toBe(true);
+    expect(isTerminalAccount({ role: "user", permissions: ["terminal", "tillverkning"] })).toBe(false);
+    expect(isTerminalAccount({ role: "admin", permissions: [] })).toBe(false);
+    expect(isTerminalAccount({ role: "user", permissions: ["inkop"] })).toBe(false);
+  });
 
   it("always opens the mobile part, signing in, Hjälp, the own settings and the refusal page", () => {
     for (const path of ["/mobil", "/mobil/inleverans", `/mobil/inkopsorder/${UUID}`, "/login", "/register", "/hjalp", "/hjalp/mobilen", "/mina-installningar", "/ingen-behorighet"]) {
@@ -143,9 +211,9 @@ describe("the frame", () => {
   const web = (path: string) => readFileSync(new URL(`../../web/${path}`, import.meta.url), "utf8");
 
   it("the proxy, AppShell and the terminal ask the same rules", () => {
-    expect(web("proxy.ts")).toMatch(/isPhoneUserAgent\(req\.headers\.get\("user-agent"\)\)/);
-    expect(web("proxy.ts")).toMatch(/phoneMayOpen\(path, account\)/);
-    expect(web("components/AppShell.tsx")).toMatch(/<PhoneGuard fullNavOnPhone=/);
+    expect(web("proxy.ts")).toMatch(/deviceOfUserAgent\(req\.headers\.get\("user-agent"\)\)/);
+    expect(web("proxy.ts")).toMatch(/deviceMayOpen\(device, path, account\)/);
+    expect(web("components/AppShell.tsx")).toMatch(/<DeviceGuard\s+fullNavOnPhone=/);
     expect(web("app/tillverkning/terminal/page.tsx")).toMatch(/<PhoneTerminalBlock>/);
   });
 
@@ -157,6 +225,26 @@ describe("the frame", () => {
     expect(stampIns).toHaveLength(2);
     for (const call of stampIns) expect(call).toMatch(/requireAttendance: true/);
     expect(source).not.toMatch(/attendance-sessions"|attendance-sessions\/[^?]|\/atf/);
+  });
+
+  // Surfplattan's larger format: the list stays beside what it opened. Each
+  // such section renders its list once, in its layout; its own page is only
+  // the right side's text — never the list again.
+  it("the list sections keep their list in the layout (MobileSplit)", () => {
+    for (const [section, list] of [
+      ["inleverans", "MobileReceiptList"],
+      ["utleverans", "MobileDeliveryList"],
+      ["inkopsorder", "MobilePurchaseOrders"],
+      ["kundorder", "MobileSalesOrderList"],
+      ["artikel", "MobileArticleFind"],
+    ] as const) {
+      const layout = web(`app/mobil/${section}/layout.tsx`);
+      expect(layout).toMatch(new RegExp(`<MobileSplit\\s+root="/mobil/${section}"`));
+      expect(layout).toMatch(new RegExp(`<${list} />`));
+      const page = web(`app/mobil/${section}/page.tsx`);
+      expect(page).toMatch(/<MobileSplitEmpty>/);
+      expect(page).not.toMatch(new RegExp(list));
+    }
   });
 
   it("the mobile layout mounts the app's confirmation dialog (never window.confirm on iPhone)", () => {

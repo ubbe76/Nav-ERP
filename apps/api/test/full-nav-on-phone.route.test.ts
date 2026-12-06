@@ -1,12 +1,16 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
-import { auditLog, db } from "@navet/db";
+import { auditLog, db, users } from "@navet/db";
 import { buildApp } from "../src/app.js";
 
 // Mobildelen (2026-12-06, migration 0245): "Får öppna hela Nav på telefonen"
 // is users.full_nav_on_phone — off by default, set by an admin under System →
 // Användare, carried on the session user (/auth/me) for the web's proxy and
 // in the user register. The web enforces it; the API only stores and shows it.
+// "Får öppna hela Nav på surfplattan" (migration 0246) is its twin for a
+// tablet: off for a new account, but ticked for every account that existed
+// when the tablet got the mobile part (nothing changed for them).
 
 const TRUNCATE = sql`TRUNCATE audit_log, user_settings, users CASCADE`;
 const PASSWORD = "ett-tillräckligt-långt-lösenord";
@@ -107,5 +111,50 @@ describe("Får öppna hela Nav på telefonen", () => {
     const settings = await call("PATCH", "/me/settings", user, { fullNavOnPhone: true });
     expect(settings.statusCode).toBe(400);
     expect((await call("GET", "/auth/me", user)).json().fullNavOnPhone).toBe(false);
+  });
+});
+
+describe("Får öppna hela Nav på surfplattan", () => {
+  it("is off for a new account and set and changed by an admin, on the session and logged", async () => {
+    const plain = await call("POST", "/auth/users", admin, { email: "t@example.com", password: PASSWORD, name: "T", role: "user" });
+    expect(plain.json()).toMatchObject({ fullNavOnPhone: false, fullNavOnTablet: false });
+
+    const created = await call("POST", "/auth/users", admin, {
+      email: "u@example.com",
+      password: PASSWORD,
+      name: "U",
+      role: "user",
+      fullNavOnTablet: true,
+    });
+    expect(created.json()).toMatchObject({ fullNavOnPhone: false, fullNavOnTablet: true });
+    const id = created.json().id as string;
+    const user = await login("u@example.com");
+    expect((await call("GET", "/auth/me", user)).json().fullNavOnTablet).toBe(true);
+
+    const patched = await call("PATCH", `/auth/users/${id}`, admin, { fullNavOnTablet: false });
+    expect(patched.json().fullNavOnTablet).toBe(false);
+    expect((await call("GET", "/auth/me", user)).json().fullNavOnTablet).toBe(false);
+    const listed = (await call("GET", "/auth/users", admin)).json() as { id: string; fullNavOnTablet: boolean }[];
+    expect(listed.find((u) => u.id === id)?.fullNavOnTablet).toBe(false);
+    const [log] = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.entityType, "user"), eq(auditLog.action, "updated")));
+    expect(log?.detail).toMatchObject({ changedFields: ["fullNavOnTablet"], fullNavOnTablet: { before: true, after: false } });
+
+    // Not the account's own to give.
+    expect((await call("PATCH", `/auth/users/${id}`, user, { fullNavOnTablet: true })).statusCode).toBe(403);
+    expect((await call("PATCH", "/me/settings", user, { fullNavOnTablet: true })).statusCode).toBe(400);
+  });
+
+  // The migration's backfill, run again: every account that exists is ticked.
+  it("migration 0246 ticks it for the accounts that exist", async () => {
+    await call("POST", "/auth/users", admin, { email: "v@example.com", password: PASSWORD, name: "V", role: "user" });
+    expect((await db.select({ tablet: users.fullNavOnTablet }).from(users)).map((u) => u.tablet)).toEqual([false, false]);
+    const migration = readFileSync(new URL("../../../packages/db/drizzle/0246_full_nav_on_tablet.sql", import.meta.url), "utf8");
+    const backfill = migration.split("--> statement-breakpoint").map((s) => s.trim()).find((s) => s.startsWith("UPDATE"));
+    expect(backfill).toBe('UPDATE "users" SET "full_nav_on_tablet" = true;');
+    await db.execute(sql.raw(backfill!));
+    expect((await db.select({ tablet: users.fullNavOnTablet }).from(users)).map((u) => u.tablet)).toEqual([true, true]);
   });
 });

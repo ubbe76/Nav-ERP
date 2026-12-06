@@ -132,9 +132,10 @@ export interface PublicUser {
   permissions: Permission[];
   // Endast läsning: every write is refused (requireAuth's readOnlyGuard).
   readOnly: boolean;
-  // Mobildelen: may open all of Nav on a phone, not only /mobil (the web
-  // enforces it; the API's rules are the same on every device).
+  // Mobildelen: may open all of Nav on a phone / a tablet, not only /mobil
+  // (the web enforces it; the API's rules are the same on every device).
   fullNavOnPhone: boolean;
+  fullNavOnTablet: boolean;
   // Tillägg: "plugin" = an installed plugin's technical user, authenticated
   // by the plugin's API key (never a session).
   kind: UserKind;
@@ -153,6 +154,7 @@ type UserRow = {
   role: UserRole;
   readOnly: boolean;
   fullNavOnPhone: boolean;
+  fullNavOnTablet: boolean;
   kind: UserKind;
   groupPermissions: string[] | null;
 };
@@ -177,6 +179,7 @@ function toPublicUser(row: UserRow): PublicUser {
     permissions: effectivePermissions(row.role, row.groupPermissions),
     readOnly: row.readOnly,
     fullNavOnPhone: row.fullNavOnPhone,
+    fullNavOnTablet: row.fullNavOnTablet,
     kind: row.kind,
   };
 }
@@ -281,6 +284,7 @@ export function createAuthService(
         permissionGroupId: input.permissionGroupId ?? null,
         readOnly,
         fullNavOnPhone: input.fullNavOnPhone ?? false,
+        fullNavOnTablet: input.fullNavOnTablet ?? false,
       });
       // create returns the bare row; re-read through the group join.
       const user = (await repo.findById(created.id))!;
@@ -294,6 +298,7 @@ export function createAuthService(
           permissionGroupId: user.permissionGroupId,
           readOnly: user.readOnly,
           fullNavOnPhone: user.fullNavOnPhone,
+          fullNavOnTablet: user.fullNavOnTablet,
         },
         userId: actingUserId,
       });
@@ -347,6 +352,7 @@ export function createAuthService(
       if (input.permissionGroupId !== undefined) fields.permissionGroupId = input.permissionGroupId;
       if (input.readOnly !== undefined) fields.readOnly = input.readOnly;
       if (input.fullNavOnPhone !== undefined) fields.fullNavOnPhone = input.fullNavOnPhone;
+      if (input.fullNavOnTablet !== undefined) fields.fullNavOnTablet = input.fullNavOnTablet;
       if (input.password !== undefined) fields.passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
 
       // A new password ends every session issued before it (token_version);
@@ -385,6 +391,10 @@ export function createAuthService(
       if (input.fullNavOnPhone !== undefined && input.fullNavOnPhone !== existing.fullNavOnPhone) {
         changedFields.push("fullNavOnPhone");
         detail.fullNavOnPhone = { before: existing.fullNavOnPhone, after: input.fullNavOnPhone };
+      }
+      if (input.fullNavOnTablet !== undefined && input.fullNavOnTablet !== existing.fullNavOnTablet) {
+        changedFields.push("fullNavOnTablet");
+        detail.fullNavOnTablet = { before: existing.fullNavOnTablet, after: input.fullNavOnTablet };
       }
       if (input.password !== undefined) {
         changedFields.push("password");

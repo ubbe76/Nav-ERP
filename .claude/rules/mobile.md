@@ -24,6 +24,13 @@ paths:
   - "apps/web/components/timereport/StampTerminal.tsx"
   - "apps/api/test/web-mobile-stamp.test.ts"
   - "apps/api/test/stamp-require-attendance.test.ts"
+  - "apps/web/app/mobil/*/layout.tsx"
+  - "apps/web/components/AppShell.tsx"
+  - "apps/web/components/UserMenu.tsx"
+  - "apps/web/components/system/UserForm.tsx"
+  - "apps/web/lib/pageAccess.ts"
+  - "apps/api/test/full-nav-on-phone.route.test.ts"
+  - "packages/db/drizzle/0246_full_nav_on_tablet.sql"
 ---
 
 # Mobildelen (/mobil)
@@ -36,25 +43,47 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
 2. **En telefon öppnar alltid mobildelen.**
 3. **Resten av Nav per användare:** kryssrutan **Får öppna hela Nav på telefonen**, kolumnen `users.full_nav_on_phone` (migration 0245, av som förval, alla roller).
 4. **Med i första versionen:** utleverans, att skapa och ändra inköpsorder, och Rapportera (tid och antal i efterhand).
+5. **Surfplattan** (samma dag, "Gör liknande upplägg även för surfplattor", tre svar):
+   - Den öppnar också mobildelen, i **större format**: rutinerna i fler kolumner och listan bredvid ordern (`MobileSplit`).
+   - Egen kryssruta **Får öppna hela Nav på surfplattan**, `users.full_nav_on_tablet` (migration 0246). Kolumnen har false som förval, men migrationen kryssade i den för alla konton som fanns.
+   - **Stämpelterminalen öppnas alltid på en surfplatta**, med närvaro. Ett terminalkonto hamnar direkt där.
 
 ## Ramen
 
 - **EN regelfil, rena `lib/mobile.ts`** (`web-mobile.test.ts`):
-  - `isPhoneUserAgent`, `isPhoneScreen` (pekskärm med kortsida under 600 CSS-px) och `phoneMayOpen`:
-    - Alltid öppna: `/mobil`, inloggningen, `/hjalp`, `/mina-installningar` och `/ingen-behorighet`. Den sista måste vara med, annars snurrar en nekad telefon runt.
-    - Aldrig: `/tillverkning/terminal`.
-    - Allt annat kräver kontots flagga **och** valet i kakan `nav-hela-nav`.
+  - **Enheten** är `phone | tablet | desktop`.
+    - `deviceOfUserAgent`: iPhone/Android Mobile, respektive iPad/Android utan Mobile.
+    - `deviceOfScreen`: grov pekare som huvudpekare. Kortsida under 600 är telefon, annars surfplatta. Mus eller styrplatta ger dator, även en iPad med styrplatta.
+    - **En iPad i Safari begär datorwebbplatsen som förval och säger Mac.** Proxyn ser den alltså som dator, och bara skärmkollen efter laddningen (`DeviceGuard`) fångar den. Det ger ett ögonblick av datorsidan vid inloggningen.
+  - `deviceMayOpen(device, path, account)`:
+    - Dator: allt.
+    - Alltid öppna på telefon och surfplatta: `/mobil`, inloggningen, `/hjalp`, `/mina-installningar` och `/ingen-behorighet`. Den sista måste vara med, annars snurrar en nekad enhet runt.
+    - `/tillverkning/terminal`: aldrig på telefon, alltid på surfplatta.
+    - Allt annat kräver **enhetens** flagga (`fullNavAllowedOn`) **och** valet i kakan `nav-hela-nav`. Kakan är gemensam för enheterna och gäller per webbläsarsession.
+  - `deviceLandingFor`: ett terminalkonto (`isTerminalAccount` i `pageAccess.ts`, terminalen och ingen kontorsmeny) på en surfplatta går till terminalen, annars till `mobilePathFor`.
   - `mobilePathFor` mappar en datoradress (IO, KO, artikel, inleverans, utleverans, flytta, rapportera, stämpelterminalen → Stämpla) till samma sak i mobildelen, annars startskärmen.
   - `mobileScanHref` säger vad en skanning öppnar.
 - **Tre ställen frågar samma regler:**
   - `proxy.ts` gör det på user-agent före rendering och faller tillbaka till `/mobil` om `canOpen` nekar målet.
-  - `PhoneGuard` i AppShell gör det på skärmen efter laddningen, eftersom Safaris Begär datorwebbplats skickar en datorsträng. Den gör en hel omladdning till mobildelen.
+  - `DeviceGuard` (`components/PhoneGuard.tsx`) i AppShell gör det på skärmen efter laddningen, eftersom iPadens förval och telefonens Begär datorwebbplats skickar en datorsträng. Den gör en hel omladdning. `useDevice` säger vad skärmen är, för det en skärm visar: startskärmens ruta **Stämpelterminal** i stället för **Stämpla** på en surfplatta, **Öppna hela Nav** efter enhetens flagga och **Mobilvyn** i UserMenu.
   - `PhoneTerminalBlock` runt stämpelterminalen.
   - Det är bekvämlighet och ram, ingen säkerhetsgräns: API:ts regler är desamma på alla enheter. Undantaget är Stämplas `requireAttendance`, som servern prövar.
+- **Större format** (`Mobile.module.css`, `@media (min-width: 760px) and (min-height: 560px)`, alltså inte en telefon på tvären):
+  - Innehållet är en kolumn på högst 760 px i mitten. Huvudet och bottenraden följer den.
+  - Rutorna och faktarutorna använder bredden.
+  - Vilken enhet det är spelar ingen roll, bara skärmens storlek (även en dator som öppnar `/mobil`).
+- **Listan bredvid ordern** (`MobileSplit`), i Inleverans, Utleverans, Inköpsorder, Kundorder och Artikel och saldo:
+  - Sektionens `layout.tsx` renderar listan **en gång** i vänster ruta. Sektionens `page.tsx` är bara högersidans `MobileSplitEmpty` och får aldrig rendera listan igen (`web-mobile.test.ts`).
+  - På en telefon visar CSS listan på sektionens adress och ordern under den (`data-at-root`).
+  - Regeln för den breda skärmen måste vara lika specifik som telefonens (`.split[data-at-root] > …`). Förut vann telefonens regel, och listan försvann bredvid ordern.
+  - **Listorna läser själva** (`useMobileDeliveryList` för Inleverans och Utleverans, de andra som förut), eftersom en layout inte får sökparametrarna och inte renderas om. Startläget läses ur adressen med `useSearchParams`.
+  - Adressen skrivs bara när listan är sidan som visas (`useAtSectionRoot`). Bredvid en öppen order hade den annars stängt ordern.
+  - `useOpenId` markerar den öppna ordern (`aria-current`).
+  - Efter en ändring läser listan om sig (`useAfterApiWrite`). `apiFetch` skickar `API_WRITE_EVENT` efter varje lyckat anrop som inte är GET, och den extra sidan från **Visa fler** försvinner då.
 - **Kakan:**
-  - `/mobil/hela` (Öppna hela Nav) sätter sessionskakan `nav-hela-nav=1`. Den är inte httpOnly, eftersom PhoneGuard läser den.
+  - `/mobil/hela` (Öppna hela Nav) sätter sessionskakan `nav-hela-nav=1`. Den är inte httpOnly, eftersom DeviceGuard läser den.
   - `/mobil/tillbaka` (**Mobilvyn** i UserMenu, bara på en telefonskärm) tar bort den.
-  - Kakan ensam öppnar ingenting. Proxyn kräver också `fullNavOnPhone` i `/auth/me`.
+  - Kakan ensam öppnar ingenting. Proxyn kräver också enhetens flagga (`fullNavOnPhone`/`fullNavOnTablet`) i `/auth/me`.
 - **Sidreglerna** (`pageAccess.ts`):
   - Varje mobilskärm har sin datorrutins regel.
   - `/mobil` (startskärmen) är `any` och nekar aldrig.

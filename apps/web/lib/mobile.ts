@@ -9,11 +9,18 @@
 //   2. A phone always opens the mobile part.
 //   3. Whether the rest of Nav may be opened on a phone is a per-account
 //      setting, "Får öppna hela Nav på telefonen" (users.full_nav_on_phone).
+// Surfplattan (the same day, the user's three answers): a tablet opens the
+// mobile part too, in a larger format (Mobile.module.css, MobileSplit);
+// "Får öppna hela Nav på surfplattan" (users.full_nav_on_tablet — ticked for
+// the accounts that existed, migration 0246) lets the account open the rest;
+// and the stamp terminal always opens on a tablet, närvaro and all — a
+// terminal account (no office menus) lands straight in it.
 // The rules are pure and live here once: the proxy (by user agent, before
 // the page renders), AppShell's guard and the stamp terminal (by screen size
-// after load — Safari's Begär datorwebbplats sends a desktop user agent) all
-// ask the same functions. They are a convenience and a frame, not a security
-// boundary: the API's rules are the same on every device.
+// after load — Safari's Begär datorwebbplats, the iPad's default, sends a
+// desktop user agent) all ask the same functions. They are a convenience
+// and a frame, not a security boundary: the API's rules are the same on
+// every device.
 // No imports, so the API test suite loads it directly (test/web-mobile.test.ts).
 
 export const MOBILE_ROOT = "/mobil";
@@ -34,6 +41,24 @@ export function isPhoneUserAgent(userAgent: string | null | undefined): boolean 
   return /Windows Phone|IEMobile|BlackBerry|BB10|Opera Mini/.test(userAgent);
 }
 
+// A tablet by its user agent: "iPad" (older iPadOS, or Safari asked for
+// the mobile site), Android without "Mobile", and the tablet platforms. An
+// iPad's Safari asks for the desktop site by default and reports a Mac — the
+// server can't tell it from a computer; the screen check after load does.
+export function isTabletUserAgent(userAgent: string | null | undefined): boolean {
+  if (!userAgent || isPhoneUserAgent(userAgent)) return false;
+  if (/iPad|Android/.test(userAgent)) return true;
+  return /Tablet|Silk|Kindle|PlayBook/.test(userAgent);
+}
+
+export type Device = "phone" | "tablet" | "desktop";
+
+export function deviceOfUserAgent(userAgent: string | null | undefined): Device {
+  if (isPhoneUserAgent(userAgent)) return "phone";
+  if (isTabletUserAgent(userAgent)) return "tablet";
+  return "desktop";
+}
+
 // The shorter side of a phone's screen in CSS px is 320–430; small tablets
 // start around 600.
 export const PHONE_MAX_SHORT_SIDE = 600;
@@ -45,29 +70,66 @@ export function isPhoneScreen(screen: { width: number; height: number }, coarseP
   return coarsePointer && Math.min(screen.width, screen.height) < PHONE_MAX_SHORT_SIDE;
 }
 
+// The device by its screen: a touch screen as the main pointer is a phone
+// (shorter side under 600) or a tablet; anything with a mouse or trackpad as
+// the main pointer is a computer — an iPad with a trackpad attached too.
+export function deviceOfScreen(screen: { width: number; height: number }, coarsePointer: boolean): Device {
+  if (!coarsePointer) return "desktop";
+  return isPhoneScreen(screen, coarsePointer) ? "phone" : "tablet";
+}
+
 function underPath(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-// Never on a phone (decision 1): the stamp terminal stamps närvaro. Its
-// address goes to Stämpla (mobilePathFor).
-const PHONE_BLOCKED = ["/tillverkning/terminal"];
+export const STAMP_TERMINAL = "/tillverkning/terminal";
 
-// Always open on a phone: the mobile part, signing in, Hjälp (the manual),
-// the account's own settings (Byt lösenord) and the refusal page — without
-// it a refused page would send the phone round in a loop.
-const PHONE_OPEN = [MOBILE_ROOT, "/login", "/register", "/hjalp", "/mina-installningar", "/ingen-behorighet"];
+// Never on a phone (decision 1): the stamp terminal stamps närvaro. Its
+// address goes to Stämpla (mobilePathFor). On a tablet it always opens.
+const PHONE_BLOCKED = [STAMP_TERMINAL];
+
+// Always open on a phone and a tablet: the mobile part, signing in, Hjälp
+// (the manual), the account's own settings (Byt lösenord) and the refusal
+// page — without it a refused page would send the device round in a loop.
+const ALWAYS_OPEN = [MOBILE_ROOT, "/login", "/register", "/hjalp", "/mina-installningar", "/ingen-behorighet"];
 
 export function isPhoneBlockedPath(path: string): boolean {
   return PHONE_BLOCKED.some((p) => underPath(path, p));
 }
 
-// May a phone open this page? The rest of Nav only for an account with the
-// setting that has chosen Öppna hela Nav in this session.
-export function phoneMayOpen(path: string, account: { fullNavOnPhone: boolean; fullNavChosen: boolean }): boolean {
-  if (isPhoneBlockedPath(path)) return false;
-  if (PHONE_OPEN.some((p) => underPath(path, p))) return true;
-  return account.fullNavOnPhone && account.fullNavChosen;
+export interface DeviceAccount {
+  fullNavOnPhone: boolean;
+  fullNavOnTablet: boolean;
+  // Öppna hela Nav chosen in this browser session (FULL_NAV_COOKIE).
+  fullNavChosen: boolean;
+}
+
+// The account's setting for the device: Får öppna hela Nav på telefonen /
+// på surfplattan (a computer always opens everything).
+export function fullNavAllowedOn(device: Device, account: Pick<DeviceAccount, "fullNavOnPhone" | "fullNavOnTablet">): boolean {
+  if (device === "desktop") return true;
+  return device === "phone" ? account.fullNavOnPhone : account.fullNavOnTablet;
+}
+
+// May the device open this page? A computer everything; a phone never the
+// stamp terminal; a tablet always it; and the rest of Nav only for an
+// account with the device's setting that chose Öppna hela Nav this session.
+export function deviceMayOpen(device: Device, path: string, account: DeviceAccount): boolean {
+  if (device === "desktop") return true;
+  if (device === "phone" && isPhoneBlockedPath(path)) return false;
+  if (ALWAYS_OPEN.some((p) => underPath(path, p))) return true;
+  if (device === "tablet" && underPath(path, STAMP_TERMINAL)) return true;
+  return fullNavAllowedOn(device, account) && account.fullNavChosen;
+}
+
+// Where a phone or tablet goes instead of a page it may not open: a terminal
+// account (no office menus, may open the stamp terminal — lib/pageAccess.ts
+// isTerminalAccount) on a tablet straight into the terminal; otherwise the
+// address's mobile screen. The caller still checks the page rules (canOpen)
+// and falls back to MOBILE_ROOT.
+export function deviceLandingFor(device: Device, path: string, opts: { terminalAccount: boolean }): string {
+  if (device === "tablet" && opts.terminalAccount) return STAMP_TERMINAL;
+  return mobilePathFor(path);
 }
 
 // Whether the Öppna hela Nav choice is in a Cookie header / document.cookie.
@@ -92,6 +154,7 @@ const MOBILE_EQUIVALENTS: readonly [RegExp, (m: RegExpMatchArray) => string][] =
   [new RegExp(`^/artiklar/(?:register/)?(${UUID})(/.*)?$`, "i"), (m) => `${MOBILE_ROOT}/artikel/${m[1]}`],
   [/^\/lager\/flytta\/?$/, () => `${MOBILE_ROOT}/flytta`],
   [/^\/tillverkning\/rapportera\/?$/, () => `${MOBILE_ROOT}/rapportera`],
+  // A phone's way to the stamp terminal (a tablet opens the terminal itself).
   [/^\/tillverkning\/terminal\/?$/, () => `${MOBILE_ROOT}/stampla`],
 ];
 

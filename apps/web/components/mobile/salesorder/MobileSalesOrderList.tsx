@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { StatusPill } from "../../ui/StatusPill";
 import { apiFetch } from "../../../lib/api";
+import { useAfterApiWrite, useAtSectionRoot, useOpenId } from "../MobileSplit";
 import { apiErrorMessage } from "../../../lib/errorMessages";
 import { listOutlookMark } from "../../../lib/deliveryRisk";
 import { SALES_ORDER_STATUS_PILL, type Paged, type SalesOrder } from "../../../lib/types";
@@ -42,8 +43,13 @@ function listAddress(view: SalesOrderView, search: string): string {
 // Kundorder in the mobile part: search, Öppna / Alla and one card per order;
 // Visa fler reads the next page. The choice and the search stand in the
 // address, so Tillbaka from an order comes back to the same list.
-export function MobileSalesOrderList({ initialView, initialSearch }: { initialView: SalesOrderView; initialSearch: string }) {
+// Rendered by the section's layout (MobileSplit — beside the order on a
+// tablet), so ?visa=alla and ?search= are read here: they give the start.
+export function MobileSalesOrderList() {
   const router = useRouter();
+  const params = useSearchParams();
+  const [initialView] = useState<SalesOrderView>(() => (params.get("visa") === "alla" ? "all" : "open"));
+  const [initialSearch] = useState(() => params.get("search") ?? "");
   const [view, setView] = useState<SalesOrderView>(initialView);
   const [text, setText] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch.trim());
@@ -60,13 +66,19 @@ export function MobileSalesOrderList({ initialView, initialSearch }: { initialVi
     return () => clearTimeout(timer);
   }, [text]);
 
+  // The address follows the list while it is the page shown — beside an
+  // open order (a tablet, MobileSplit) it would close the order.
+  const atRoot = useAtSectionRoot("/mobil/kundorder");
+  // The order open beside the list (a tablet) is marked.
+  const openId = useOpenId("/mobil/kundorder");
   const written = useRef(listAddress(initialView, initialSearch.trim()));
   useEffect(() => {
+    if (!atRoot) return;
     const address = listAddress(view, search);
     if (address === written.current) return;
     written.current = address;
     router.replace(address, { scroll: false });
-  }, [view, search, router]);
+  }, [view, search, router, atRoot]);
 
   const load = useCallback(async (nextView: SalesOrderView, nextSearch: string, offset: number) => {
     const mine = ++request.current;
@@ -88,6 +100,8 @@ export function MobileSalesOrderList({ initialView, initialSearch }: { initialVi
     setRows(null);
     void load(view, search, 0);
   }, [view, search, load]);
+  // A change made through the API (an order delivered): read again.
+  useAfterApiWrite(() => void load(view, search, 0));
 
   return (
     <MobileScreen title="Kundorder" back="/mobil" subtitle={rows === null ? "Läser…" : `${total} ${total === 1 ? "order" : "ordrar"}`}>
@@ -122,7 +136,12 @@ export function MobileSalesOrderList({ initialView, initialSearch }: { initialVi
         const mark = listOutlookMark(order.deliveryOutlook);
         const delivery = order.nextDeliveryDate ?? order.expectedDeliveryDate;
         return (
-          <Link key={order.id} href={`/mobil/kundorder/${order.id}`} className={styles.orderCard}>
+          <Link
+            key={order.id}
+            href={`/mobil/kundorder/${order.id}`}
+            className={styles.orderCard}
+            aria-current={openId === order.id ? "page" : undefined}
+          >
             <span className={styles.cardTitleRow}>
               <span className={styles.orderNumber}>{order.orderNumber}</span>
               <span className={own.pills}>
@@ -132,7 +151,13 @@ export function MobileSalesOrderList({ initialView, initialSearch }: { initialVi
             </span>
             <span className={own.customer}>{order.customerName}</span>
             <span className={styles.muted}>
-              {delivery ? `Leverans ${delivery}` : "Inget leveransdatum"}
+              {delivery ? (
+                <>
+                  Leverans <span className={styles.nowrap}>{delivery}</span>
+                </>
+              ) : (
+                "Inget leveransdatum"
+              )}
               {order.customerOrderNumber ? ` · Ert ordernr ${order.customerOrderNumber}` : ""}
             </span>
           </Link>

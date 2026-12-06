@@ -1,7 +1,8 @@
-import { MobileArticleFind } from "../../../components/mobile/article/MobileArticleFind";
+import { MobileSplitEmpty } from "../../../components/mobile/MobileSplit";
 
-// Artikel och saldo in the mobile part (lib/mobile.ts): find the article by
-// scanning or searching.
-export default function MobileArticlePage() {
-  return <MobileArticleFind />;
+// The section's own address: the list is the layout's (MobileSplit) — on a
+// phone it is what shows here; on a wide screen this is the right side
+// before anything is chosen.
+export default function Page() {
+  return <MobileSplitEmpty>Skanna eller sök en artikel för att se den här.</MobileSplitEmpty>;
 }

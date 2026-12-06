@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiGet, getCurrentUser } from "../../lib/api";
 import { canOpen } from "../../lib/pageAccess";
+import { deviceOfUserAgent } from "../../lib/mobile";
 import { isoWeekOf, stockholmToday } from "../../lib/date";
 import { MobileStart, type MobileTodayCounts } from "../../components/mobile/MobileStart";
 
@@ -29,7 +30,8 @@ function dateLabel(today: string): string {
 // purchase list's Sen filter — each only when the account can open the
 // routine it leads to.
 export default async function MobileStartPage() {
-  const cookieHeader = (await headers()).get("cookie") ?? undefined;
+  const requestHeaders = await headers();
+  const cookieHeader = requestHeaders.get("cookie") ?? undefined;
   const user = await getCurrentUser(cookieHeader);
   if (!user) redirect("/login");
   const today = stockholmToday();
@@ -47,7 +49,14 @@ export default async function MobileStartPage() {
 
   return (
     <MobileStart
-      user={{ name: user.name, role: user.role, fullNavOnPhone: user.fullNavOnPhone === true }}
+      user={{
+        name: user.name,
+        role: user.role,
+        fullNavOnPhone: user.fullNavOnPhone === true,
+        fullNavOnTablet: user.fullNavOnTablet === true,
+      }}
+      // The user agent's guess; the screen decides after load (an iPad reports a Mac).
+      initialDevice={deviceOfUserAgent(requestHeaders.get("user-agent"))}
       today={counts}
       dateLabel={dateLabel(today)}
     />

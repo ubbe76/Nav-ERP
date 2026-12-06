@@ -12,7 +12,8 @@ const ROLE_LABELS: Record<string, string> = { admin: "Administratör", superviso
 // The start screen's account button: name and role, Mina inställningar,
 // Hjälp, Öppna hela Nav (only with Får öppna hela Nav på telefonen) and
 // Logga ut. Closes on Esc and on a tap outside.
-export function MobileAccount({ name, role, fullNavOnPhone }: { name: string; role: string; fullNavOnPhone: boolean }) {
+// `fullNav`: the device's Får öppna hela Nav (lib/mobile.ts fullNavAllowedOn).
+export function MobileAccount({ name, role, fullNav }: { name: string; role: string; fullNav: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -73,7 +74,7 @@ export function MobileAccount({ name, role, fullNavOnPhone }: { name: string; ro
           <Link href="/hjalp/mobilen" className={styles.accountItem}>
             Hjälp
           </Link>
-          {fullNavOnPhone && (
+          {fullNav && (
             // A route handler (sets the choice and redirects) — a plain link, not next/link.
             <a href="/mobil/hela" className={styles.accountItem}>
               Öppna hela Nav

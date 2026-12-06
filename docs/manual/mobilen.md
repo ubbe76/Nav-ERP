@@ -1,14 +1,14 @@
 # Mobilen
 
-En telefon visar inte hela Nav i liten skala. Den får **mobildelen**, med de rutiner man behöver ute i lagret, i verkstaden och hos kunden: inleverans, utleverans, inköpsorder, kundorder, artikel och saldo, flytt mellan lagerplatser, stämpling på arbeten och rapportering av tid och antal. Allt annat görs på datorn eller surfplattan.
+En telefon och en surfplatta visar inte hela Nav i liten skala. De får **mobildelen**, med de rutiner man behöver ute i lagret, i verkstaden och hos kunden: inleverans, utleverans, inköpsorder, kundorder, artikel och saldo, flytt mellan lagerplatser, stämpling på arbeten och rapportering av tid och antal. Allt annat görs på datorn.
 
 Mobildelen är en del av Nav, ingen egen app. Den har samma inloggning, samma behörigheter och samma version som resten av Nav, och allt du gör där syns direkt på datorn. Den når servern på samma sätt som datorn gör, via företagets nätverk eller en VPN.
 
 ## Så öppnas mobildelen
 
-Logga in på Nav i telefonens webbläsare som vanligt. En telefon hamnar då alltid i mobildelen, och en länk till en order eller en artikel, till exempel i ett e-postmeddelande, öppnar samma order eller artikel i mobildelen. En surfplatta och en dator visar alltid hela Nav.
+Logga in på Nav i telefonens eller surfplattans webbläsare som vanligt. En telefon och en surfplatta hamnar då alltid i mobildelen, och en länk till en order eller en artikel, till exempel i ett e-postmeddelande, öppnar samma order eller artikel i mobildelen. En dator visar alltid hela Nav, och det gör också en surfplatta med styrplatta eller mus.
 
-Lägg gärna Nav på hemskärmen, så öppnas det som en app utan adressfält. På iPhone väljer du **Dela** och **Lägg till på hemskärmen** i Safari, på Android **Installera app** eller **Lägg till på startskärmen** i webbläsarens meny.
+Lägg gärna Nav på hemskärmen, så öppnas det som en app utan adressfält. På iPhone och iPad väljer du **Dela** och **Lägg till på hemskärmen** i Safari, på Android **Installera app** eller **Lägg till på startskärmen** i webbläsarens meny.
 
 Rutinerna visas efter din [behörighetsgrupp](/hjalp/system#behorighetsgrupper). Den som har **Inköp** ser inleveransen och inköpsordrarna, den som har **Försäljning** utleveransen och kundordrarna, och så vidare. Ger gruppen ingen rutin står det "Din behörighetsgrupp ger inga rutiner i mobildelen." på startskärmen.
 
@@ -22,9 +22,15 @@ Rutinerna visas efter din [behörighetsgrupp](/hjalp/system#behorighetsgrupper).
 
 Knappen med dina initialer uppe till höger har **Mina inställningar**, **Hjälp**, **Öppna hela Nav** (se nedan) och **Logga ut**.
 
-## Öppna hela Nav på telefonen
+## På surfplattan
 
-Bara mobildelen går att öppna på en telefon, om inte en administratör har kryssat i **Får öppna hela Nav på telefonen** på ditt konto under [System → Användare](/hjalp/system#anvandare). Med rutan ikryssad finns knappen **Öppna hela Nav** längst ner på startskärmen och i kontomenyn. Den öppnar resten av Nav tills du stänger webbläsaren eller appen. **Mobilvyn** i användarmenyn tar dig tillbaka till mobildelen.
+På en surfplatta använder mobildelen bredden. Rutinerna står i fler kolumner, och i **Inleverans**, **Utleverans**, **Inköpsorder**, **Kundorder** och **Artikel och saldo** står listan kvar till vänster medan ordern eller artikeln du valt visas till höger. Den öppna ordern är markerad i listan, och listan uppdateras när du har bokat eller ändrat något. Vänd surfplattan på högkant eller tvären, båda fungerar.
+
+[Stämpelterminalen](/hjalp/terminal) går alltid att öppna på en surfplatta, med närvaro och allt, och startskärmen har rutan **Stämpelterminal** i stället för [Stämpla](#stampla). Ett verkstadskonto som bara har stämpelterminalen hamnar direkt i terminalen när det loggar in på en surfplatta.
+
+## Öppna hela Nav på telefonen eller surfplattan
+
+Bara mobildelen går att öppna, om inte en administratör har kryssat i **Får öppna hela Nav på telefonen** eller **Får öppna hela Nav på surfplattan** på ditt konto under [System → Användare](/hjalp/system#anvandare). Med rutan för enheten ikryssad finns knappen **Öppna hela Nav** längst ner på startskärmen och i kontomenyn. Den öppnar resten av Nav tills du stänger webbläsaren eller appen. **Mobilvyn** i användarmenyn tar dig tillbaka till mobildelen.
 
 [Stämpelterminalen](/hjalp/terminal) går aldrig att öppna på en telefon, inte ens med **Får öppna hela Nav på telefonen**. Närvaro stämplas på terminalen i verkstaden. Adressen till terminalen öppnar i stället [Stämpla](#stampla), där du stämplar in och ut på arbeten.
 
