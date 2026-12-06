@@ -88,10 +88,12 @@ export const STAMP_TERMINAL = "/tillverkning/terminal";
 // address goes to Stämpla (mobilePathFor). On a tablet it always opens.
 const PHONE_BLOCKED = [STAMP_TERMINAL];
 
-// Always open on a phone and a tablet: the mobile part, signing in, Hjälp
-// (the manual), the account's own settings (Byt lösenord) and the refusal
-// page — without it a refused page would send the device round in a loop.
-const ALWAYS_OPEN = [MOBILE_ROOT, "/login", "/register", "/hjalp", "/mina-installningar", "/ingen-behorighet"];
+// Always open on a phone and a tablet: the mobile part, signing in and the
+// refusal page — without it a refused page would send the device round in a
+// loop. Hjälp and Mina inställningar have their own screens in the mobile
+// part (mobilePathFor); the desktop pages opened Nav's whole frame on the
+// phone, menus and all, as if it were all of Nav (the user, 2026-12-06).
+const ALWAYS_OPEN = [MOBILE_ROOT, "/login", "/register", "/ingen-behorighet"];
 
 export function isPhoneBlockedPath(path: string): boolean {
   return PHONE_BLOCKED.some((p) => underPath(path, p));
@@ -154,6 +156,9 @@ const MOBILE_EQUIVALENTS: readonly [RegExp, (m: RegExpMatchArray) => string][] =
   [new RegExp(`^/artiklar/(?:register/)?(${UUID})(/.*)?$`, "i"), (m) => `${MOBILE_ROOT}/artikel/${m[1]}`],
   [/^\/lager\/flytta\/?$/, () => `${MOBILE_ROOT}/flytta`],
   [/^\/tillverkning\/rapportera\/?$/, () => `${MOBILE_ROOT}/rapportera`],
+  [/^\/mina-installningar\/?$/, () => `${MOBILE_ROOT}/installningar`],
+  [/^\/hjalp\/([a-z0-9-]+)\/?$/, (m) => `${MOBILE_ROOT}/hjalp/${m[1]}`],
+  [/^\/hjalp\/?$/, () => `${MOBILE_ROOT}/hjalp`],
   // A phone's way to the stamp terminal (a tablet opens the terminal itself).
   [/^\/tillverkning\/terminal\/?$/, () => `${MOBILE_ROOT}/stampla`],
 ];
@@ -192,4 +197,11 @@ export function mobileScanHref(match: MobileScanMatch): string | null {
     case "batch":
       return match.articleId ? `${MOBILE_ROOT}/artikel/${match.articleId}` : null;
   }
+}
+
+// A manual chapter shown in the mobile part: its links to other chapters
+// (/hjalp/<chapter>#…) stay inside the mobile part. The HTML is the manual's
+// own rendering (lib/manual.ts) — only the link targets change.
+export function mobileManualHtml(html: string): string {
+  return html.replace(/href="\/hjalp(?=[/"#?])/g, `href="${MOBILE_ROOT}/hjalp`);
 }

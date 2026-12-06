@@ -20,7 +20,7 @@ Rutinerna visas efter din [behörighetsgrupp](/hjalp/system#behorighetsgrupper).
 - **I dag** visar **Inleveranser som väntas** (inköpsordrar med leveransdatum i dag eller tidigare som inte är helt mottagna), **Kundorder att leverera** (kundordrar med leveransdatum i dag eller tidigare och rader kvar) och **Sena inköpsorder**. Varje rad öppnar sin lista.
 - Under **Rutiner** finns en ruta per rutin du har behörighet till.
 
-Knappen med dina initialer uppe till höger har **Mina inställningar**, **Hjälp**, **Öppna hela Nav** (se nedan) och **Logga ut**.
+Knappen med dina initialer uppe till höger har **Mina inställningar**, **Hjälp**, **Öppna hela Nav** (se nedan) och **Logga ut**. **Mina inställningar** i mobildelen har **Tema** och **Byt lösenord**. E-postmallar och e-postsignatur ändrar du under Mina inställningar på datorn. **Hjälp** visar manualen i mobildelen.
 
 ## På surfplattan
 

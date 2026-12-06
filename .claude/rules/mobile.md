@@ -57,7 +57,8 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
     - **En iPad i Safari begär datorwebbplatsen som förval och säger Mac.** Proxyn ser den alltså som dator, och bara skärmkollen efter laddningen (`DeviceGuard`) fångar den. Det ger ett ögonblick av datorsidan vid inloggningen.
   - `deviceMayOpen(device, path, account)`:
     - Dator: allt.
-    - Alltid öppna på telefon och surfplatta: `/mobil`, inloggningen, `/hjalp`, `/mina-installningar` och `/ingen-behorighet`. Den sista måste vara med, annars snurrar en nekad enhet runt.
+    - Alltid öppna på telefon och surfplatta: `/mobil`, inloggningen och `/ingen-behorighet`. Den sista måste vara med, annars snurrar en nekad enhet runt.
+    - `/hjalp` och `/mina-installningar` är **inte** alltid öppna. De visade hela Navs ram med menyer på telefonen, som om hela Nav var öppet (användaren 2026-12-06). Mobildelen har egna sidor: `/mobil/hjalp` (manualens kapitel, länkarna mellan kapitlen skrivs om av `mobileManualHtml`) och `/mobil/installningar` (Tema och Byt lösenord, samma komponenter som datorsidan). `mobilePathFor` leder dit.
     - `/tillverkning/terminal`: aldrig på telefon, alltid på surfplatta.
     - Allt annat kräver **enhetens** flagga (`fullNavAllowedOn`) **och** valet i kakan `nav-hela-nav`. Kakan är gemensam för enheterna och gäller per webbläsarsession.
   - `deviceLandingFor`: ett terminalkonto (`isTerminalAccount` i `pageAccess.ts`, terminalen och ingen kontorsmeny) på en surfplatta går till terminalen, annars till `mobilePathFor`.
@@ -82,6 +83,7 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
   - Efter en ändring läser listan om sig (`useAfterApiWrite`). `apiFetch` skickar `API_WRITE_EVENT` efter varje lyckat anrop som inte är GET, och den extra sidan från **Visa fler** försvinner då.
 - **Kakan:**
   - `/mobil/hela` (Öppna hela Nav) sätter sessionskakan `nav-hela-nav=1`. Den är inte httpOnly, eftersom DeviceGuard läser den.
+  - **Båda route-handlarna omdirigerar med en relativ `Location`.** Bakom proxyn (Nginx Proxy Manager, Caddy) är requestens egen URL serverns, `localhost:3000`. `NextResponse.redirect(new URL(…, req.url))` skickade därför telefonen till `https://localhost:3000/mobil` (användaren 2026-12-06). `web-mobile.test.ts` vaktar.
   - `/mobil/tillbaka` (**Mobilvyn** i UserMenu, bara på en telefonskärm) tar bort den.
   - Kakan ensam öppnar ingenting. Proxyn kräver också enhetens flagga (`fullNavOnPhone`/`fullNavOnTablet`) i `/auth/me`.
 - **Sidreglerna** (`pageAccess.ts`):

@@ -1,0 +1,44 @@
+/* Hjälp and Mina inställningar in the mobile part — beside the shared
+   Mobile.module.css. Theme tokens only (web-theme.md). */
+
+/* The manual's text (app/hjalp/[chapter]/manual.module.css) at phone size:
+   larger type, and a wide table scrolls by itself instead of the page. */
+/* Doubled: outranks the manual's .article whatever order the sheets load in. */
+.article.article {
+  font-size: 16px;
+  line-height: 1.55;
+  padding: 18px 16px 22px;
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+.article table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.article img {
+  max-width: 100%;
+  height: auto;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+}
+.pager a {
+  color: var(--accent-fg);
+  text-decoration: none;
+}
+
+/* The theme control (ThemeToggle) at touch size. */
+.theme button {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+}

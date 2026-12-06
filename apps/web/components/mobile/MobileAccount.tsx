@@ -68,10 +68,10 @@ export function MobileAccount({ name, role, fullNav }: { name: string; role: str
             <strong>{name}</strong>
             <span className={styles.muted}>{ROLE_LABELS[role] ?? role}</span>
           </div>
-          <Link href="/mina-installningar" className={styles.accountItem}>
+          <Link href="/mobil/installningar" className={styles.accountItem}>
             Mina inställningar
           </Link>
-          <Link href="/hjalp/mobilen" className={styles.accountItem}>
+          <Link href="/mobil/hjalp/mobilen" className={styles.accountItem}>
             Hjälp
           </Link>
           {fullNav && (

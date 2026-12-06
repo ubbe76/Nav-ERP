@@ -14,6 +14,7 @@ import {
   isPhoneScreen,
   isPhoneUserAgent,
   isTabletUserAgent,
+  mobileManualHtml,
   mobilePathFor,
   mobileScanHref,
   type DeviceAccount,
@@ -127,7 +128,7 @@ describe("deviceMayOpen", () => {
   });
 
   it("always opens the mobile part, signing in, Hjälp, the own settings and the refusal page", () => {
-    for (const path of ["/mobil", "/mobil/inleverans", `/mobil/inkopsorder/${UUID}`, "/login", "/register", "/hjalp", "/hjalp/mobilen", "/mina-installningar", "/ingen-behorighet"]) {
+    for (const path of ["/mobil", "/mobil/inleverans", `/mobil/inkopsorder/${UUID}`, "/mobil/hjalp/mobilen", "/mobil/installningar", "/login", "/register", "/ingen-behorighet"]) {
       expect(phoneMayOpen(path, plain)).toBe(true);
     }
     // A prefix is a whole segment.
@@ -135,7 +136,9 @@ describe("deviceMayOpen", () => {
   });
 
   it("opens the rest of Nav only with the account's setting AND the session's choice", () => {
-    for (const path of ["/", "/inkop/ordrar", `/artiklar/${UUID}`, "/system/anvandare"]) {
+    // Hjälp and Mina inställningar too: on the desktop pages Nav's whole
+    // frame opened as if it were all of Nav (the user, 2026-12-06).
+    for (const path of ["/", "/inkop/ordrar", `/artiklar/${UUID}`, "/system/anvandare", "/hjalp", "/hjalp/mobilen", "/mina-installningar"]) {
       expect(phoneMayOpen(path, plain)).toBe(false);
       expect(phoneMayOpen(path, allowedNotChosen)).toBe(false);
       // The cookie alone opens nothing.
@@ -148,6 +151,15 @@ describe("deviceMayOpen", () => {
     expect(isPhoneBlockedPath("/tillverkning/terminal")).toBe(true);
     expect(phoneMayOpen("/tillverkning/terminal", allowedChosen)).toBe(false);
     expect(isPhoneBlockedPath("/tillverkning/terminalx")).toBe(false);
+  });
+});
+
+describe("mobileManualHtml", () => {
+  it("keeps the manual's chapter links inside the mobile part", () => {
+    const html = '<a href="/hjalp/lager#lagerflytt">x</a> <a href="/hjalp">y</a> <a href="/hjalpmedel">z</a> <a href="/system/anvandare">w</a>';
+    expect(mobileManualHtml(html)).toBe(
+      '<a href="/mobil/hjalp/lager#lagerflytt">x</a> <a href="/mobil/hjalp">y</a> <a href="/hjalpmedel">z</a> <a href="/system/anvandare">w</a>',
+    );
   });
 });
 
@@ -172,6 +184,10 @@ describe("mobilePathFor", () => {
     expect(mobilePathFor(`/artiklar/register/${UUID}`)).toBe(`${MOBILE_ROOT}/artikel/${UUID}`);
     expect(mobilePathFor("/lager/flytta")).toBe(`${MOBILE_ROOT}/flytta`);
     expect(mobilePathFor("/tillverkning/rapportera")).toBe(`${MOBILE_ROOT}/rapportera`);
+    // Hjälp and Mina inställningar have their own mobile screens.
+    expect(mobilePathFor("/hjalp")).toBe(`${MOBILE_ROOT}/hjalp`);
+    expect(mobilePathFor("/hjalp/lager")).toBe(`${MOBILE_ROOT}/hjalp/lager`);
+    expect(mobilePathFor("/mina-installningar")).toBe(`${MOBILE_ROOT}/installningar`);
     // The stamp terminal (never on a phone) goes to Stämpla, work only.
     expect(mobilePathFor("/tillverkning/terminal")).toBe(`${MOBILE_ROOT}/stampla`);
   });
@@ -244,6 +260,16 @@ describe("the frame", () => {
       const page = web(`app/mobil/${section}/page.tsx`);
       expect(page).toMatch(/<MobileSplitEmpty>/);
       expect(page).not.toMatch(new RegExp(list));
+    }
+  });
+
+  // Behind the proxy the request's URL is the server's (localhost:3000): the
+  // two route handlers redirect with a relative Location, never req.url.
+  it("Öppna hela Nav and Mobilvyn redirect relative to the address the device used", () => {
+    for (const route of ["app/mobil/hela/route.ts", "app/mobil/tillbaka/route.ts"]) {
+      const source = web(route);
+      expect(source).toMatch(/headers: \{ Location: /);
+      expect(source).not.toMatch(/req\.url|NextResponse\.redirect/);
     }
   });
 
