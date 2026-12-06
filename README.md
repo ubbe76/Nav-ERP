@@ -548,7 +548,7 @@ för detaljer, återställning och krav på förvaringsort.
 
 ## Status
 
-**Version 0.8.38 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
+**Version 0.8.39 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
 byggda och testade, men systemet har ännu inte använts i skarp drift.
 
 Backend (Fas 1–5 enligt byggordningen) är klart, testat och kör: Article/BOM,
@@ -827,7 +827,13 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   E-post/SMTP)
 - **Gränssnitt** — svenskt webbgränssnitt med färgtemana **Ljust**,
   **Mörkt** och **Dracula** och egna teman (all text klarar WCAG AA i
-  alla teman — även egna teman kontrolleras), mobilanpassat; en ram som i
+  alla teman — även egna teman kontrolleras); en egen **mobildel** för
+  telefon och surfplatta med inleverans, utleverans, inköps- och kundorder,
+  artikel och saldo, flytt, rapportering och **stämpling av arbeten** (närvaro
+  stämplas bara på terminalen; på surfplattan står listan bredvid ordern, och
+  hela Nav öppnas per användare och enhet); ett **översiktsfönster** som följer
+  klicken i Behovsberäkningen och Dagplan, och översikter för inköps-, kund-
+  och tillverkningsorder; en ram som i
   ett program med **ikonlist och modulpanel**, **flikar per funktion** och
   **lista och kort** (en smal lista bredvid dokumentet för tio register),
   dokumentkort där huvudet ändras direkt och nya rader skrivs in sist i
