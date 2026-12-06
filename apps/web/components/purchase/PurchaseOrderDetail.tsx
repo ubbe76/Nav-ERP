@@ -29,6 +29,7 @@ import { ManualStatusChange } from "../documents/ManualStatusChange";
 import { TermsFields, termsFrom, termsLabel, termsPayload, type TermsRegisters, type TermsValue } from "../documents/TermsFields";
 import { enteredRestQuantity, toBaseQuantity, toUnitPrice, toUnitQuantity } from "../../lib/units";
 import { requoteFor } from "../../lib/rowRequote";
+import { purchaseRowAmount, purchaseRowEditStart, purchaseRowPatch } from "../../lib/purchaseRowEdit";
 import { formatMoney, formatUnitPrice, formatQuantity, round2 } from "../../lib/format";
 import { currencyLabel } from "../../lib/currency";
 import { API_URL, apiErrorFromBody, apiFetch } from "../../lib/api";
@@ -57,6 +58,7 @@ import { CardTabs, type CardTab } from "../documents/CardTabs";
 import { HeaderCell, HeaderEditor, HeaderValue } from "../documents/HeaderEditor";
 import { DocumentTotals } from "../documents/DocumentTotals";
 import { usePurchaseRowEntry } from "./PurchaseRowEntry";
+import { useAddPurchaseRow } from "./usePurchaseRowForm";
 import { fetchNeedWarnings, NeedWarnings, PurchaseRowTill, usePurchaseCoverage } from "./PurchaseCoverage";
 import { coverageOfRow } from "../../lib/purchaseCoverage";
 import { PurchaseRowWeight, tradeWeightBasis } from "./PurchaseRowWeight";
@@ -325,8 +327,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
   // Quantity and price are both stored in the article's base unit, so the
   // line amount is the same number whichever unit the row is displayed in.
   // A lego row's ställpris is a one-off charge added once per row.
-  const rowAmount = (r: PurchaseOrderRow) =>
-    Number(r.quantityOrdered) * Number(r.unitPrice) + (r.setupPrice != null ? Number(r.setupPrice) : 0);
+  const rowAmount = purchaseRowAmount;
   const total = rows.reduce((sum, r) => sum + rowAmount(r), 0);
   // Inköpsraden i kg: the rows with a theoretical weight.
   const orderWeight = orderTradeWeight(rows);
@@ -363,14 +364,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
     setEditSetupPrice(row.setupPrice != null ? String(Number(row.setupPrice)) : "");
     setEditDeliveryDate(row.expectedDeliveryDate ?? "");
     setEditConfirmedDate(row.confirmedDeliveryDate ?? "");
-    setEditStart({
-      quantity: String(toUnitQuantity(Number(row.quantityOrdered), row.unitFactor)),
-      unitId: row.unitId ?? "",
-      price: String(toUnitPrice(Number(row.unitPrice), row.unitFactor)),
-      setup: row.setupPrice != null ? String(Number(row.setupPrice)) : "",
-      date: row.expectedDeliveryDate ?? "",
-      confirmed: row.confirmedDeliveryDate ?? "",
-    });
+    setEditStart(purchaseRowEditStart(row));
     setEditArticle(null);
     apiFetch<Article>(`/api/v1/articles/${row.articleId}`).then(setEditArticle).catch(() => {});
   }
@@ -386,19 +380,20 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
 
   async function saveRow(row: PurchaseOrderRow) {
     if (!editStart) return;
-    // Only what was changed: an untouched quantity, unit or price is never
-    // re-sent, so the server never re-expresses it with the article's
-    // current factor (a removed unit gave every Ändra 400 invalid-unit, a
-    // raised factor 409 over-receipt). A price the catalog re-quoted for a new
-    // quantity is a change and goes along.
-    const unitChanged = editUnitId !== editStart.unitId;
-    const body: Record<string, unknown> = {};
-    if (unitChanged || editQuantity !== editStart.quantity) body.quantity = Number(editQuantity);
-    if (unitChanged) body.unitId = editUnitId === "" ? null : editUnitId;
-    if (unitChanged || editPriceTouched || editPrice !== editStart.price) body.unitPrice = Number(editPrice);
-    if (editSetupPrice !== editStart.setup) body.setupPrice = editSetupPrice.trim() === "" ? null : Number(editSetupPrice);
-    if (editDeliveryDate !== editStart.date) body.expectedDeliveryDate = editDeliveryDate || null;
-    if (editConfirmedDate !== editStart.confirmed) body.confirmedDeliveryDate = editConfirmedDate || null;
+    // Only what was changed (lib/purchaseRowEdit.ts — the mobile part's
+    // Ändra rad sends the same).
+    const body = purchaseRowPatch(
+      editStart,
+      {
+        quantity: editQuantity,
+        unitId: editUnitId,
+        price: editPrice,
+        setup: editSetupPrice,
+        date: editDeliveryDate,
+        confirmed: editConfirmedDate,
+      },
+      editPriceTouched
+    );
     if (Object.keys(body).length === 0) {
       setEditingRowId(null);
       setEditStart(null);
@@ -1393,87 +1388,13 @@ function AddRowForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const [article, setArticle] = useState<Article | null>(initialArticle);
+  // The form's state and rules live in useAddPurchaseRow — the mobile part's
+  // Ny rad is the same form on a phone.
+  const form = useAddPurchaseRow({ initialArticle, initialQuantity, orderId, supplierId, currency, revision, orderDeliveryDate, onDone });
+  const { article, quantity, setQuantity, unitPrice, unitId, unitOptions, currentFactor, unitCode, priceTouched, priceTier, quoting } = form;
+  const { deliveryDate, dateWarning, confirmedDate, setConfirmedDate, error, pending } = form;
   const alreadyOnDocument = alreadyOnDocumentText(existingRows, article?.id, "ordern");
-  const [quantity, setQuantity] = useState(initialQuantity);
-  const [unitPrice, setUnitPrice] = useState("0");
-  const [unitId, setUnitId] = useState(initialArticle?.purchaseUnitId ?? ""); // "" = the article's base unit
-  const [deliveryDate, setDeliveryDate] = useState(""); // "" = the order's
-  const [confirmedDate, setConfirmedDate] = useState(""); // "" = the order's
-  // Fasta leveransdagar: the row suggestion prefills the row's own date only
-  // when it falls after the order's date (or the order has none) — otherwise
-  // the row simply follows the order. "Manuellt vinner", per article.
-  const [dateTouched, setDateTouched] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const unitOptions = useUnitOptions(article);
-  const currentFactor = unitOptions.find((o) => o.value === unitId)?.factor ?? 1;
-  const unitCode = unitOptions.find((o) => o.value === unitId)?.code;
-  const { suggestion: dateSuggestion, warning: dateWarning } = useSupplierDeliveryDateSuggestion({
-    supplierId,
-    articleId: article?.id ?? null,
-    date: deliveryDate,
-    // No row suggestion is fetched or prefilled until an article is picked
-    // (without one the hook would return the header's suggestion); the warning
-    // for a typed date still works.
-    suggest: article !== null,
-  });
-  useEffect(() => {
-    if (dateTouched) return;
-    const suggested = dateSuggestion?.date ?? null;
-    setDeliveryDate(suggested && (!orderDeliveryDate || suggested > orderDeliveryDate) ? suggested : "");
-  }, [dateSuggestion, dateTouched, orderDeliveryDate]);
-
-  // Stafflat leverantörspris prefill from the order supplier's catalog for
-  // the entered quantity — "manuellt vinner": once the operator types a
-  // price it is never overwritten. Same shape as the sales order card's
-  // /price-quote prefill (touched flag + request sequence).
-  const [priceTouched, setPriceTouched] = useState(false);
-  // The staffel step behind the prefilled à-pris (its Från antal, base unit),
-  // null when the price is the catalog's grundpris or none was found.
-  const [priceTier, setPriceTier] = useState<number | null>(null);
-  const requestSeq = useRef(0);
-  // The touched flag as it is when a prefill response LANDS — the effect's
-  // closure holds it as it was when the request left, so a price typed while
-  // the request was in flight would otherwise be overwritten ("manuellt vinner").
-  const priceTouchedNow = useRef(priceTouched);
-  priceTouchedNow.current = priceTouched;
   const articleId = article?.id ?? null;
-  const parsedQuantity = Number(quantity);
-  const baseQuantity =
-    articleId && Number.isFinite(parsedQuantity) && parsedQuantity > 0
-      ? toBaseQuantity(parsedQuantity, currentFactor)
-      : null;
-
-  // A catalog suggestion is on its way: Lägg till rad waits for it, or the
-  // row went in with the field's old value (webbgranskningen 2026-11-11).
-  const [quoting, setQuoting] = useState(false);
-  useEffect(() => {
-    if (priceTouched || !articleId || baseQuantity === null) {
-      setQuoting(false);
-      return;
-    }
-    const seq = ++requestSeq.current;
-    setQuoting(true);
-    apiFetch<SupplierPriceQuote>(
-      `/api/v1/supplier-price-quote?supplierId=${supplierId}&articleId=${articleId}&quantity=${baseQuantity}`
-    )
-      .then((quote) => {
-        if (seq !== requestSeq.current || priceTouchedNow.current) return;
-        // No catalog price, or a catalog currency other than the order's:
-        // leave the field alone rather than guess.
-        if (!quote.price || quote.price.currency !== currency) {
-          setPriceTier(null);
-          return;
-        }
-        setUnitPrice(String(toUnitPrice(quote.price.unitPrice, currentFactor)));
-        setPriceTier(quote.price.source === "break" ? quote.price.fromQuantity : null);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (seq === requestSeq.current) setQuoting(false);
-      });
-  }, [articleId, baseQuantity, supplierId, currency, priceTouched, currentFactor]);
 
   // Inköpsraden i kg: the article's theoretical weight at this supplier, for
   // Pris per kg (null = none — no form, no density or a unit without weight).
@@ -1491,55 +1412,14 @@ function AddRowForm({
       .catch(() => {});
   }, [articleId, supplierId]);
 
-  // Picking an article pre-selects its purchase unit; switching unit
-  // re-expresses the entered quantity and price (500 kg ⇄ 100 st).
   function handleArticleChange(next: Article | null) {
     setKgPrice(null);
-    setArticle(next);
-    setUnitId(next?.purchaseUnitId ?? "");
-    // An untouched price starts over: the previous article's catalog price
-    // stood in the field and was saved on an article without one.
-    if (!priceTouchedNow.current) setUnitPrice("0");
-    // "Manuellt vinner" is per article — a new pick gets its own prefill.
-    setPriceTouched(false);
-    setPriceTier(null);
-    setDateTouched(false);
+    form.pickArticle(next);
   }
 
-  function handleUnitChange(option: UnitOption) {
-    setQuantity((q) => convertQuantityInput(q, currentFactor, option.factor));
-    setUnitPrice((p) => convertPriceInput(p, currentFactor, option.factor));
-    setUnitId(option.value);
-  }
-
-  async function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!article) {
-      setError("Välj en artikel");
-      return;
-    }
-    const bumpRevision = await askBumpRevision(revision);
-    setError(null);
-    setPending(true);
-    try {
-      await apiFetch(`/api/v1/purchase-orders/${orderId}/rows`, {
-        method: "POST",
-        body: JSON.stringify({
-          articleId: article.id,
-          quantity: Number(quantity),
-          unitPrice: Number(unitPrice),
-          unitId: unitId === "" ? null : unitId,
-          expectedDeliveryDate: deliveryDate || null,
-          ...(confirmedDate ? { confirmedDeliveryDate: confirmedDate } : {}),
-          bumpRevision,
-        }),
-      });
-      onDone();
-    } catch (err) {
-      setError(apiErrorMessage(err, "Kunde inte lägga till raden"));
-    } finally {
-      setPending(false);
-    }
+    void form.submit();
   }
 
   return (
@@ -1556,7 +1436,7 @@ function AddRowForm({
           <Input id="quantity" type="number" min="0" step="any" size="sm" required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
         </Field>
         <Field label="Enhet" htmlFor="rowUnit">
-          <UnitSelect id="rowUnit" options={unitOptions} value={unitId} onChange={handleUnitChange} />
+          <UnitSelect id="rowUnit" options={unitOptions} value={unitId} onChange={form.changeUnit} />
         </Field>
         <Field label={unitCode ? `Á-pris (${currencyLabel(currency)}/${unitCode})` : `Á-pris (${currencyLabel(currency)})`} htmlFor="unitPrice">
           <Input
@@ -1568,8 +1448,7 @@ function AddRowForm({
             required
             value={unitPrice}
             onChange={(e) => {
-              setPriceTouched(true);
-              setUnitPrice(e.target.value);
+              form.typePrice(e.target.value);
               setKgPrice(null);
             }}
           />
@@ -1593,10 +1472,7 @@ function AddRowForm({
           typed={kgPrice}
           onType={(text, price) => {
             setKgPrice(text);
-            if (price !== null) {
-              setPriceTouched(true);
-              setUnitPrice(String(price));
-            }
+            if (price !== null) form.typePrice(String(price));
           }}
         />
       )}
@@ -1606,10 +1482,7 @@ function AddRowForm({
           id="rowDeliveryDate"
           size="sm"
           value={deliveryDate}
-          onValueChange={(value) => {
-            setDateTouched(true);
-            setDeliveryDate(value);
-          }}
+          onValueChange={form.typeDeliveryDate}
         />
         <FormHint attached>
           Tomt = samma som ordern{orderDeliveryDate ? ` (${orderDeliveryDate})` : ""}.

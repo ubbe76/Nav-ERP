@@ -1089,7 +1089,7 @@ Skriv hela det levererade antalet i **Leverera nu** (eller **Antal** i dialogen 
 
 ### Skanna vid plock
 
-Överst i rutinen finns skanningsfältet (**Skanna kundorder, artikel eller lagerplats…**) — skanna med handskanner eller med knappen **Kamera**, precis som på [Lager → Skanna](/hjalp/lager#skanna). Rutinen fungerar i mobilen, så plocket kan göras med telefonen i handen. Under fältet visas vad den senaste skanningen gjorde; en varning visas i rött (och telefonen vibrerar, där det går).
+Överst i rutinen finns skanningsfältet (**Skanna kundorder, artikel eller lagerplats…**) — skanna med handskanner eller med knappen **Kamera**, precis som på [Lager → Skanna](/hjalp/lager#skanna). På en telefon görs utleveransen i [mobildelen](/hjalp/mobilen#utleverans), med samma regler. Under fältet visas vad den senaste skanningen gjorde; en varning visas i rött (och telefonen vibrerar, där det går).
 
 - **Kundordern** väljer ordern. [Plocklistan](#plocklista) har ordernumret som streckkod uppe till höger, så plocket kan börja med att skanna den. Bara ordrar i status **Bekräftad** eller **Under tillverkning** kan väljas ("KO-1003 kan inte levereras — Avbruten"). Har du redan plockat något på en annan order frågar rutinen först — **Byt order** släpper det plockade.
 - **Lagerplatsens etikett** (LP-koden) väljer **Lagerplats** — platsen varorna tas från. En inaktiv plats har inget saldo, och rutinen varnar. En spärrad plats väljs inte — rutinen varnar att uttag inte görs därifrån.

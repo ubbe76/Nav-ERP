@@ -1,0 +1,75 @@
+/* Artikel och saldo and Lagerplats in the mobile part — beside the shared
+   Mobile.module.css. Theme tokens only (web-theme.md). */
+
+/* The desktop fields used here (ArticlePicker) at touch height. */
+.touchField input,
+.touchField select {
+  min-height: 50px;
+  box-sizing: border-box;
+}
+
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.numberLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.numberUnit {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.numberSignal {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.3;
+}
+
+/* A date breaks at its hyphens otherwise ("2026-11-" / "18"). */
+.nowrap {
+  white-space: nowrap;
+}
+
+.quantity {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fileLink {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--accent-fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* A service has Inkommande only. */
+.numbersOne {
+  grid-template-columns: minmax(0, 1fr);
+}

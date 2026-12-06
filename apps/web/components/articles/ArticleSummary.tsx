@@ -20,6 +20,7 @@ import {
   type ArticleOverviewRow,
   type StockBalance,
 } from "../../lib/types";
+import { articleStockFigures } from "../../lib/articleStockFigures";
 import styles from "./ArticleSummary.module.css";
 
 // How many demand/supply rows the summary shows; the rest are in
@@ -48,13 +49,10 @@ export function ArticleSummary({
 }) {
   const canSeePrices = useCan()(["office"]);
   const unit = article.unit;
-  const usable = overview?.onHand ?? null;
-  const blocked = overview?.blockedOnHand ?? 0;
+  // One implementation, shared with the mobile part's Artikel och saldo.
+  const { onHand: shownOnHand, blocked, demand, available, supply, firstSupplyDate } = articleStockFigures(overview, balances);
+  // The stock value is the physical balance (spärrade platser too) at the standard price.
   const physical = balances ? balances.reduce((sum, b) => sum + Number(b.quantityOnHand), 0) : null;
-  const demand = overview ? overview.rows.filter((r) => r.direction === "demand").reduce((s, r) => s - r.quantity, 0) : null;
-  const supplyRows = overview ? overview.rows.filter((r) => r.direction === "supply") : [];
-  const supply = overview ? supplyRows.reduce((s, r) => s + r.quantity, 0) : null;
-  const available = usable !== null && demand !== null ? usable - demand : null;
   const standardCost = article.standardCost !== null ? Number(article.standardCost) : null;
   const stockValue = physical !== null && standardCost !== null ? physical * standardCost : null;
   const service = article.type === "service";
@@ -87,7 +85,7 @@ export function ArticleSummary({
         {!service && (
           <KpiTile
             label="I lager"
-            value={usable !== null ? formatQuantity(usable) : physical !== null ? formatQuantity(physical) : "–"}
+            value={shownOnHand !== null ? formatQuantity(shownOnHand) : "–"}
             unit={unit}
             signal={blocked > 0 ? `+ ${formatQuantity(blocked)} på spärrade platser` : undefined}
             tone={blocked > 0 ? "warn" : "neutral"}
@@ -106,7 +104,7 @@ export function ArticleSummary({
           label="Inkommande"
           value={supply !== null ? formatQuantity(supply) : "–"}
           unit={unit}
-          signal={supplyRows[0]?.date ? `Första ${supplyRows[0].date}` : supply ? undefined : "Inget på väg"}
+          signal={firstSupplyDate ? `Första ${firstSupplyDate}` : supply ? undefined : "Inget på väg"}
         />
         {canSeePrices && (
           <KpiTile

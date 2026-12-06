@@ -26,6 +26,21 @@ const ENTRIES: readonly Entry[] = [
   // Artikelöversikt or TO (läsläge). Each overview is gated by its own page
   // inside (OverviewBody).
   { path: "/oversikt", rule: ["office", "artikeloversikt", "tillverkningsorder_las"] },
+  // Mobildelen (lib/mobile.ts): each screen follows its desktop routine's
+  // rule (the API's rules are the same); the start is open to every account,
+  // shows only what the account can open, and is where a phone always lands
+  // — it must never refuse, or a refused phone would loop.
+  { path: "/mobil/inleverans", rule: ["inkop"] },
+  { path: "/mobil/inkopsorder", rule: ["inkop"] },
+  { path: "/mobil/kundorder", rule: ["forsaljning"] },
+  { path: "/mobil/utleverans", rule: ["forsaljning"] },
+  { path: "/mobil/flytta", rule: ["lager"] },
+  { path: "/mobil/rapportera", rule: ["tillverkning"] },
+  // Artikel och saldo and a lagerplats's contents read the articles and the
+  // stock (office), like Lager → Skanna's lookup.
+  { path: "/mobil/artikel", rule: ["office"] },
+  { path: "/mobil/lagerplats", rule: ["office"] },
+  { path: "/mobil", rule: ["any"] },
   // Mina inställningar: the account's own settings (lösenord, e-postmallar,
   // utseende) — every logged-in user, like the user menu.
   { path: "/mina-installningar", rule: ["any"] },

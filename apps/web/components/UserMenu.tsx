@@ -8,6 +8,7 @@ import Link from "next/link";
 import { AppearanceControls } from "./settings/AppearanceControls";
 import { logout } from "../lib/api";
 import { clearBrowserTraces } from "../lib/commandPalette";
+import { useOnPhoneScreen } from "./PhoneGuard";
 import { INSTALL_PROMPT_EVENT, installOffer, type InstallOffer } from "../lib/installApp";
 import styles from "./UserMenu.module.css";
 
@@ -19,6 +20,7 @@ import styles from "./UserMenu.module.css";
 // changes.
 export function UserMenu({ userName, userRole }: { userName: string; userRole: string }) {
   const router = useRouter();
+  const onPhone = useOnPhoneScreen();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -120,6 +122,14 @@ export function UserMenu({ userName, userRole }: { userName: string; userRole: s
               Mina inställningar
             </Link>
           </div>
+          {onPhone && (
+            // Mobildelen: back from Öppna hela Nav (a route handler — a plain link).
+            <div className={styles.section}>
+              <a href="/mobil/tillbaka" className={styles.settingsLink}>
+                Mobilvyn
+              </a>
+            </div>
+          )}
           {install && (
             <div className={styles.section}>
               {install.kind === "prompt" ? (

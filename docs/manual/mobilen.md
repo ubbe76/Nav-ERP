@@ -1,0 +1,101 @@
+# Mobilen
+
+En telefon visar inte hela Nav i liten skala. Den får **mobildelen**, med de rutiner man behöver ute i lagret, i verkstaden och hos kunden: inleverans, utleverans, inköpsorder, kundorder, artikel och saldo, flytt mellan lagerplatser och rapportering av tid och antal. Allt annat görs på datorn eller surfplattan.
+
+Mobildelen är en del av Nav, ingen egen app. Den har samma inloggning, samma behörigheter och samma version som resten av Nav, och allt du gör där syns direkt på datorn. Den når servern på samma sätt som datorn gör, via företagets nätverk eller en VPN.
+
+## Så öppnas mobildelen
+
+Logga in på Nav i telefonens webbläsare som vanligt. En telefon hamnar då alltid i mobildelen, och en länk till en order eller en artikel, till exempel i ett e-postmeddelande, öppnar samma order eller artikel i mobildelen. En surfplatta och en dator visar alltid hela Nav.
+
+Lägg gärna Nav på hemskärmen, så öppnas det som en app utan adressfält. På iPhone väljer du **Dela** och **Lägg till på hemskärmen** i Safari, på Android **Installera app** eller **Lägg till på startskärmen** i webbläsarens meny.
+
+Rutinerna visas efter din [behörighetsgrupp](/hjalp/system#behorighetsgrupper). Den som har **Inköp** ser inleveransen och inköpsordrarna, den som har **Försäljning** utleveransen och kundordrarna, och så vidare. Ger gruppen ingen rutin står det "Din behörighetsgrupp ger inga rutiner i mobildelen." på startskärmen.
+
+## Startskärmen
+
+Överst står dagens datum med veckonummer. Under det finns **Skanna eller sök**, rutan **I dag** och rutinerna.
+
+- **Skanna eller sök** tar emot en handskanner, telefonens kamera (**Kamera**) eller en kod du skriver. Nav slår upp koden som på [Lager → Skanna](/hjalp/lager#skanna) och öppnar rätt skärm: en inköpsorder, en kundorder, en artikel, en lagerplats eller, för en tillverkningsorder, Rapportera för ordern. Ett batch- eller serienummer öppnar sin artikel. Passar koden flera saker visas de i en lista.
+- **I dag** visar **Inleveranser som väntas** (inköpsordrar med leveransdatum i dag eller tidigare som inte är helt mottagna), **Kundorder att leverera** (kundordrar med leveransdatum i dag eller tidigare och rader kvar) och **Sena inköpsorder**. Varje rad öppnar sin lista.
+- Under **Rutiner** finns en ruta per rutin du har behörighet till.
+
+Knappen med dina initialer uppe till höger har **Mina inställningar**, **Hjälp**, **Öppna hela Nav** (se nedan) och **Logga ut**.
+
+## Öppna hela Nav på telefonen
+
+Bara mobildelen går att öppna på en telefon, om inte en administratör har kryssat i **Får öppna hela Nav på telefonen** på ditt konto under [System → Användare](/hjalp/system#anvandare). Med rutan ikryssad finns knappen **Öppna hela Nav** längst ner på startskärmen och i kontomenyn. Den öppnar resten av Nav tills du stänger webbläsaren eller appen. **Mobilvyn** i användarmenyn tar dig tillbaka till mobildelen.
+
+[Stämpelterminalen](/hjalp/terminal) går aldrig att öppna på en telefon, inte ens med **Får öppna hela Nav på telefonen**. Närvaro stämplas på terminalen i verkstaden.
+
+## Inleverans
+
+**Inleverans** listar ordrarna som väntar under rubriken **Väntas in**: inköpsordrar som är **Skickad**, **Bekräftad** eller **Delvis mottagen**. Välj **I dag** (leveransdatum i dag eller tidigare), **Veckan** (till och med söndag) eller **Alla**, där även ordrar utan datum finns med. Varje kort visar ordernummer, status, leverantör, nästa leveransdatum med (bekräftat), (önskat) eller (delvis bekräftat), och hur många rader som är kvar. En sen order är märkt **Sen**.
+
+Skanna en inköpsorder i fältet överst för att öppna den. Skannar du en artikel letar Nav upp ordrarna som väntar på den: finns den bara på en order öppnas ordern och skanningen räknas där, annars visas de under **Ordrar som väntar på …**.
+
+På ordern fungerar inleveransen som [Inköp → Inleverans](/hjalp/inkop#inleverans) på datorn, med samma regler:
+
+- **Lagerplats** och **Bokför per** gäller hela inleveransen. En skannad lagerplatsetikett väljer lagerplatsen.
+- Varje rad visar **Beställt**, **Mottaget** och **Rest**. Antalet i **Ta emot nu** ändrar du med **−** och **+** eller skriver in.
+- En skannad artikel räknar en enhet på sin rad, och första skanningen nollställer de förifyllda restantalen. **Fyll i restantal** går tillbaka till dem.
+- En batchstyrd rad har **Batch**, **Utgångsdatum (valfritt)** och **Dela på flera batcher**. En serienummerrad har **Serienummer**.
+- Avsluta med **Rapportera inleverans**.
+
+Efter rapporteringen visar kortet **Inlevererat** det som togs emot, med **Etiketter**, **Pallkort** och **Ångra**. **Nästa inleverans** går tillbaka till listan, och **Ta emot mer** visas när rader har rest kvar.
+
+## Utleverans
+
+**Utleverans** listar kundordrarna att leverera under **Att leverera**: ordrar som är **Bekräftad** eller **I produktion** och har rader kvar. **I dag**, **Veckan** och **Alla** fungerar som i inleveransen. Skanna en kundorder för att öppna den.
+
+På ordern fungerar utleveransen som [Försäljning → Utleverans](/hjalp/forsaljning#utleverans) på datorn:
+
+- **Lagerplats** överst gäller alla rader med **Som ovan**. **Automatiskt** tar från artikelns lagerplats och sedan från andra platser med saldo.
+- Varje rad visar **Beställt**, **Levererat**, **Rest** och **I lager**, och har sin egen **Lagerplats**, **Batch** och **Serienummer** när artikeln kräver det.
+- Antalet i **Leverera nu** ändrar du med **−** och **+**, eller räknar genom att skanna artiklarna. **Fyll i restantal** går tillbaka till restantalen.
+- Räcker inte saldot frågar Nav innan något levereras, och **Leverera ändå** levererar ändå.
+- Avsluta med **Leverera**.
+
+Efter leveransen visas följesedeln med **Följesedel … (PDF)**, **Pallkort (PDF)** och **Ångra…**. **Nästa utleverans** går tillbaka till listan, och **Leverera mer på ordern** visas när rader har rest kvar. Frakt bokas på datorn.
+
+## Inköpsorder
+
+**Inköpsorder** listar ordrarna med sökning och valen **Öppna**, **Sena** och **Alla**. Varje kort visar status, leverantör, nästa leveransdatum och om leverantören har bekräftat (**Ja**, **Delvis** eller **Nej**). **Visa fler** hämtar fler ordrar.
+
+**+ Ny inköpsorder** skapar en order. Välj **Leverantör**, och fyll i **Önskat leveransdatum (valfritt)**, **Er referens** och **Vår referens** om du vill. Tryck sedan **Skapa inköpsorder**. Ordern skapas som **Utkast** med leverantörens förval, som på datorn, och öppnas så att du kan lägga till rader.
+
+Ordern visar huvudet, **Ring** och **E-post** till leverantören, och raderna med **Beställt**, **Mottaget**, **Kvar**, leveransdatum, à-pris och belopp:
+
+- **Ändra** uppe till höger ändrar önskat och bekräftat leveransdatum, leverantörens ordernummer, er och vår referens och anteckningen. Villkor, växelkurs, projekt, frakt och leveransadress ändras på datorn.
+- **+ Ny rad** lägger till en artikel med antal, à-pris och leveransdatum. Priset fylls i från leverantörens prislista, men det du själv skriver gäller.
+- **Ändra** på en rad ändrar antal, pris och datum, och **Ta bort** tar bort en rad som inget har tagits emot på.
+- Knapparna längst ner följer statusen: **Skicka via e-post** och **Bekräfta** på ett utkast, **Ta emot** (öppnar inleveransen) när ordern kan tas emot, **Stäng order** och **Avbryt order** när det går.
+- Som på datorn frågar Nav om ordern ska få en ny revision när raderna ändras.
+
+## Kundorder
+
+**Kundorder** listar ordrarna med sökning och valen **Öppna** och **Alla**. Ordern visar kund, status, leveransdatum och **Er referens**, med **Ring** och **E-post** till kundens kontakt. Under **Leveransadress** (eller **Kundens adress** när ordern saknar leveransadress) öppnar **Kartor** adressen i telefonens kartapp. Raderna visar antal, levererat och kvar, och tillverkningsordern med dess status när raden har en. Priser visas inte.
+
+**Leverera** öppnar utleveransen för ordern när den kan levereras.
+
+## Artikel och saldo
+
+Skanna en artikel (artikelnummer, streckkod, batch- eller serienummer) eller sök den. Artikeln visar:
+
+- **I lager**, **Disponibelt** (i lager minus öppna behov) och **Inkommande**, som i artikelregistret på datorn.
+- **Per lagerplats** med saldot på varje plats. En spärrad plats är märkt **Spärrad**.
+- **På väg in och ut**: inköpsordrar och tillverkningsordrar som kommer in, och kundordrar och material som går ut.
+
+**Flytta** flyttar artikeln mellan lagerplatser, **Ritning** öppnar artikelns ritning när den har en, och **Etikett** skriver ut artikeletiketten.
+
+En skannad lagerplatsetikett öppnar lagerplatsen med artiklarna som står där. **Flytta härifrån** börjar en flytt från platsen.
+
+## Flytta
+
+**Flytta** flyttar en artikel mellan två lagerplatser, som [lagerflytten](/hjalp/lager#lagerflytt) på datorn. Välj eller skanna artikeln. Den första lagerplatsetiketten du skannar blir **Från** och nästa blir **Till**, och du kan också välja dem i listorna. **Antal** börjar på hela saldot på platsen, och **Allt, N st** går tillbaka dit. Batch och serienummer väljs när artikeln kräver det. Tryck **Flytta N st**.
+
+## Rapportera
+
+**Rapportera** rapporterar tid och antal på en operation i efterhand, som [Tillverkning → Rapportera](/hjalp/tillverkning#rapportera) på datorn. Det är ingen stämpling: närvaro och arbete stämplas på [stämpelterminalen](/hjalp/terminal).
+
+Listan visar operationerna som går att rapportera. Sök, skanna TO-numret eller välj resurs. En skannad tillverkningsorder med bara en operation öppnas direkt. På operationen fyller du i **Anställd**, **Datum**, **Tid (tt:mm)**, **Antal OK**, **Kasserat** och **Operationen är klar**. Tid och antal är förifyllda som på datorn. Tryck **Rapportera**. Administratörer och arbetsledare har **Ångra** i beskedet efteråt.

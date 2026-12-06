@@ -1,0 +1,52 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { MOBILE_ROOT, fullNavChosenIn, isPhoneScreen, mobilePathFor, phoneMayOpen } from "../lib/mobile";
+
+function onPhoneScreen(): boolean {
+  return isPhoneScreen(window.screen, window.matchMedia("(pointer: coarse)").matches);
+}
+
+// Mobildelen (lib/mobile.ts): the proxy sends a phone to /mobil by its user
+// agent before the page renders; this catches the phone that sends a
+// desktop user agent (Safari's Begär datorwebbplats) by its screen, after
+// load. Same rule as the proxy: the rest of Nav only for an account with
+// Får öppna hela Nav på telefonen that chose Öppna hela Nav. Renders nothing.
+export function PhoneGuard({ fullNavOnPhone }: { fullNavOnPhone: boolean }) {
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!onPhoneScreen()) return;
+    const account = { fullNavOnPhone, fullNavChosen: fullNavChosenIn(document.cookie) };
+    if (phoneMayOpen(pathname, account)) return;
+    // A full load: the mobile part has its own frame, nothing of AppShell stays.
+    window.location.replace(mobilePathFor(pathname));
+  }, [pathname, fullNavOnPhone]);
+  return null;
+}
+
+// The stamp terminal (decision 1: no närvaro on a phone), whatever user agent
+// the phone sends: on a phone screen a message instead of the terminal. The
+// server can't see the screen, so the terminal waits for the first effect.
+export function PhoneTerminalBlock({ children }: { children: ReactNode }) {
+  const [phone, setPhone] = useState<boolean | null>(null);
+  useEffect(() => setPhone(onPhoneScreen()), []);
+  if (phone === null) return null;
+  if (!phone) return <>{children}</>;
+  return (
+    <div style={{ padding: 24, maxWidth: 420, margin: "48px auto", textAlign: "center", lineHeight: 1.5 }}>
+      <h1 style={{ fontSize: 20, margin: "0 0 12px" }}>Stämpelterminalen kan inte användas på en telefon</h1>
+      <p style={{ margin: "0 0 20px" }}>Närvaro stämplas på terminalen i verkstaden.</p>
+      <Link href={MOBILE_ROOT}>Till mobildelen</Link>
+    </div>
+  );
+}
+
+// Mobilvyn in the user menu: shown only on a phone screen (an account with
+// Hela Nav på telefonen that opened the rest of Nav goes back with it).
+export function useOnPhoneScreen(): boolean {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => setPhone(onPhoneScreen()), []);
+  return phone;
+}

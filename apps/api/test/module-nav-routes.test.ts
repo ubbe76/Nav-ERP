@@ -63,6 +63,13 @@ const NOT_IN_NAV = new Set([
   "/lager/inventera",
 ]);
 
+// Whole subtrees outside the module menu, with the reason.
+const NOT_IN_NAV_PREFIXES = [
+  // Mobildelen (lib/mobile.ts): Nav on a phone — the proxy sends a phone there;
+  // its own start screen links its routines (no AppShell, no module menu).
+  "/mobil",
+];
+
 function navHrefs(): string[] {
   const source = readFileSync(NAV_FILE, "utf8");
   return [...new Set([...source.matchAll(/href: "([^"]+)"/g)].map((m) => m[1]!))];
@@ -102,7 +109,10 @@ describe("moduleNav is in sync with the App Router", () => {
 
   it("has a nav entry for every page (or an explicit reason it needs none)", () => {
     const linked = new Set(navHrefs());
-    const orphans = appRoutes().filter((route) => !linked.has(route) && !NOT_IN_NAV.has(route));
+    const orphans = appRoutes().filter(
+      (route) =>
+        !linked.has(route) && !NOT_IN_NAV.has(route) && !NOT_IN_NAV_PREFIXES.some((p) => route === p || route.startsWith(`${p}/`))
+    );
     expect(orphans).toEqual([]);
   });
 

@@ -1716,6 +1716,13 @@
       "when": 1796302122951,
       "tag": "0244_material_library",
       "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "7",
+      "when": 1796554515611,
+      "tag": "0245_full_nav_on_phone",
+      "breakpoints": true
     }
   ]
 }

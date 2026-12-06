@@ -42,6 +42,9 @@ export const createUserSchema = z.object({
   // Endast läsning: may open what the group gives but change nothing. Never
   // together with role admin — the service refuses it (read-only-admin).
   readOnly: z.boolean().optional(),
+  // Mobildelen: "Får öppna hela Nav på telefonen" — without it a phone only
+  // reaches /mobil. Enforced by the web.
+  fullNavOnPhone: z.boolean().optional(),
 });
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
@@ -59,6 +62,8 @@ export const updateUserSchema = z.object({
   permissionGroupId: z.string().uuid().nullable().optional(),
   // Endast läsning — see createUserSchema.
   readOnly: z.boolean().optional(),
+  // Hela Nav på telefonen — see createUserSchema.
+  fullNavOnPhone: z.boolean().optional(),
 });
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 

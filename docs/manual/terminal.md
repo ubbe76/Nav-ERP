@@ -2,6 +2,8 @@
 
 **Tillverkning → Stämpelterminal** i Nav|ERP är en helskärmsvy avsedd för en delad skärm i verkstaden. Terminalen körs under en vanlig inloggad session; personalen identifierar sig per åtgärd med sitt anställningsnummer.
 
+Terminalen går inte att öppna på en telefon: närvaro stämplas i verkstaden, inte i fickan. En telefon visar i stället "Stämpelterminalen kan inte användas på en telefon" med en länk till [mobildelen](/hjalp/mobilen).
+
 ## Identifiera dig
 
 Knappa in ditt **anställningsnummer** på sifferknappsatsen och tryck Enter/OK. En streckkodsläsare som "skriver" numret + Enter fungerar också. Därefter visas din hemvy med närvarostatus, dagens schema och dina pågående stämplingar — eller först ett [meddelande till dig](#meddelanden-pa-terminalen), om du har fått ett. Kräver företaget en kod frågar terminalen efter den först, se [Kod efter anställningsnumret](#kod-efter-anstallningsnumret).

@@ -1,7 +1,7 @@
 import { round4 } from "./format";
-import { formatDuration } from "./duration";
+import { DURATION_HINT, formatDuration, hoursFromDuration, parseDuration } from "./duration";
 import { operationProgress } from "./stampSessions";
-import type { TerminalOperation } from "./types";
+import type { TerminalOperation, TimeKind } from "./types";
 
 // Rapportera (Tillverkning → Rapportera, 2026-11-24, the user: "en egen rutin
 // som är lätt att använda för att manuellt rapportera tillverkningsorder").
@@ -67,4 +67,93 @@ export function reportNotice(
   if (input.orderCompleted) text += " Ordern är klar.";
   else if (input.markedDone) text += " Operationen är klar.";
   return text;
+}
+
+// What POST /operation-reports answers.
+export interface OperationReportResult {
+  reportId: string;
+  received: number;
+  orderCompleted: boolean;
+  receivedSerialNumbers: string[];
+}
+
+// The report form as typed (Tillverkning → Rapportera and the mobile part's
+// Rapportera): Tid is tt:mm text, the quantities are the fields' text.
+export interface OperationReportFields {
+  employeeId: string;
+  date: string;
+  hours: string;
+  kind: TimeKind | "";
+  note: string;
+  quantityOk: string;
+  quantityScrapped: string;
+  scrapReasonId: string;
+  scrapReason: string;
+  markDone: boolean;
+}
+
+// The body of POST /operation-reports without allowMaterialShortage, which
+// the caller adds per attempt (lib/materialShortage.ts).
+export interface OperationReportBody {
+  moOperationId: string;
+  employeeId: string;
+  date: string;
+  hours: number | null;
+  kind?: TimeKind;
+  note?: string;
+  quantityOk: number;
+  quantityScrapped: number;
+  scrapReasonId?: string;
+  scrapReason?: string;
+  markOperationDone: boolean;
+}
+
+// The form checked and turned into the request — or the first thing to fix.
+// Typ is sent only with Dela tid i ställ och produktion on and a kind picked;
+// a kassation needs a reason: from the register (Kvalitetsorsaker flagged
+// Kassation) when the installation has any, else the free text.
+export function operationReportRequest(
+  operationId: string,
+  fields: OperationReportFields,
+  context: { employees: { id: string; name: string }[]; timeKindSplit: boolean; reasonRegister: boolean }
+): { error: string } | { body: OperationReportBody; summary: ReportSummary } {
+  const employee = context.employees.find((emp) => emp.id === fields.employeeId);
+  if (!employee) return { error: "Välj anställd" };
+  if (fields.date === "") return { error: "Ange datum" };
+  const minutes = parseDuration(fields.hours);
+  if (minutes === null || minutes <= 0) {
+    return { error: minutes === null ? `Tid: ${DURATION_HINT}` : "Ange en tid större än 0:00." };
+  }
+  const ok = Number(fields.quantityOk) || 0;
+  const scrapped = Number(fields.quantityScrapped) || 0;
+  if (scrapped > 0 && context.reasonRegister && !fields.scrapReasonId) {
+    return { error: "Välj en orsak när kasserat antal är större än 0" };
+  }
+  if (scrapped > 0 && !context.reasonRegister && !fields.scrapReason.trim()) {
+    return { error: "Ange en kassationsorsak när kasserat antal är större än 0" };
+  }
+  return {
+    body: {
+      moOperationId: operationId,
+      employeeId: fields.employeeId,
+      date: fields.date,
+      hours: hoursFromDuration(fields.hours),
+      ...(context.timeKindSplit && fields.kind ? { kind: fields.kind } : {}),
+      note: fields.note.trim() || undefined,
+      quantityOk: ok,
+      quantityScrapped: scrapped,
+      ...(scrapped > 0 && context.reasonRegister ? { scrapReasonId: fields.scrapReasonId } : {}),
+      scrapReason: fields.scrapReason.trim() || undefined,
+      markOperationDone: fields.markDone,
+    },
+    summary: { employeeName: employee.name, minutes, quantityOk: ok, quantityScrapped: scrapped, markedDone: fields.markDone },
+  };
+}
+
+// Ångra on the notice after a report (admin/arbetsledare): the question, and
+// the route that backs the report out — the TO card's Ångra rapportering.
+export const UNDO_REPORT_QUESTION = "Ångra rapporten? Tiden och antalen tas bort, och materialet läggs tillbaka i lager.";
+export const UNDO_REPORT_CONFIRM_LABEL = "Ångra rapporten";
+export function undoReportPath(orderId: string, reportId: string): string {
+  return `/api/v1/manufacturing-orders/${orderId}/reports/${reportId}/undo`;
 }

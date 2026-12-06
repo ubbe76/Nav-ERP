@@ -57,6 +57,9 @@ export interface SessionUser {
   permissions: Permission[];
   // Endast läsning: the API refuses every change (403 read-only-account).
   readOnly: boolean;
+  // Mobildelen: may open all of Nav on a phone, not only /mobil
+  // (lib/mobile.ts). Optional: an API older than the web leaves it out.
+  fullNavOnPhone?: boolean;
 }
 
 // Server Components / middleware don't auto-forward the incoming request's
