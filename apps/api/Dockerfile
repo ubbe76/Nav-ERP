@@ -1,7 +1,7 @@
 # Stage 1: install every workspace's dependencies (dev included — needed to
 # typecheck and bundle in the next stage). npm workspaces require all member
 # package.jsons to be present even when only building one of them.
-FROM node:24-alpine AS deps
+FROM node:24-alpine3.24 AS deps
 
 WORKDIR /app
 
@@ -24,13 +24,15 @@ COPY . .
 RUN npm run build --workspace packages/db && npm run build --workspace apps/api
 
 # Stage 3: runtime image — production dependencies only, plus the build output.
-FROM node:24-alpine AS runtime
+FROM node:24-alpine3.24 AS runtime
 
 WORKDIR /app
 
 # pg_dump for the in-app database backup (System → Säkerhetskopiering). Pin the
 # client to the SAME major as the postgres:16 server — a newer pg_dump emits
-# GUCs (e.g. transaction_timeout) that a v16 server rejects on restore.
+# GUCs (e.g. transaction_timeout) that a v16 server rejects on restore. Alpine
+# 3.25 has no postgresql16-client (only 17–19), so the image is pinned to
+# Alpine 3.24 (2026-12-06: node:24-alpine moved to 3.25 and the build failed).
 RUN apk add --no-cache postgresql16-client
 
 COPY package.json package-lock.json* ./
