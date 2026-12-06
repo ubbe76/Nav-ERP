@@ -43,6 +43,13 @@
   z-index: 35;
   width: 260px;
   max-width: calc(100vw - 32px);
+  /* Never past the bottom of the screen: on a phone the menu is taller than
+     what Safari shows, and Version and Logga ut ended up behind its toolbar
+     with no way to scroll to them (the user's screenshot 2026-12-06). The
+     toolbar above and the gap are taken off; the rest scrolls. */
+  max-height: calc(100dvh - 72px - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
