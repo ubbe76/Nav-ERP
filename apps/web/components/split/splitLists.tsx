@@ -10,7 +10,6 @@ import {
   MANUFACTURING_ORDER_STATUS_PILL,
   PURCHASE_ORDER_STATUS_PILL,
   SALES_ORDER_STATUS_PILL,
-  SUPPLIER_INVOICE_STATUS_PILL,
   type Article,
   type Customer,
   type Inquiry,
@@ -26,6 +25,7 @@ import { listOutlookMark } from "../../lib/deliveryRisk";
 import { articleSearchMatchText } from "../../lib/articleSearchMatch";
 import { SUPPLIER_CONFIRMATION_TEXT } from "../../lib/overviewCardRows";
 import type { MultiFilter } from "../../lib/listFilter";
+import { SUPPLIER_INVOICE_STAGE_FILTER, supplierInvoiceStagePill } from "../../lib/supplierInvoiceStage";
 import {
   ARTICLE_TYPE_FILTER,
   INQUIRY_FILTER,
@@ -34,7 +34,6 @@ import {
   PURCHASE_ORDER_FILTER,
   QUOTE_FILTER,
   SALES_ORDER_FILTER,
-  SUPPLIER_INVOICE_FILTER,
 } from "../../lib/statusFilters";
 
 export type SplitTone = "running" | "delayed" | "stopped" | "done" | "draft";
@@ -225,10 +224,11 @@ export const SPLIT_LISTS: Record<string, SplitListConfig> = {
     newHref: "/inkop/leverantorsfakturor?ny=1",
     newLabel: "Ny leverantörsfaktura",
     searchPlaceholder: "Sök i leverantörsfakturor",
-    filter: SUPPLIER_INVOICE_FILTER,
+    // Betalningsläge: the table's tabs are the same stage param.
+    filter: SUPPLIER_INVOICE_STAGE_FILTER,
     row: (raw) => {
       const f = raw as SupplierInvoice;
-      const pill = SUPPLIER_INVOICE_STATUS_PILL[f.status];
+      const pill = supplierInvoiceStagePill(f.paymentStage, f.paymentBatch?.batchNumber);
       return {
         id: f.id,
         href: `/inkop/leverantorsfakturor/${f.id}`,

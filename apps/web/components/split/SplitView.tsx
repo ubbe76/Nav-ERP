@@ -7,6 +7,7 @@ import { apiFetch } from "../../lib/api";
 import type { Paged } from "../../lib/types";
 import {
   SHOW_FINISHED_PARAM,
+  chosenOrAll,
   parseFilterValue,
   effectiveFilterValue,
   filterParamValue,
@@ -87,7 +88,9 @@ function SplitList({ list, selectedId, renderedAt }: { list: string; selectedId?
   const savedFilter = prefsKey ? (listColumns[prefsKey]?.filter ?? "") : "";
   const [search, setSearch] = useState(saved?.search ?? "");
   const [chosen, setChosen] = useState<string[]>(
-    () => saved?.chosen ?? (config.filter ? parseFilterValue(config.filter, new URLSearchParams(savedFilter).get(config.filter.param) ?? "") : [])
+    () =>
+      saved?.chosen ??
+      (config.filter ? chosenOrAll(config.filter, parseFilterValue(config.filter, new URLSearchParams(savedFilter).get(config.filter.param) ?? "")) : [])
   );
   const [ticked, setTicked] = useState(() => saved?.ticked ?? new URLSearchParams(savedFilter).get(SHOW_FINISHED_PARAM) === "true");
   const chosenKey = `${chosen.join(",")}|${ticked}`;

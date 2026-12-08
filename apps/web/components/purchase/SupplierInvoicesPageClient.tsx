@@ -10,9 +10,20 @@ import { Button } from "../ui/Button";
 import { DateInput } from "../ui/DateInput";
 import { Checkbox, Field, Input, Select } from "../ui/Field";
 import { SearchPicker } from "../ui/SearchPicker";
-import { ListExportLink, ListToolbar, ListMultiFilter } from "../ui/ListControls";
+import { ListExportLink, ListToolbar, ListMultiFilter, useListNavigation } from "../ui/ListControls";
+import { ListTabs } from "../ui/ListTabs";
 import { ListMore, useListRows, useListSort } from "../ui/ListRows";
-import { SUPPLIER_INVOICE_FILTER } from "../../lib/statusFilters";
+import {
+  activeSupplierInvoiceTab,
+  SUPPLIER_INVOICE_STAGE_FILTER,
+  SUPPLIER_INVOICE_TABS,
+  supplierInvoiceStagePill,
+  tabStageParam,
+  type PayableInvoice,
+} from "../../lib/supplierInvoiceStage";
+import { stockholmToday } from "../../lib/date";
+import { useCan } from "../PermissionsProvider";
+import { PayableCheckbox, PayableSelectionBar, usePayableSelection } from "./PayableSelection";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { apiFetch } from "../../lib/api";
@@ -32,7 +43,6 @@ import {
 import { useVatCodes } from "../../lib/useVatCodes";
 import {
   PURCHASE_ORDER_STATUS_PILL,
-  SUPPLIER_INVOICE_STATUS_PILL,
   VAT_RATES,
   type Paged,
   type PurchaseOrder,
@@ -48,28 +58,70 @@ import { InvoiceRateField, SekAmountsLine } from "./InvoiceRateField";
 import { basisRowsSum, fetchPurchaseOrderBasis, type PreviewRow } from "../../lib/supplierInvoiceBasis";
 import { useNewFromQuery } from "../../lib/useNewFromQuery";
 
+// What each tab asks of the user — the flow's next step, in the list.
+const TAB_HINT: Record<string, string> = {
+  approve: "Öppna fakturan, kontrollera den mot underlaget och tryck Godkänn — då bokförs den och hamnar under Att betala.",
+  pay: "Kryssa i fakturorna och välj Skapa betalfil, eller Registrera betalning… för fakturor som redan är betalda i internetbanken.",
+  bank: "Betalfilen är skickad till banken. Fakturorna blir betalda när bankens debiteringsavi läses in under Bankfiler, eller med Bekräfta utförd på betalfilen.",
+};
+
+const TAB_EMPTY: Record<string, string> = {
+  approve: "Inga fakturor att godkänna",
+  pay: "Inga fakturor att betala",
+  bank: "Inga betalningar väntar på banken",
+  paid: "Inga betalda fakturor matchar sökningen",
+};
+
+// Att betala's selection works on the open-item shape (PayableSelection).
+function payable(invoice: SupplierInvoice): PayableInvoice {
+  return {
+    id: invoice.id,
+    registrationNumber: invoice.registrationNumber,
+    supplierId: invoice.supplierId,
+    supplierName: invoice.supplierName,
+    currency: invoice.currency,
+    openAmount: invoice.openAmount ?? 0,
+    paymentBatch: invoice.paymentBatch ?? null,
+    supplierPaymentMethod: invoice.supplierPaymentMethod ?? null,
+  };
+}
+
 export function SupplierInvoicesPageClient({
   invoices,
   source,
   pageSize,
+  bankMissing,
 }: {
   invoices: Paged<SupplierInvoice>;
   source: string;
   pageSize: number;
+  bankMissing: boolean;
 }) {
   const list = useListRows(invoices, source);
   const sort = useListSort();
+  const can = useCan();
   const [modalOpen, setModalOpen] = useState(false);
   // + Ny … from a favourite or a hub link (?ny=1).
   useNewFromQuery(() => setModalOpen(true));
+  // Betalningsläge: the tabs are the stage param; stages chosen in the
+  // narrow list's chips that are no tab's show as the filter menu instead.
+  const { params, setFilter } = useListNavigation();
+  const tab = activeSupplierInvoiceTab(params.get("stage"));
+  const paying = tab?.key === "pay" && can(["inkop"]);
+  const selection = usePayableSelection<PayableInvoice>();
+  const today = stockholmToday();
 
   const view = useListColumns([
-    { key: "registrationNumber", label: "Reg.nr", width: "120px", sortKey: "registrationNumber" },
+    ...(paying ? [{ key: "select", label: "", width: "40px" }] : []),
+    // Narrow enough that Öppet fits beside the module panel at 1440 px.
+    { key: "registrationNumber", label: "Reg.nr", width: "70px", sortKey: "registrationNumber" },
     { key: "invoiceNumber", label: "Leverantörens fakturanr", width: "1fr", sortKey: "invoiceNumber" },
     { key: "supplierName", label: "Leverantör", width: "1.4fr", sortKey: "supplierName" },
-    { key: "invoiceDate", label: "Fakturadatum", width: "130px", sortKey: "invoiceDate" },
-    { key: "status", label: "Status", width: "140px", sortKey: "status" },
-    { key: "grossAmount", label: "Belopp", width: "140px", align: "right" as const, sortKey: "grossAmount" },
+    { key: "invoiceDate", label: "Fakturadatum", width: "90px", sortKey: "invoiceDate" },
+    { key: "dueDate", label: "Förfaller", width: "90px", sortKey: "dueDate" },
+    { key: "status", label: "Status", width: "170px", sortKey: "status" },
+    { key: "grossAmount", label: "Belopp", width: "110px", align: "right" as const, sortKey: "grossAmount" },
+    { key: "openAmount", label: "Öppet", width: "110px", align: "right" as const, sortKey: "openAmount" },
   ]);
 
   return (
@@ -87,11 +139,28 @@ export function SupplierInvoicesPageClient({
         </div>
       </div>
 
+      <ListTabs
+        tabs={SUPPLIER_INVOICE_TABS}
+        active={tab?.key ?? null}
+        ariaLabel="Visa leverantörsfakturor"
+        onSelect={(key) => {
+          const next = SUPPLIER_INVOICE_TABS.find((t) => t.key === key)!;
+          selection.clear();
+          void setFilter("stage", tabStageParam(next));
+        }}
+      />
+
       <ListToolbar placeholder="Sök reg.nr, fakturanr eller leverantör…">
-        <ListMultiFilter filter={SUPPLIER_INVOICE_FILTER} allLabel="Alla statusar" ariaLabel="Filtrera på status" />
+        {tab === null && <ListMultiFilter filter={SUPPLIER_INVOICE_STAGE_FILTER} allLabel="Alla lägen" ariaLabel="Filtrera på betalningsläge" />}
         <ListExportLink endpoint="/api/v1/supplier-invoices/csv" />
         {view.chooser}
       </ListToolbar>
+
+      {tab && TAB_HINT[tab.key] && <FormHint style={{ marginBottom: 12 }}>{TAB_HINT[tab.key]}</FormHint>}
+      {paying && bankMissing && (
+        <FormNotice>Bankinställningarna är inte klara — be en administratör fylla i Bank under System innan du skapar en betalfil.</FormNotice>
+      )}
+      {paying && <PayableSelectionBar selection={selection} visibleIds={new Set(list.rows.map((r) => r.id))} bankMissing={bankMissing} />}
 
       <Table<SupplierInvoice>
         columns={view.columns}
@@ -99,10 +168,30 @@ export function SupplierInvoicesPageClient({
         {...view.reorder}
         rows={list.rows}
         sort={sort}
-        sums={{ grossAmount: (row) => ({ value: Number(row.grossAmount), kind: "money", unit: row.currency }) }}
-        emptyText="Inga leverantörsfakturor matchar sökningen"
+        sums={{
+          grossAmount: (row) => ({ value: Number(row.grossAmount), kind: "money", unit: row.currency }),
+          openAmount: (row) => (row.openAmount == null ? null : { value: row.openAmount, kind: "money", unit: row.currency }),
+        }}
+        emptyText={(tab && TAB_EMPTY[tab.key]) ?? "Inga leverantörsfakturor matchar sökningen"}
         renderCell={(invoice, key) => {
           switch (key) {
+            case "select":
+              return <PayableCheckbox row={payable(invoice)} selection={selection} />;
+            case "dueDate": {
+              if (!invoice.dueDate) return "–";
+              // Förfallen only while there is something left to pay.
+              const open = invoice.paymentStage === "to_pay" || invoice.paymentStage === "in_batch";
+              return open && invoice.dueDate < today ? (
+                <span style={{ display: "inline-flex", flexDirection: "column", gap: 2, color: "var(--status-stopped-text)", fontWeight: 600 }}>
+                  <span>{invoice.dueDate}</span>
+                  <span style={{ fontSize: 12 }}>förfallen</span>
+                </span>
+              ) : (
+                invoice.dueDate
+              );
+            }
+            case "openAmount":
+              return invoice.openAmount == null ? "–" : `${formatMoney(invoice.openAmount)} ${invoice.currency}`;
             case "registrationNumber":
               return (
                 <Link href={`/inkop/leverantorsfakturor/${invoice.id}`} className={listStyles.rowLink}>
@@ -116,7 +205,8 @@ export function SupplierInvoicesPageClient({
             case "invoiceDate":
               return invoice.invoiceDate;
             case "status": {
-              const pill = SUPPLIER_INVOICE_STATUS_PILL[invoice.status];
+              // Betalningsläge: Att betala, I betalfil BO-7, Skickad till banken …
+              const pill = supplierInvoiceStagePill(invoice.paymentStage, invoice.paymentBatch?.batchNumber);
               return <StatusPill status={pill.status} label={pill.label} compact />;
             }
             case "grossAmount":

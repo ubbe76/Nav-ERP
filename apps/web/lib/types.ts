@@ -1603,7 +1603,19 @@ export interface SupplierInvoice {
   // Only on the list rows: the invoice's SEK value — the stamped debt, else
   // gross × rate; null for a foreign draft that has no rate yet.
   grossSekValue?: string | null;
+  // Betalningsläge (list rows and the card): where the invoice stands on its
+  // way to Betald — derived by the API (supplierInvoiceLiveBatch), words and
+  // tabs in lib/supplierInvoiceStage.ts.
+  paymentStage: SupplierInvoiceStage;
+  // Only on the list rows: the open amount (null for a draft or cancelled
+  // invoice), the live payment file and the supplier's payment method (Att
+  // betala's Skapa betalfil).
+  openAmount?: number | null;
+  paymentBatch?: { id: string; batchNumber: string } | null;
+  supplierPaymentMethod?: SupplierPaymentMethodValue | null;
 }
+
+export type SupplierInvoiceStage = "draft" | "to_pay" | "in_batch" | "at_bank" | "paid" | "cancelled";
 
 export interface SupplierInvoiceRow {
   id: string;
@@ -1671,6 +1683,9 @@ export interface SupplierInvoiceDetail extends SupplierInvoice {
   einvoiceScanId: string | null;
   // Bankfiler: every payment-file row the invoice has been in, newest first.
   paymentBatches: { batchId: string; batchNumber: string; endToEndId: string; itemStatus: string }[];
+  // Betalningsläge: the payment file the invoice is in right now (draft, or
+  // exported and waiting for the bank), if any.
+  livePaymentBatch: { id: string; batchNumber: string; status: string } | null;
 }
 
 // Underlag — the supplier's own invoice as PDF/scan. Räkenskapsinformation:

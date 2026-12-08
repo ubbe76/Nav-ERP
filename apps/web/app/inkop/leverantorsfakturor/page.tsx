@@ -7,7 +7,7 @@ import { SupplierInvoicesPageClient } from "../../../components/purchase/Supplie
 import { apiGet } from "../../../lib/api";
 import type { PageSearchParams } from "../../../lib/listQuery";
 import { listRequest } from "../../../lib/listPageSize";
-import type { Paged, SupplierInvoice } from "../../../lib/types";
+import type { BankSettingsView, Paged, SupplierInvoice } from "../../../lib/types";
 
 export default async function SupplierInvoicesPage(props: { searchParams: Promise<PageSearchParams> }) {
   const searchParams = await props.searchParams;
@@ -15,13 +15,18 @@ export default async function SupplierInvoicesPage(props: { searchParams: Promis
   // list beside an empty card (unless the user chose Visa som tabell).
   if ((await listPageView("/inkop/leverantorsfakturor", searchParams)) === "list") return <SplitListPage list="/inkop/leverantorsfakturor" />;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
-  const { source, pageSize } = await listRequest("/inkop/leverantorsfakturor", "/api/v1/supplier-invoices", searchParams, ["status"]);
-  const invoices = await apiGet<Paged<SupplierInvoice>>(source, cookieHeader);
+  // stage: the tabs (Att godkänna, Att betala …) and the narrow list's chips.
+  const { source, pageSize } = await listRequest("/inkop/leverantorsfakturor", "/api/v1/supplier-invoices", searchParams, ["stage"]);
+  const [invoices, bank] = await Promise.all([
+    apiGet<Paged<SupplierInvoice>>(source, cookieHeader),
+    // Att betala's Skapa betalfil needs System → Bank filled in.
+    apiGet<BankSettingsView>("/api/v1/bank-settings", cookieHeader).catch(() => null),
+  ]);
 
   return (
     <AppShell>
       <TableView list="/inkop/leverantorsfakturor">
-        <SupplierInvoicesPageClient invoices={invoices} source={source} pageSize={pageSize} />
+        <SupplierInvoicesPageClient invoices={invoices} source={source} pageSize={pageSize} bankMissing={(bank?.missing ?? []).length > 0} />
       </TableView>
     </AppShell>
   );

@@ -10,7 +10,6 @@ import {
   PURCHASE_ORDER_STATUS_PILL,
   SALES_ORDER_REGISTER_STATUSES,
   SALES_ORDER_STATUS_PILL,
-  SUPPLIER_INVOICE_STATUS_PILL,
   type SalesOrderStatus,
 } from "./types";
 import { DELIVERY_RISK_FILTER, DELIVERY_RISK_LABEL } from "./deliveryRisk";
@@ -78,11 +77,6 @@ export const MANUFACTURING_ORDER_FILTER: MultiFilter = {
 export const INVOICE_FILTER: MultiFilter = {
   param: "status",
   options: pills(INVOICE_STATUS_PILL),
-};
-
-export const SUPPLIER_INVOICE_FILTER: MultiFilter = {
-  param: "status",
-  options: pills(SUPPLIER_INVOICE_STATUS_PILL),
 };
 
 export const ARTICLE_TYPE_FILTER: MultiFilter = {

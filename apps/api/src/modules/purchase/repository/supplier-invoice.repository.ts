@@ -41,7 +41,8 @@ import { domesticVatCodeIdSql, loadPostingVatCodes, loadVatCodeBook } from "../.
 // the consuming service does not create a runtime import cycle — same seam
 // as sales' invoice.repository.ts and its CustomerInvoicePoster.
 import type { SupplierInvoicePoster } from "../service/supplier-invoice.service.js";
-import { computeOpenAmounts, computeOpenAmountsSek } from "./open-amounts.js";
+import { computeOpenAmounts, computeOpenAmountsSek, openAmountSql } from "./open-amounts.js";
+import { supplierInvoiceLiveBatch } from "./supplier-invoice-stage.js";
 
 // Internal control-flow signal only — never leaves approve/cancelApproved
 // below. Thrown INSIDE the transaction when the row-locked re-read (or the
@@ -371,6 +372,9 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
         );
       }
       if (query.status) conditions.push(inArray(supplierInvoices.status, query.status));
+      // Betalningsläge: the tabs' filter — the same rule as the column.
+      const live = supplierInvoiceLiveBatch();
+      if (query.stage) conditions.push(inArray(live.stage, query.stage));
       if (query.supplierId) conditions.push(eq(supplierInvoices.supplierId, query.supplierId));
       if (query.articleId) {
         conditions.push(
@@ -404,6 +408,14 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
               WHEN ${supplierInvoices.currency} <> 'SEK' AND ${supplierInvoices.exchangeRateSource} IS NULL THEN NULL
               ELSE ROUND(${supplierInvoices.grossAmount} * ${supplierInvoices.exchangeRate}, 2)
             END`,
+            // Betalningsläge: the stage, the open amount (approved/paid only —
+            // a draft or a cancelled invoice has nothing open), the live
+            // payment file and whether the supplier can be paid by file.
+            paymentStage: live.stage,
+            openAmount: sql<string | null>`CASE WHEN ${supplierInvoices.status} IN ('approved', 'paid') THEN ${openAmountSql} END`,
+            paymentBatchId: live.batch.id,
+            paymentBatchNumber: live.batch.batchNumber,
+            supplierPaymentMethod: suppliers.paymentMethod,
           })
           .from(supplierInvoices)
           .innerJoin(suppliers, eq(suppliers.id, supplierInvoices.supplierId))
@@ -413,6 +425,8 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
           .leftJoin(verifications, eq(verifications.id, supplierInvoices.verificationId))
           .leftJoin(verificationSeries, eq(verificationSeries.id, verifications.seriesId))
           .leftJoin(fiscalYears, eq(fiscalYears.id, verifications.fiscalYearId))
+          .leftJoin(live.item, live.itemJoin)
+          .leftJoin(live.batch, eq(live.batch.id, live.item.batchId))
           .where(where)
           .orderBy(
             ...listSortOrder(
@@ -422,8 +436,12 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
                 invoiceNumber: supplierInvoices.invoiceNumber,
                 supplierName: suppliers.name,
                 invoiceDate: supplierInvoices.invoiceDate,
-                status: supplierInvoices.status,
+                dueDate: supplierInvoices.dueDate,
+                // The column shows the Betalningsläge, so it sorts in the
+                // flow's order.
+                status: live.stageOrder,
                 grossAmount: supplierInvoices.grossAmount,
+                openAmount: sql`CASE WHEN ${supplierInvoices.status} IN ('approved', 'paid') THEN ${openAmountSql} END`,
                 verificationDisplayNumber: [verificationSeries.code, fiscalYears.label, verifications.verificationNumber],
               },
               [desc(supplierInvoices.createdAt)],
@@ -436,13 +454,22 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
           .select({ total: count() })
           .from(supplierInvoices)
           .innerJoin(suppliers, eq(suppliers.id, supplierInvoices.supplierId))
+          .leftJoin(live.item, live.itemJoin)
           .where(where),
       ]);
-      return { rows, total: totalRows[0]!.total };
+      return {
+        rows: rows.map(({ paymentBatchId, paymentBatchNumber, openAmount, ...row }) => ({
+          ...row,
+          openAmount: openAmount === null ? null : Number(openAmount),
+          paymentBatch: paymentBatchId ? { id: paymentBatchId, batchNumber: paymentBatchNumber! } : null,
+        })),
+        total: totalRows[0]!.total,
+      };
     },
 
     // Joined header for the detail GET (supplier + optional PO number).
     async findById(id: string) {
+      const live = supplierInvoiceLiveBatch();
       const [row] = await db
         .select({
           ...getTableColumns(supplierInvoices),
@@ -463,6 +490,11 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
           // Kostnadsställen och projekt on the header.
           costCenter: { id: headerCostCenters.id, code: headerCostCenters.code, name: headerCostCenters.name },
           project: { id: headerProjects.id, code: headerProjects.code, name: headerProjects.name },
+          // Betalningsläge: the card's steps (the list's rule).
+          paymentStage: live.stage,
+          livePaymentBatchId: live.batch.id,
+          livePaymentBatchNumber: live.batch.batchNumber,
+          livePaymentBatchStatus: live.batch.status,
         })
         .from(supplierInvoices)
         .innerJoin(suppliers, eq(suppliers.id, supplierInvoices.supplierId))
@@ -473,6 +505,8 @@ export function createSupplierInvoiceRepository(db: Db | Tx) {
         .leftJoin(verifications, eq(verifications.id, supplierInvoices.verificationId))
         .leftJoin(verificationSeries, eq(verificationSeries.id, verifications.seriesId))
         .leftJoin(fiscalYears, eq(fiscalYears.id, verifications.fiscalYearId))
+        .leftJoin(live.item, live.itemJoin)
+        .leftJoin(live.batch, eq(live.batch.id, live.item.batchId))
         .where(eq(supplierInvoices.id, id));
       return row ?? null;
     },

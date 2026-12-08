@@ -646,9 +646,30 @@ export interface SupplierPriceQuote {
 export const supplierInvoiceStatusSchema = z.enum(["draft", "approved", "paid", "cancelled"]);
 export type SupplierInvoiceStatus = z.infer<typeof supplierInvoiceStatusSchema>;
 
+// Betalningsläge (2026-12-08, användaren: registrera, betala och rapportera
+// betald "känns inte intuitivt"): where the invoice stands on its way to
+// Betald — derived at read time from the status and its live payment-file
+// row (pending = in a draft file, exported = sent to the bank), never stored.
+// THE rule is supplierInvoiceStageSql (purchase/repository/
+// supplier-invoice-stage.ts), read by the list, its filter and the card.
+export const supplierInvoiceStageSchema = z.enum(["draft", "to_pay", "in_batch", "at_bank", "paid", "cancelled"]);
+export type SupplierInvoiceStage = z.infer<typeof supplierInvoiceStageSchema>;
+
 export const listSupplierInvoicesQuerySchema = listQuerySchema.extend({
   status: statusListParam(supplierInvoiceStatusSchema.options),
-  sort: sortParam(["registrationNumber", "invoiceNumber", "supplierName", "invoiceDate", "status", "grossAmount", "verificationDisplayNumber"]),
+  // The list's tabs (Att godkänna, Att betala …): a comma list of stages.
+  stage: statusListParam(supplierInvoiceStageSchema.options),
+  sort: sortParam([
+    "registrationNumber",
+    "invoiceNumber",
+    "supplierName",
+    "invoiceDate",
+    "dueDate",
+    "status",
+    "grossAmount",
+    "openAmount",
+    "verificationDisplayNumber",
+  ]),
   supplierId: z.string().uuid().optional(),
   // Restricts the list to invoices with a row for this article (article card).
   articleId: z.string().uuid().optional(),

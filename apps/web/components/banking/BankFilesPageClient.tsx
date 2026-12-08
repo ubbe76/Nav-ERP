@@ -24,12 +24,16 @@ const COPY = {
     title: "Bankfiler",
     meta: "Debiteringsavier (camt.054) som bekräftar betalfilernas betalningar",
     help: { chapter: "inkop", anchor: "bekrafta-betalningar", label: "Hjälp om bankfiler" },
+    // A new debiteringsavi books its exact matches when it opens
+    // (OutgoingBankFileCard, the user's choice 2026-12-08).
+    openNew: "?bokfor=1",
   },
   credit: {
     base: "/forsaljning/bankfiler",
     title: "Bankfiler",
     meta: "Kreditavier (camt.054) med kundernas inbetalningar",
     help: { chapter: "forsaljning", anchor: "bankfiler-inbetalningar", label: "Hjälp om bankfiler" },
+    openNew: "",
   },
 } as const;
 
@@ -42,7 +46,7 @@ export function BankFilesPageClient({ direction, files, source, pageSize }: { di
   const [error, setError] = useState<string | null>(null);
   // Shown INSTEAD of navigating on. A duplicate upload or one that skipped
   // entries would otherwise lose its explanation on the very next page.
-  const [notice, setNotice] = useState<{ text: string; fileId: string; skippedFrom: BankFileSkippedFrom[]; warnings: string[] } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; href: string; skippedFrom: BankFileSkippedFrom[]; warnings: string[] } | null>(null);
   const [pending, setPending] = useState(false);
 
   async function upload(file: File) {
@@ -65,16 +69,21 @@ export function BankFilesPageClient({ direction, files, source, pageSize }: { di
         warnings = [],
       } = body as { file: BankFileMeta; created: boolean; skippedFrom?: BankFileSkippedFrom[]; warnings?: string[] };
       if (!created) {
-        setNotice({ text: "Filen är redan inläst.", fileId: meta.id, skippedFrom: [], warnings: [] });
+        setNotice({ text: "Filen är redan inläst.", href: `${copy.base}/${meta.id}`, skippedFrom: [], warnings: [] });
         router.refresh();
       } else if (meta.skippedDuplicates > 0) {
         // The file's own warnings (a PDNG entry skipped, a repeated bank
         // reference …) are shown here too — the user does not land on the
         // file's page, where they would otherwise have been read.
-        setNotice({ text: `${meta.skippedDuplicates} poster var redan inlästa och hoppades över.`, fileId: meta.id, skippedFrom, warnings });
+        setNotice({
+          text: `${meta.skippedDuplicates} poster var redan inlästa och hoppades över.`,
+          href: `${copy.base}/${meta.id}${copy.openNew}`,
+          skippedFrom,
+          warnings,
+        });
         router.refresh();
       } else {
-        router.push(`${copy.base}/${meta.id}`);
+        router.push(`${copy.base}/${meta.id}${copy.openNew}`);
       }
     } catch {
       setError("Filen kunde inte laddas upp.");
@@ -122,7 +131,7 @@ export function BankFilesPageClient({ direction, files, source, pageSize }: { di
       {notice && (
         <FormNotice>
           <div>
-            {notice.text} <GatedLink href={`${copy.base}/${notice.fileId}`}>Öppna filen</GatedLink>
+            {notice.text} <GatedLink href={notice.href}>Öppna filen</GatedLink>
           </div>
           {notice.skippedFrom.map((s) => (
             <div key={s.bankFileId}>

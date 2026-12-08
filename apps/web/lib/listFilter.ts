@@ -51,6 +51,16 @@ export function parseFilterValue(filter: MultiFilter, raw: string | null | undef
   return order(filter).filter((v) => wanted.has(v));
 }
 
+// Every value chosen is no filter at all, shown as Alla — Leverantörsfakturor's
+// Alla tab names every stage so its page stays a table (an address without a
+// filter draws the narrow list), and the narrow list gets that saved filter.
+// Not for a filter with hidden finished values or pseudo statuses, where
+// "all" and "none" differ.
+export function chosenOrAll(filter: MultiFilter, chosen: readonly string[]): string[] {
+  if (filter.finished || filter.narrow?.length) return [...chosen];
+  return chosen.length > 0 && filter.options.every((o) => chosen.includes(o.value)) ? [] : [...chosen];
+}
+
 export function toggleFilterValue(filter: MultiFilter, selected: readonly string[], value: string): string[] {
   const next = new Set(selected);
   if (next.has(value)) next.delete(value);

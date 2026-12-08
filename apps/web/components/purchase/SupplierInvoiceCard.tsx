@@ -32,7 +32,6 @@ import {
   type VatCodeView,
 } from "../../lib/vatCodes";
 import {
-  SUPPLIER_INVOICE_STATUS_PILL,
   type Article,
   type Paged,
   type PriceHistoryEntry,
@@ -42,7 +41,10 @@ import {
 } from "../../lib/types";
 import { Card } from "../ui/Card";
 import { Form, FormActions, FormError, FormHint, FormNotice, FormRow, FormStack } from "../ui/Form";
-import buttonStyles from "../ui/Button.module.css";
+import { GatedLink } from "../ui/GatedLink";
+import { StatusStepper } from "../documents/StatusStepper";
+import { supplierInvoiceNextStep, supplierInvoiceSteps } from "../../lib/supplierInvoiceStage";
+import { SupplierPaymentDialog } from "./SupplierPaymentDialog";
 import { AuditTrailSection } from "../system/AuditTrailSection";
 import { PaymentReferenceSection } from "../banking/PaymentReferenceSection";
 import { UnderlagSection } from "../documents/UnderlagSection";
@@ -71,7 +73,6 @@ export function SupplierInvoiceCard({
   // Set by the Ny leverantörsfaktura dialog when the invoice was created but
   // an underlag upload failed.
   const uploadFailed = useSearchParams().get("underlag") === "fel";
-  const pill = SUPPLIER_INVOICE_STATUS_PILL[invoice.status];
   // Header and rows are only editable in Utkast.
   const editable = invoice.status === "draft";
   // Valuta: an invoice in another currency than SEK carries a rate and is
@@ -85,6 +86,7 @@ export function SupplierInvoiceCard({
     : null;
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
   // Godkänn books the STORED draft (webbgranskningen 2026-11-11): a header
   // changed but not saved (moms 250, another momskod, a rate, another
   // supplier) was booked as it was stored, and only Avbryt (an omföring) and
@@ -142,10 +144,28 @@ export function SupplierInvoiceCard({
     }
   }
 
+  // Betalningsläge: where the invoice stands on its way to Betald, and what
+  // to do next — the payment file it is in links to the file.
+  const liveBatch = invoice.livePaymentBatch;
+  const nextStep = supplierInvoiceNextStep(invoice.paymentStage, liveBatch?.batchNumber ?? null);
+
   return (
     <div>
+      <div style={{ marginBottom: 12 }}>
+        <StatusStepper {...supplierInvoiceSteps(invoice.paymentStage, liveBatch?.batchNumber ?? null)} />
+      </div>
+      {nextStep && (
+        <FormHint style={{ marginBottom: 16 }}>
+          {nextStep}
+          {liveBatch && (
+            <>
+              {" "}
+              <GatedLink href={`/inkop/betalfiler/${liveBatch.id}`}>Öppna betalfil {liveBatch.batchNumber}</GatedLink>
+            </>
+          )}
+        </FormHint>
+      )}
       <div style={{ display: "flex", gap: 24, marginBottom: 20, alignItems: "center", flexWrap: "wrap" }}>
-        <StatusPill status={pill.status} label={pill.label} />
         <span>Leverantörens fakturanr: <strong>{invoice.invoiceNumber}</strong></span>
         <span>Fakturadatum: {invoice.invoiceDate}</span>
         {invoice.dueDate && <span>Förfaller: {invoice.dueDate}</span>}
@@ -412,14 +432,13 @@ export function SupplierInvoiceCard({
             {invoice.status === "draft" && headerDirty && <FormHint attached>Ändringarna i fakturahuvudet sparas först.</FormHint>}
             {approveBlocker && <FormHint attached>{approveBlocker}</FormHint>}
             {/* "Betala" no longer exists (B4) — betald is set by registering
-                a payment against the open amount instead. */}
-            {invoice.status === "approved" && invoice.openAmount !== 0 && (
-              <Link
-                href={`/inkop/betalningar?invoice=${invoice.id}`}
-                className={`${buttonStyles.button} ${buttonStyles.primary}`}
-              >
-                Registrera betalning
-              </Link>
+                a payment against the open amount instead: here in a dialog
+                (Betalningsläge, 2026-12-08), not on the Betalningar page.
+                An invoice in a live payment file is reserved for it. */}
+            {invoice.paymentStage === "to_pay" && invoice.openAmount !== 0 && (
+              <Button type="button" variant="primary" disabled={pending} onClick={() => setPaymentOpen(true)}>
+                Registrera betalning…
+              </Button>
             )}
             {(invoice.status === "draft" || invoice.status === "approved") && (
               <Button type="button" variant="danger" disabled={pending} onClick={() => statusAction("cancel")}>
@@ -432,6 +451,19 @@ export function SupplierInvoiceCard({
       </div>
 
       <AuditTrailSection entityType="supplier_invoice" entityId={invoice.registrationNumber} />
+
+      {invoice.paymentStage === "to_pay" && (
+        <SupplierPaymentDialog
+          open={paymentOpen}
+          supplier={{ id: invoice.supplierId, name: invoice.supplierName }}
+          invoiceIds={[invoice.id]}
+          onClose={() => setPaymentOpen(false)}
+          onDone={() => {
+            setPaymentOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

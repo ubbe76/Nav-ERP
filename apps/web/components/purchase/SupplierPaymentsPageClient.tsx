@@ -12,8 +12,8 @@ import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { FormNotice } from "../ui/Form";
-import { SupplierPaymentRegistrationForm } from "./SupplierPaymentRegistrationForm";
-import { currencyLabel, exchangeDifferenceText, SEK } from "../../lib/currency";
+import { registeredPaymentText, SupplierPaymentRegistrationForm } from "./SupplierPaymentRegistrationForm";
+import { currencyLabel, SEK } from "../../lib/currency";
 import { formatMoney } from "../../lib/format";
 import type { AccountOption, Paged, Supplier, SupplierPaymentDetail, SupplierPaymentHeader } from "../../lib/types";
 import shellStyles from "../../components/AppShell.module.css";
@@ -58,13 +58,7 @@ export function SupplierPaymentsPageClient({
 
   function onRegistered(payment: SupplierPaymentDetail) {
     setPanelOpen(false);
-    setRegistered(
-      payment.currency === SEK
-        ? `Betalning ${payment.paymentNumber} registrerades.`
-        : `Betalning ${payment.paymentNumber} registrerades — ${exchangeDifferenceText(payment.exchangeRateDifferenceSek, formatMoney)}${
-            Number(payment.bankFeeSek) > 0 ? `, bankavgift ${formatMoney(payment.bankFeeSek)} kr` : ""
-          }.`
-    );
+    setRegistered(registeredPaymentText(payment));
     router.refresh();
   }
 
