@@ -1159,6 +1159,8 @@ export interface PurchaseOrder extends DocumentTermsFields {
   // a Bekräftat leveransdatum (their own or the order's). Null once the
   // order is Mottagen, Stängd or Avbruten.
   supplierConfirmation?: SupplierConfirmation | null;
+  // Påmind: the latest reminder sent to the supplier (from the e-mail log).
+  lastReminder?: { at: string; kind: "confirmation" | "delivery" } | null;
   note: string | null;
   // "Frakt på vårt konto" — prints our carrier customer number on the PO.
   freightPaidByUs: boolean;
@@ -3903,6 +3905,8 @@ export interface SystemSettings {
   // quantity. null = no limit, 0 (the default) = never past the ordered
   // quantity.
   purchaseOverReceiptPercent: number | null;
+  // Påminnelse till leverantören: the IO list warns above this many at once.
+  purchaseReminderWarnLimit: number;
   // Tillåten överleverans på kundorder (#24): null = no limit, 0 = never.
   salesOverDeliveryPercent: number | null;
   // Automatkontering (B2): standardkonton, always a 4-digit account number —
@@ -4157,6 +4161,9 @@ export type EmailDocumentType =
   | "alert_digest"
   // Kvalitet: an avvikelse's reklamationsrapport.
   | "deviation"
+  // Påminnelse till leverantören, logged against the purchase order.
+  | "purchase_order_confirmation_reminder"
+  | "purchase_order_delivery_reminder"
   | "test";
 export type EmailStatus = "sent" | "failed";
 
@@ -4170,6 +4177,8 @@ export const EMAIL_DOCUMENT_TYPE_LABELS: Record<EmailDocumentType, string> = {
   alert_digest: "Daglig sammanställning",
   deviation: "Avvikelse",
   test: "Testmejl",
+  purchase_order_confirmation_reminder: "Påminnelse om ordererkännande",
+  purchase_order_delivery_reminder: "Påminnelse om leverans",
 };
 
 export const EMAIL_STATUS_PILL: Record<EmailStatus, { status: "running" | "delayed" | "stopped" | "done" | "draft"; label: string }> = {

@@ -34,6 +34,8 @@ function documentHref(entry: EmailLogEntry): string | null {
     case "inquiry":
       return `/inkop/forfragningar/${entry.documentId}`;
     case "purchase_order":
+    case "purchase_order_confirmation_reminder":
+    case "purchase_order_delivery_reminder":
       return `/inkop/ordrar/${entry.documentId}`;
     case "quote":
     case "order_confirmation":

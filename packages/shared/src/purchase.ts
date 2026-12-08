@@ -58,7 +58,7 @@ export const listPurchaseOrdersQuerySchema = listQuerySchema.extend({
   // sort=delivery lists them earliest first (then the order number).
   deliveryTo: z.string().date().optional(),
   // Sortering (sortParam): the list's columns; delivery = Nästa leveransdatum.
-  sort: sortParam(["orderNumber", "supplierName", "status", "currency", "delivery", "supplierConfirmation"]),
+  sort: sortParam(["orderNumber", "supplierName", "status", "currency", "delivery", "supplierConfirmation", "lastReminder"]),
   // Adds openRowCount (rows still short of their ordered quantity) to each
   // row — an extra correlated subquery, so it's opt-in. NOT z.coerce.boolean()
   // — see listUsersQuerySchema's includeDeleted for the "false" string pitfall.

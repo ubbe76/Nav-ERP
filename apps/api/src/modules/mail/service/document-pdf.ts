@@ -12,10 +12,10 @@ import {
 import { code128Width, drawCode128, drawQrCode } from "./pdf-codes.js";
 import { FONT, FONT_BOLD, FONT_ITALIC, registerDocumentFonts } from "./pdf-fonts.js";
 import { DOCUMENT_TEXTS, documentTexts, type DocumentTexts } from "./document-texts.js";
-import { formatNumber } from "./number-format.js";
-// formatNumber lives in its own leaf (no pdfkit) — re-exported for the
-// callers that import it from here.
-export { formatNumber };
+import { formatDecimals, formatNumber, formatQuantity } from "./number-format.js";
+// formatNumber and formatQuantity live in their own leaf (no pdfkit) —
+// re-exported for the callers that import them from here.
+export { formatNumber, formatQuantity };
 import type { SystemService } from "../../system/service/system.service.js";
 import { stockholmDateOf } from "../../system/service/delivery-days.js";
 
@@ -1206,16 +1206,6 @@ function formatTime(value: number): string {
 // 1,4306 as "1,43" — a row the reader could not multiply out). Whole
 // quantities print without decimals as before; any other quantity and every
 // à-pris at least two, at most four. Amounts stay at two (formatNumber).
-function formatDecimals(value: number, min: number, max: number, language: DocumentLanguage): string {
-  return value
-    .toLocaleString(documentTexts(language).locale, { minimumFractionDigits: min, maximumFractionDigits: max })
-    .replace("−", "-");
-}
-
-export function formatQuantity(raw: string | number, language: DocumentLanguage = "sv"): string {
-  const n = Number(raw);
-  return Number.isInteger(n) ? formatDecimals(n, 0, 0, language) : formatDecimals(n, 2, 4, language);
-}
 
 export function formatUnitPrice(value: number, language: DocumentLanguage = "sv"): string {
   return formatDecimals(value, 2, 4, language);

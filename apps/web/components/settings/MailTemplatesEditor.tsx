@@ -47,6 +47,8 @@ const SAMPLE_NUMBER: Record<MailTemplateKind, string> = {
   deviationCustomer: "AV-11",
   deviationSupplier: "AV-12",
   deviationInternal: "AV-13",
+  purchaseOrderConfirmationReminder: "IO-201",
+  purchaseOrderDeliveryReminder: "IO-201",
 };
 function sampleValues(kind: MailTemplateKind): MailTextValues {
   return {

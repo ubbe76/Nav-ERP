@@ -222,7 +222,7 @@ När en legorad har fått ett pris visas knappen **Uppdatera beredningens legopr
 
 ## Inköpsorder
 
-**Inköp → Inköpsorder** listar alla ordrar med sök och statusfilter. Du kan välja flera statusar samtidigt. Stängda, mottagna och avbrutna ordrar visas bara med **Visa avslutade**, se [Lista och kort](/hjalp/komma-igang#lista-och-kort). Statusfiltret har också **Sen**: ordrar som är utkast, skickade, bekräftade eller delvis mottagna där en rad med rest har ett ankomstdatum som har passerat (bekräftat leveransdatum före önskat) — samma urval som aviseringen [Försenade inköpsordrar](/hjalp/aviseringar). **Sen** är ingen egen status utan räknas fram när listan visas. På samma sätt visar **Kommer för sent för behovet** de öppna ordrar där någon rad kommer efter att det den täcker behövs, se [Till — vad raden täcker](#till-vad-raden-tacker). Filtret **Alla ordertyper** kan ställas på **Legoinköp** — ordrar med minst en [lego-rad](#rader-och-statusflode), alltså en rad som köper en operation på en tillverkningsorder — eller **Övriga inköp** (ordrar utan lego-rad). En order som blandar lego-rader och vanliga rader räknas som legoinköp. Kolumnen **Bekräftad av leverantör** visar om leverantören har bekräftat ordern, se [Bekräftat leveransdatum](#bekraftat-leveransdatum). Sökningen träffar ordernumret, leverantören, artiklarna på orderns rader (även orderns leverantörs eget artikelnummer för dem, som står på följesedeln) och [Leverantörens ordernummer](#leverantorens-ordernummer). Exporten till CSV följer filtret. Ikonknappen efter ordernumret öppnar en [Inköpsorderöversikt](/hjalp/komma-igang#orderoversikterna) i en flyttbar panel.
+**Inköp → Inköpsorder** listar alla ordrar med sök och statusfilter. Du kan välja flera statusar samtidigt. Stängda, mottagna och avbrutna ordrar visas bara med **Visa avslutade**, se [Lista och kort](/hjalp/komma-igang#lista-och-kort). Statusfiltret har också **Sen**: ordrar som är utkast, skickade, bekräftade eller delvis mottagna där en rad med rest har ett ankomstdatum som har passerat (bekräftat leveransdatum före önskat) — samma urval som aviseringen [Försenade inköpsordrar](/hjalp/aviseringar). **Sen** är ingen egen status utan räknas fram när listan visas. På samma sätt visar **Kommer för sent för behovet** de öppna ordrar där någon rad kommer efter att det den täcker behövs, se [Till — vad raden täcker](#till-vad-raden-tacker). Filtret **Alla ordertyper** kan ställas på **Legoinköp** — ordrar med minst en [lego-rad](#rader-och-statusflode), alltså en rad som köper en operation på en tillverkningsorder — eller **Övriga inköp** (ordrar utan lego-rad). En order som blandar lego-rader och vanliga rader räknas som legoinköp. Kolumnen **Bekräftad av leverantör** visar om leverantören har bekräftat ordern, se [Bekräftat leveransdatum](#bekraftat-leveransdatum), och **Påmind** när leverantören senast fick en påminnelse och om vad, se [Påminn leverantören](#paminn-leverantoren). Sökningen träffar ordernumret, leverantören, artiklarna på orderns rader (även orderns leverantörs eget artikelnummer för dem, som står på följesedeln) och [Leverantörens ordernummer](#leverantorens-ordernummer). Exporten till CSV följer filtret. Ikonknappen efter ordernumret öppnar en [Inköpsorderöversikt](/hjalp/komma-igang#orderoversikterna) i en flyttbar panel.
 
 ### Skapa
 
@@ -419,6 +419,23 @@ En order som ska läggas hos en annan leverantör behöver inte göras om. Knapp
 Har någon ändrat ordern, kursen eller katalogpriset efter att förhandsvisningen hämtades sparas inget: dialogen visar *Förhandsvisningen gäller inte längre — granska ändringarna igen.* tillsammans med den nya förhandsvisningen.
 
 **Legoinköpsorder.** Tillverkningsorderns legooperation har kvar sin egen leverantör — den styr vart *kommande* legoinköp för operationen föreslås. Ändra den på tillverkningsordern om även de ska gå till den nya leverantören. En förfrågan som ordern skapades från ändras inte.
+
+### Påminn leverantören
+
+När leverantören inte har svarat på en inköpsorder, eller godset dröjer, skickar du en påminnelse med e-post. Det finns två sorters påminnelser:
+
+| Påminnelse om | Gäller | Mejlet |
+|---|---|---|
+| **Ordererkännande** | En **Skickad** order — leverantören har inte bekräftat den | Ber leverantören bekräfta ordern och leveransdatum |
+| **Leverans** | En **Skickad**, **Bekräftad** eller **Delvis mottagen** order med rader kvar att ta emot | Listar raderna som återstår med antal och leveransdatum, och märker de som är försenade |
+
+Inköpsordern bifogas som PDF. Påminnelsen ändrar inte orderns status.
+
+**På inköpsordern:** **Påminn leverantör…** öppnar en dialog där du väljer **Om ordererkännande** eller **Om leverans** (den som inte gäller ordern är avstängd). **Ämne** och **Meddelande** förifylls ur din e-postmall för påminnelsen, se [E-postmallar](/hjalp/komma-igang#e-postmallar), och **Mottagare** är inköpsorderns mottagare; du kan ändra allt och lägga till **Kopia**. I en påminnelse om leverans står `{rader}` kvar i meddelandet — där skriver Nav in raderna som återstår när mejlet skickas, som de står just då, till exempel *- 1002 Plåt 2 mm: 4 st, bekräftat leveransdatum 2026-12-05 (försenad)*. Tar du bort `{rader}` skickas ingen radlista. Efteråt står **Påmind 2026-12-08 · leverans** i orderns huvud, och påminnelsen syns i e-posthistoriken under fliken **Dokument** och som **Påminnelse skickad** i **Historik**.
+
+**Flera på en gång:** i inköpsorderlistan kryssar du i ordrarna — valet står kvar när du bläddrar eller filtrerar — och väljer **Påminn om ordererkännande…** eller **Påminn om leverans…**. Dialogen visar vilka ordrar som påminns och vilka som hoppas över (till exempel en bekräftad order vid påminnelse om ordererkännande). Varje order får ett eget mejl med din e-postmall på leverantörens språk, till orderns mottagare. Är det fler påminnelser än gränsen **Varna vid fler påminnelser än** under [System → Inställningar](/hjalp/system#installningar) (förvalt 10) varnar dialogen, och knappen heter **Skicka 14 påminnelser ändå** — kontrollera urvalet innan du skickar. Påminnelserna skickas en i taget; går någon inte iväg (till exempel för att leverantören saknar e-postadress) visar dialogen vilka och varför, och de andra skickas ändå.
+
+En påminnelse som inte gick iväg finns i [E-postloggen](/hjalp/system#e-postlogg) och kan skickas om därifrån.
 
 ### Manuell statusändring
 

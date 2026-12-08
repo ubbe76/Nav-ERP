@@ -18,6 +18,10 @@ import shellStyles from "../../components/AppShell.module.css";
 import styles from "../../app/inkop/ordrar/page.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { TopbarLink } from "../ui/TopbarLink";
+import { useCan } from "../PermissionsProvider";
+import { formatStockholmDate } from "../../lib/date";
+import { PURCHASE_REMINDER_KIND_LABELS } from "../../lib/purchaseReminder";
+import { PurchaseOrderCheckbox, PurchaseReminderBar, usePurchaseOrderSelection } from "./PurchaseReminderBulk";
 
 // Bekräftad av leverantör: Ja when every row still to come has a Bekräftat
 // leveransdatum (its own or the order's), Delvis when some do, Nej when none
@@ -37,16 +41,22 @@ export function PurchaseOrdersPageClient({ orders, source, pageSize }: { orders:
   const finishedHidden = useFinishedHidden(PURCHASE_ORDER_FILTER);
   const list = useListRows(orders, source);
   const sort = useListSort();
+  // Påminn om … (2026-12-08): ticked orders, kept across pages.
+  const canRemind = useCan()(["inkop"]);
+  const selection = usePurchaseOrderSelection();
   const view = useListColumns([
     // As tight as the contents allow, so the table fits beside the module
     // panel at 1280 px; Leverantör takes the rest. The long heading of
     // Bekräftad av leverantör wraps over its Ja/Delvis/Nej.
+    ...(canRemind ? [{ key: "select", label: "", width: "32px" }] : []),
     { key: "orderNumber", label: "Ordernummer", width: "100px", sortKey: "orderNumber" },
     { key: "supplierName", label: "Leverantör", width: "minmax(140px, 1fr)", sortKey: "supplierName" },
     { key: "status", label: "Status", width: "130px", sortKey: "status" },
     { key: "currency", label: "Valuta", width: "60px", sortKey: "currency" },
     { key: "expectedDeliveryDate", label: "Leveransdatum", width: "110px", sortKey: "delivery" },
     { key: "supplierConfirmation", label: "Bekräftad av leverantör", width: "130px", sortKey: "supplierConfirmation" },
+    // Påmind: the latest reminder sent, date over its kind.
+    { key: "lastReminder", label: "Påmind", width: "90px", sortKey: "lastReminder" },
   ]);
 
   return (
@@ -80,6 +90,8 @@ export function PurchaseOrdersPageClient({ orders, source, pageSize }: { orders:
         {view.chooser}
       </ListToolbar>
 
+      <PurchaseReminderBar selection={selection} visibleIds={new Set(list.rows.map((r) => r.id))} />
+
       <Table<PurchaseOrder>
         columns={view.columns}
         onColumnResize={view.onColumnResize}
@@ -89,6 +101,19 @@ export function PurchaseOrdersPageClient({ orders, source, pageSize }: { orders:
         emptyText={`Inga ordrar matchar sökningen${finishedHidden ? `. ${FINISHED_HIDDEN_HINT}` : ""}`}
         renderCell={(order, key) => {
           switch (key) {
+            case "select":
+              return <PurchaseOrderCheckbox order={order} selection={selection} />;
+            case "lastReminder":
+              return order.lastReminder ? (
+                <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
+                  <span>{formatStockholmDate(order.lastReminder.at)}</span>
+                  <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+                    {PURCHASE_REMINDER_KIND_LABELS[order.lastReminder.kind].toLowerCase()}
+                  </span>
+                </span>
+              ) : (
+                "–"
+              );
             case "orderNumber":
               return (
                 <>

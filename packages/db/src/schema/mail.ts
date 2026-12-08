@@ -1,4 +1,4 @@
-import { boolean, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./auth";
 
@@ -20,6 +20,9 @@ export const emailDocumentTypeEnum = pgEnum("email_document_type", [
   "test",
   "alert_digest",
   "deviation",
+  // Påminnelse till leverantören (0247): against the purchase order's id.
+  "purchase_order_confirmation_reminder",
+  "purchase_order_delivery_reminder",
 ]);
 
 export const emailStatusEnum = pgEnum("email_status", ["sent", "failed"]);
@@ -56,4 +59,8 @@ export const emailLog = pgTable("email_log", {
   status: emailStatusEnum("status").notNull(),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  // A document's mails, newest first: the cards' history and the IO list's
+  // Påmind (the latest reminder per order, read per row) — 0247.
+  index("email_log_document_idx").on(table.documentId, table.createdAt),
+]);

@@ -35,6 +35,7 @@ export * from "./payroll.js";
 export * from "./permissions.js";
 export * from "./planning.js";
 export * from "./purchase.js";
+export * from "./purchase-reminder.js";
 export * from "./sales.js";
 export * from "./customer-change.js";
 export * from "./partner-copy.js";

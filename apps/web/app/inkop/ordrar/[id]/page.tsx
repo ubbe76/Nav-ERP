@@ -94,6 +94,8 @@ export default async function PurchaseOrderDetailPage(props: { params: Promise<{
         <MailSection
           documentLanguage={documentLanguageOf(order.supplierLanguage)}
           emails={emails}
+          // Påminnelser are mails of their own type beside the order's.
+          showDocumentColumn
           defaultTo={defaultTo}
           sendButtons={
             mailable

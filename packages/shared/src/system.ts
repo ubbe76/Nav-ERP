@@ -171,6 +171,9 @@ const systemSettingsFieldsSchema = z.object({
     // quantity. null = no limit; 0 = never past the ordered quantity (the
     // behaviour before the setting existed, and the default when unset).
     purchaseOverReceiptPercent: z.number().min(0).max(1000).nullable().optional(),
+    // Påminnelse till leverantören (2026-12-08): the IO list warns before
+    // sending more reminders than this at once (never a refusal). Default 10.
+    purchaseReminderWarnLimit: z.number().int().min(1).max(1000).optional(),
     // Tillåten överleverans på kundorder (#24): the same for a sales order
     // row's delivery — the default for every customer whose card says
     // Systemets förval. null = no limit; 0 (unset) = never more than ordered.

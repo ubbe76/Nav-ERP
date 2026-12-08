@@ -3,6 +3,7 @@ import {
   MAIL_TEMPLATE_KIND_LABELS,
   MAIL_TEMPLATE_KINDS,
   MAIL_TEMPLATE_LANGUAGES,
+  MAIL_ROWS_PLACEHOLDER,
   mailTemplateSchema,
   renderMailTemplate,
   unknownMailPlaceholders,
@@ -162,6 +163,9 @@ export function createMailTemplatesService(deps: { store: MailTemplateStore; com
         giltig: values.validUntil ?? null,
         leveransdatum: values.deliveryDate ?? null,
         offertnummer: values.quoteNumber ?? null,
+        // Påminnelse om leverans: kept as written — the send fills it with
+        // the rows left to deliver as they then stand (MAIL_ROWS_PLACEHOLDER).
+        rader: MAIL_ROWS_PLACEHOLDER,
       };
       return { subject: renderMailTemplate(template.subject, filled).trim(), body: renderMailTemplate(template.body, filled) };
     },

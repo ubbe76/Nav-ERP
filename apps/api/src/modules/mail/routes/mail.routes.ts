@@ -109,6 +109,22 @@ export async function mailRoutes(
           return await purchaseService.sendInquiryEmail(entry.documentId!, { ...input, cc: entry.cc }, sender);
         case "purchase_order":
           return await purchaseService.sendPurchaseOrderEmail(entry.documentId!, { ...input, cc: entry.cc }, sender);
+        // Påminnelse till leverantören: the logged text (its rows already
+        // written in) against the order as it stands — refused when the
+        // reminder no longer applies (acknowledged, all received).
+        case "purchase_order_confirmation_reminder":
+        case "purchase_order_delivery_reminder":
+          return await purchaseService.sendReminder(
+            entry.documentId!,
+            {
+              kind: entry.documentType === "purchase_order_confirmation_reminder" ? "confirmation" : "delivery",
+              to: entry.recipient,
+              cc: entry.cc,
+              subject: entry.subject,
+              message: entry.message,
+            },
+            sender === null ? null : { id: sender, name: "" }
+          );
         // Visa tilläggspriser is replayed as logged (undefined on old rows ⇒
         // the customer's current setting, as a fresh send would).
         case "quote":

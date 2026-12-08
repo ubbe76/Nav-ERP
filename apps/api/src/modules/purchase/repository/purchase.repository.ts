@@ -3,6 +3,7 @@ import { legoOneOffSql } from "../../manufacturing/repository/lego-one-off.js";
 import { alias } from "drizzle-orm/pg-core";
 import { loadPriceBreaks, replacePriceBreaks } from "./price-breaks.js";
 import { dispatchedQuantitySql } from "./dispatched-quantity.js";
+import { lastReminderAtSql, lastReminderSql } from "./last-reminder.js";
 import { loadSupplierOrderDefaults, resolveOrderDefaults } from "./supplier-order-defaults.js";
 import { changeOrderSupplier, loadSupplierChangeFacts } from "./supplier-change.js";
 import { draftTargetsForSuppliers, lockDraftTargetInTx } from "./supply-drafts.js";
@@ -1221,6 +1222,8 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           carrierName: carriers.name,
           // Projekt (kostnadsställen och projekt) for the card.
           project: { id: projects.id, code: projects.code, name: projects.name },
+          // Påmind: the latest reminder sent (last-reminder.ts), the card's head.
+          lastReminder: lastReminderSql,
         })
         .from(purchaseOrders)
         .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
@@ -1420,6 +1423,8 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
             supplierName: suppliers.name,
             nextDeliveryDate: nextDeliveryDateSql,
             supplierConfirmation: supplierConfirmationSql,
+            // Påmind: the latest reminder sent (last-reminder.ts).
+            lastReminder: lastReminderSql,
             ...(query.withOpenRows ? { openRowCount: openRowCountSql } : {}),
           })
           .from(purchaseOrders)
@@ -1436,6 +1441,7 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
                 delivery: [nextDeliveryDateSql, purchaseOrders.orderNumber],
                 // As the column reads: Ja, Delvis, Nej (not the codes' letters).
                 supplierConfirmation: sql`case ${supplierConfirmationSql} when 'confirmed' then 1 when 'partial' then 2 when 'none' then 3 end`,
+                lastReminder: lastReminderAtSql,
               },
               [desc(purchaseOrders.orderNumber)],
               purchaseOrders.id
