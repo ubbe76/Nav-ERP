@@ -53,6 +53,9 @@ export function SettingsForm({
   const [overDeliveryPercent, setOverDeliveryPercent] = useState(formatPercent(settings.salesOverDeliveryPercent));
   const [overDeliverySaved, setOverDeliverySaved] = useState(false);
   const [overReceiptSaved, setOverReceiptSaved] = useState(false);
+  // Varna vid fler påminnelser än (the IO list's Påminn om …).
+  const [reminderWarnLimit, setReminderWarnLimit] = useState(String(settings.purchaseReminderWarnLimit));
+  const [reminderWarnLimitSaved, setReminderWarnLimitSaved] = useState(false);
   // Rest som förslag i antalsfältet: one box per routine.
   const [restSuggest, setRestSuggest] = useState<Record<RestSuggestKey, boolean>>({
     restSuggestReceipt: settings.restSuggestReceipt,
@@ -185,6 +188,22 @@ export function SettingsForm({
     if (updated) {
       setOverReceiptPercent(formatPercent(updated.purchaseOverReceiptPercent));
       setOverReceiptSaved(true);
+    }
+  }
+
+  async function saveReminderWarnLimit(badInput: boolean) {
+    setReminderWarnLimitSaved(false);
+    const trimmed = reminderWarnLimit.trim();
+    const value = trimmed === "" ? NaN : Number(trimmed);
+    if (badInput || !Number.isInteger(value) || value < 1 || value > 1000) {
+      setError("Varna vid fler påminnelser än måste vara ett heltal 1–1000");
+      return;
+    }
+    if (value === lastSaved.current.purchaseReminderWarnLimit) return;
+    const updated = await save({ purchaseReminderWarnLimit: value });
+    if (updated) {
+      setReminderWarnLimit(String(updated.purchaseReminderWarnLimit));
+      setReminderWarnLimitSaved(true);
     }
   }
 
@@ -669,6 +688,34 @@ export function SettingsForm({
             onBlur={(e) => saveOverReceipt(e.currentTarget.validity.badInput)}
           />
           {overReceiptSaved && <span className={styles.saved}>Sparat</span>}
+        </div>
+      </div>
+      <div className={styles.row}>
+        <div className={styles.texts}>
+          <div className={styles.label}>Varna vid fler påminnelser än</div>
+          <div className={styles.description}>
+            När flera inköpsordrar påminns samtidigt från inköpsorderlistan (Påminn om ordererkännande eller leverans)
+            varnar Nav om fler påminnelser än så här ska skickas. Man kan skicka ändå efter varningen.
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <input
+            type="number"
+            min="1"
+            max={1000}
+            step="1"
+            aria-label="Varna vid fler påminnelser än"
+            className={styles.numberInput}
+            style={{ width: 120 }}
+            value={reminderWarnLimit}
+            disabled={pending}
+            onChange={(e) => {
+              setReminderWarnLimitSaved(false);
+              setReminderWarnLimit(e.target.value);
+            }}
+            onBlur={(e) => saveReminderWarnLimit(e.currentTarget.validity.badInput)}
+          />
+          {reminderWarnLimitSaved && <span className={styles.saved}>Sparat</span>}
         </div>
       </div>
       <div className={styles.row}>

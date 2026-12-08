@@ -14,6 +14,8 @@ export function resendAccessRule(documentType: string): AccessRule {
   switch (documentType) {
     case "inquiry":
     case "purchase_order":
+    case "purchase_order_confirmation_reminder":
+    case "purchase_order_delivery_reminder":
       return ["inkop"];
     case "quote":
     case "order_confirmation":

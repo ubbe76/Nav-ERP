@@ -126,7 +126,7 @@ Rutan **Deltagare** överst i konversationen visar vilka som är med.
 
 ### E-postmallar
 
-När du skickar en offert, orderbekräftelse, faktura, kreditfaktura, betalningspåminnelse, förfrågan, inköpsorder, ett reklamationsbesked, en reklamation till leverantör eller en avvikelserapport förifylls **Ämne** och **Meddelande** ur din mall för dokumenttypen och dokumentets språk. Du kan fortfarande ändra texten i varje utskick. Mallen gäller bara dig — en kollega har sin egen.
+När du skickar en offert, orderbekräftelse, faktura, kreditfaktura, betalningspåminnelse, förfrågan, inköpsorder, en påminnelse om ordererkännande eller leverans till en leverantör, ett reklamationsbesked, en reklamation till leverantör eller en avvikelserapport förifylls **Ämne** och **Meddelande** ur din mall för dokumenttypen och dokumentets språk. Du kan fortfarande ändra texten i varje utskick. Mallen gäller bara dig — en kollega har sin egen.
 
 Utan egen mall används Navs förvalda text, till exempel *Hej! Se bifogad offert OF-1001. Med vänliga hälsningar* och ditt namn på raden efter hälsningen.
 
@@ -145,13 +145,14 @@ Platshållarna skrivs inom klammerparenteser och fylls i när dialogen öppnas:
 | `{avsändare}` | Ditt namn | Alla |
 | `{företag}` | Företagets namn ur **Företagsinformation** | Alla |
 | `{kund}` | Kundens namn | Offert, orderbekräftelse, faktura, kreditfaktura, påminnelse, reklamationsbesked |
-| `{leverantör}` | Leverantörens namn | Förfrågan, inköpsorder, reklamation till leverantör |
-| `{kontakt}` | **Er referens** på dokumentet | Offert, orderbekräftelse, inköpsorder |
+| `{leverantör}` | Leverantörens namn | Förfrågan, inköpsorder, påminnelserna till leverantören, reklamation till leverantör |
+| `{kontakt}` | **Er referens** på dokumentet | Offert, orderbekräftelse, inköpsorder, påminnelserna till leverantören |
 | `{belopp}` | Beloppet med valuta: offertens summa exklusive moms, fakturans och kreditfakturans belopp inklusive moms, påminnelsens belopp kvar att betala | Offert, faktura, kreditfaktura, påminnelse |
 | `{förfallodatum}` | Förfallodatum | Faktura, påminnelse |
 | `{giltig}` | **Giltig t.o.m.** | Offert |
-| `{leveransdatum}` | Leveransdatum | Orderbekräftelse, förfrågan, inköpsorder |
+| `{leveransdatum}` | Leveransdatum | Orderbekräftelse, förfrågan, inköpsorder, påminnelserna till leverantören |
 | `{offertnummer}` | Offerten som ordern kommer från | Orderbekräftelse |
+| `{rader}` | Raderna som återstår att leverera, med antal och leveransdatum — fylls i när mejlet skickas, så i dialogen står `{rader}` kvar | Påminnelse om leverans |
 
 En platshållare som inte finns för dokumenttypen, eller som är felstavad, kan inte sparas — mallen visar vilken det gäller. Saknar dokumentet uppgiften blir platshållaren tom, så skriv till exempel inte *Hej {kontakt}!* om Er referens ofta saknas. Belopp skrivs på dokumentets språk (*12 500,00 kr* på svenska, *12,500.00 SEK* på engelska) och datum som *2026-12-31*.
 

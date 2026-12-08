@@ -21,3 +21,18 @@ export function formatNumber(value: number, decimals = 2, language: DocumentLang
     .toLocaleString(documentTexts(language).locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
     .replace("−", "-");
 }
+
+// min–max decimals on the document's language (the quantity and price
+// columns).
+export function formatDecimals(value: number, min: number, max: number, language: DocumentLanguage): string {
+  return value
+    .toLocaleString(documentTexts(language).locale, { minimumFractionDigits: min, maximumFractionDigits: max })
+    .replace("−", "-");
+}
+
+// Antal: a whole number without decimals, else 2–4 (the columns are
+// numeric(14,4)). Also the purchase reminder's rows (reminder-rows.ts).
+export function formatQuantity(raw: string | number, language: DocumentLanguage = "sv"): string {
+  const n = Number(raw);
+  return Number.isInteger(n) ? formatDecimals(n, 0, 0, language) : formatDecimals(n, 2, 4, language);
+}

@@ -74,7 +74,30 @@ import type { RegisterReferenceReader } from "../../register/service/register.se
 import { RegisterEntryNotFoundError } from "../../register/service/register.service.js";
 import { mailSender, type MailService } from "../../mail/service/mail.service.js";
 import type { DeliveryAddressBlock, DocumentPdfService, PalletCardPdfInput } from "../../mail/service/document-pdf.js";
-import { documentLanguageOf, localized, round2, roundToDecimals, splitLateFilter, type DocumentLanguage } from "@navet/shared";
+import {
+  documentLanguageOf,
+  localized,
+  MAIL_ROWS_PLACEHOLDER,
+  PURCHASE_REMINDER_BLOCKER_TEXTS,
+  PURCHASE_REMINDER_DOCUMENT_TYPES,
+  purchaseReminderBlocker,
+  round2,
+  roundToDecimals,
+  splitLateFilter,
+  type DocumentLanguage,
+  type MailTemplate,
+  type MailTextRequest,
+  type PurchaseReminderBlocker,
+  type SendPurchaseReminderInput,
+} from "@navet/shared";
+import { reminderRowsText, rowsLeftToDeliver } from "./reminder-rows.js";
+
+// Påminnelse till leverantören: the mail module's template renderer
+// (mailTemplatesService.render), injected so the purchase module does not
+// import the mail templates' store.
+export interface PurchaseReminderTextRenderer {
+  render(user: { id: string; name: string }, request: MailTextRequest): Promise<MailTemplate>;
+}
 import { documentTexts } from "../../mail/service/document-texts.js";
 import { mergePdfs } from "../../mail/service/pdf-merge.js";
 import type { ArticleFileReader, ArticleRevisionReader, ArticleUnitReader } from "../../article/service/article.service.js";
@@ -306,6 +329,27 @@ export class PurchaseOrderRecipientMissingError extends Error {
   constructor() {
     super("The supplier has no email address — give a recipient");
     this.name = "PurchaseOrderRecipientMissingError";
+  }
+}
+
+// Påminnelse till leverantören: the order is not one the kind applies to
+// (purchaseReminderBlocker — Ordererkännande needs a Skickad order, Leverans
+// an open one with something left). 409 with `reason`.
+export class PurchaseReminderNotApplicableError extends Error {
+  readonly reason: PurchaseReminderBlocker;
+  constructor(reason: PurchaseReminderBlocker) {
+    super(PURCHASE_REMINDER_BLOCKER_TEXTS[reason]);
+    this.name = "PurchaseReminderNotApplicableError";
+    this.reason = reason;
+  }
+}
+
+// The list's Påminn om … sends without a text and the server fills in the
+// sender's template — impossible without the renderer (a test service).
+export class PurchaseReminderTextUnavailableError extends Error {
+  constructor() {
+    super("Påminnelsens text kunde inte hämtas — skriv ämne och meddelande");
+    this.name = "PurchaseReminderTextUnavailableError";
   }
 }
 
@@ -752,7 +796,11 @@ export function createPurchaseService(
   // Without it the filter finds nothing.
   needLate: PurchaseNeedLateReader | null = null,
   // Inköpsraden i kg: GET /purchase-orders/:id/rows' tradeWeight.
-  tradeWeights: ArticleTradeWeightReader | null = null
+  tradeWeights: ArticleTradeWeightReader | null = null,
+  // Påminnelse till leverantören: the sender's mail template filled in, for
+  // a reminder sent without its own text (the list's Påminn om …). The mail
+  // module's mailTemplatesService.render.
+  mailText: PurchaseReminderTextRenderer | null = null
 ) {
   // Valuta: a new order's rate (SEK per 1 unit) — SEK is always 1 (another
   // explicit rate is a 400), an explicit rate wins, else today's rate from
@@ -2180,6 +2228,70 @@ export function createPurchaseService(
         const sent = await repo.updateStatus(orderId, "sent", ["draft"]);
         if (sent) return sent;
       }
+      return (await repo.findPurchaseOrderById(orderId)) ?? order;
+    },
+
+    // Påminnelse till leverantören (2026-12-08; the user's choices: the mail
+    // text from the sender's template, the purchase order as PDF, and for
+    // Leverans the rows left with their dates): Ordererkännande for a Skickad
+    // order, Leverans for an open order with something left to receive
+    // (purchaseReminderBlocker, the web's copy decides the same). Logged in
+    // email_log under the kind's own type against the order — Påmind is read
+    // from there — and as reminder_sent in the order's history. No status
+    // changes. Without subject and message the sender's template is filled
+    // in here (the list sends several that way); {rader} in a Leverans
+    // message becomes the rows as they stand now.
+    async sendReminder(orderId: string, input: SendPurchaseReminderInput, sender: { id: string; name: string } | null) {
+      const order = await repo.findPurchaseOrderById(orderId);
+      if (!order) throw new PurchaseOrderNotFoundError(orderId);
+      const rows = await repo.listRowsByOrder(orderId);
+      const left = rowsLeftToDeliver(rows);
+      const blocker = purchaseReminderBlocker(input.kind, order.status, left.length);
+      if (blocker) throw new PurchaseReminderNotApplicableError(blocker);
+      const to = input.to ?? (await repo.supplierOrderDefaults(order.supplierId)).purchaseOrderRecipient;
+      if (!to) throw new PurchaseOrderRecipientMissingError();
+      const language = documentLanguageOf(order.supplierLanguage);
+
+      let subject = input.subject;
+      let message = input.message;
+      if (subject === undefined || message === undefined) {
+        if (!mailText || !sender) throw new PurchaseReminderTextUnavailableError();
+        const text = await mailText.render(sender, {
+          kind: input.kind === "confirmation" ? "purchaseOrderConfirmationReminder" : "purchaseOrderDeliveryReminder",
+          language,
+          values: {
+            number: order.orderNumber,
+            supplier: order.supplierName,
+            contact: order.yourReference,
+            deliveryDate: order.confirmedDeliveryDate ?? order.expectedDeliveryDate,
+          },
+        });
+        // A long supplier name must not take the subject past the column.
+        subject = text.subject.slice(0, 255);
+        message = text.body;
+      }
+      if (input.kind === "delivery") {
+        message = message.split(MAIL_ROWS_PLACEHOLDER).join(reminderRowsText(order, rows, language, stockholmToday()));
+      }
+
+      await mail.sendMail({
+        documentType: PURCHASE_REMINDER_DOCUMENT_TYPES[input.kind],
+        documentId: orderId,
+        to,
+        cc: input.cc,
+        subject,
+        message,
+        attachments: [await renderPurchaseOrderPdf(order)],
+        attachDrawings: false,
+        sender: mailSender(sender?.id ?? null, language),
+      });
+      await audit.log({
+        entityType: "purchase_order",
+        entityId: order.orderNumber,
+        action: "reminder_sent",
+        detail: { kind: input.kind, to, ...(input.cc.length > 0 ? { cc: input.cc } : {}) },
+        userId: sender?.id ?? null,
+      });
       return (await repo.findPurchaseOrderById(orderId)) ?? order;
     },
 

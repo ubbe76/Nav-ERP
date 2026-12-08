@@ -593,7 +593,9 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
     { customerCopySource: (id) => salesRepository.customerCopySource(id) },
     { needLatePurchaseOrderIds: () => needLateRef.current!.needLatePurchaseOrderIds() },
     // Inköpsraden i kg: the material module's articleTradeWeight.
-    { tradeWeights: (articleIds, supplierId) => materialService.tradeWeights(articleIds, supplierId) }
+    { tradeWeights: (articleIds, supplierId) => materialService.tradeWeights(articleIds, supplierId) },
+    // Påminnelse till leverantören: the sender's mail template, filled in.
+    mailTemplatesService
   );
   // Leverantörsfaktura (AP) — its own service in the purchase module, coupled
   // to suppliers/POs/number-series. verificationPoster books the L

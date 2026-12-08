@@ -25,6 +25,7 @@ import {
   listPurchaseOrdersQuerySchema,
   listSuppliersQuerySchema,
   sendPurchaseOrderEmailSchema,
+  sendPurchaseReminderSchema,
   sendSupplierDocumentEmailSchema,
   setPurchaseOrderStatusSchema,
   updateArticleSupplierSchema,
@@ -60,6 +61,8 @@ import {
   PurchaseDispatchUndoneError,
   PurchaseOrderNotFoundError,
   PurchaseOrderRecipientMissingError,
+  PurchaseReminderNotApplicableError,
+  PurchaseReminderTextUnavailableError,
   PurchaseOrderRowHasDispatchesError,
   PurchaseOrderRowNotFoundError,
   PurchaseReceiptAlreadyUndoneError,
@@ -658,6 +661,22 @@ export async function purchaseRoutes(app: FastifyInstance, opts: { service: Purc
       if (err instanceof PurchaseOrderNotFoundError) return reply.code(404).send(errorBody(err));
       // No Mottagare sent and the supplier has no address to fall back on.
       if (err instanceof PurchaseOrderRecipientMissingError) return reply.code(400).send(errorBody(err));
+      return inquiryError(err, reply);
+    }
+  });
+
+  // Påminnelse till leverantören (Ordererkännande / Leverans): the card's
+  // dialog sends its own text; the list's Påminn om … sends none and gets the
+  // sender's template.
+  app.post<{ Params: { id: string } }>("/purchase-orders/:id/reminders", async (req, reply) => {
+    const input = sendPurchaseReminderSchema.parse(req.body);
+    try {
+      return await service.sendReminder(req.params.id, input, { id: req.user!.id, name: req.user!.name });
+    } catch (err) {
+      if (err instanceof PurchaseOrderNotFoundError) return reply.code(404).send(errorBody(err));
+      if (err instanceof PurchaseOrderRecipientMissingError) return reply.code(400).send(errorBody(err));
+      if (err instanceof PurchaseReminderNotApplicableError) return reply.code(409).send({ ...errorBody(err), reason: err.reason });
+      if (err instanceof PurchaseReminderTextUnavailableError) return reply.code(409).send(errorBody(err));
       return inquiryError(err, reply);
     }
   });

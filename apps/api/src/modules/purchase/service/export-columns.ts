@@ -6,6 +6,9 @@
 // mirroring the *_STATUS_PILL maps in apps/web/lib/types.ts (there is no
 // server-side equivalent, so the labels are inlined here).
 import type { CsvColumn, SupplierConfirmation, SupplierInvoiceStage } from "@navet/shared";
+import { PURCHASE_REMINDER_KIND_LABELS } from "@navet/shared";
+import { stockholmDateOf } from "../../system/service/delivery-days.js";
+import type { LastPurchaseReminder } from "../repository/last-reminder.js";
 import type {
   inquiries,
   inquiryStatusEnum,
@@ -81,7 +84,14 @@ type PurchaseOrderRow = typeof purchaseOrders.$inferSelect & {
   supplierName: string;
   nextDeliveryDate: string | null;
   supplierConfirmation: SupplierConfirmation | null;
+  lastReminder: LastPurchaseReminder | null;
 };
+
+// Påmind: "2026-12-08 · leverans" — the Stockholm day of the latest reminder.
+function lastReminderText(reminder: LastPurchaseReminder | null): string | null {
+  if (!reminder) return null;
+  return `${stockholmDateOf(new Date(reminder.at))} · ${PURCHASE_REMINDER_KIND_LABELS[reminder.kind].toLowerCase()}`;
+}
 
 export const PURCHASE_ORDER_CSV_COLUMNS: CsvColumn<PurchaseOrderRow>[] = [
   { label: "Ordernummer", value: (r) => r.orderNumber },
@@ -92,6 +102,7 @@ export const PURCHASE_ORDER_CSV_COLUMNS: CsvColumn<PurchaseOrderRow>[] = [
   { label: "Bekräftat leveransdatum", value: (r) => r.confirmedDeliveryDate, format: "date" },
   { label: "Nästa leveransdatum", value: (r) => r.nextDeliveryDate, format: "date" },
   { label: "Bekräftad av leverantör", value: (r) => (r.supplierConfirmation ? SUPPLIER_CONFIRMATION_LABELS[r.supplierConfirmation] : null) },
+  { label: "Påmind", value: (r) => lastReminderText(r.lastReminder) },
   { label: "Leverantörens ordernummer", value: (r) => r.supplierOrderNumber },
   { label: "Er referens", value: (r) => r.yourReference },
   { label: "Vår referens", value: (r) => r.ourReference },

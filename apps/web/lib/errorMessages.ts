@@ -245,6 +245,9 @@ const MESSAGES: Record<string, MessageEntry> = {
   // The server names the currency and day ("Ingen kurs för EUR 2026-10-24 —
   // ange kursen själv").
   "purchase-order-recipient-missing": "Leverantören har ingen e-postadress — ange en mottagare.",
+  // Påminnelse till leverantören: the server's text names the rule.
+  "purchase-reminder-not-applicable": serverMessage("Påminnelsen gäller inte ordern i dess nuvarande status."),
+  "purchase-reminder-text-unavailable": serverMessage("Påminnelsens text kunde inte hämtas — skriv ämne och meddelande."),
   "exchange-rate-unavailable": serverMessage("Ingen kurs hittades — ange kursen själv."),
   "riksbank-unavailable": (err) => {
     const reason = (err.body as { reason?: string } | undefined)?.reason;

@@ -182,6 +182,14 @@ const PURCHASE_OVER_RECEIPT_PERCENT_KEY = "purchase_over_receipt_percent";
 // Tillåten överleverans på kundorder (#24) — same encoding: unset = 0,
 // "" = no limit.
 const SALES_OVER_DELIVERY_PERCENT_KEY = "sales_over_delivery_percent";
+// Påminnelse till leverantören: the IO list's warning limit for reminders
+// sent at once. Unset or unreadable = 10 (the user's choice 2026-12-08).
+const PURCHASE_REMINDER_WARN_LIMIT_KEY = "purchase_reminder_warn_limit";
+export const DEFAULT_PURCHASE_REMINDER_WARN_LIMIT = 10;
+function decodeReminderWarnLimit(raw: string | null): number {
+  const parsed = raw === null ? NaN : Number(raw);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : DEFAULT_PURCHASE_REMINDER_WARN_LIMIT;
+}
 function decodeOverReceiptPercent(raw: string | null): number | null {
   if (raw === null) return 0;
   if (raw === "") return null;
@@ -438,6 +446,7 @@ export function createSystemService(repo: SystemRepository, audit: AuditWriter =
       costingGeneralMarkupPercent: percentSetting(get(COSTING_GENERAL_MARKUP_PERCENT_KEY)),
       costingMaterialMarkupPercent: percentSetting(get(COSTING_MATERIAL_MARKUP_PERCENT_KEY)),
       purchaseOverReceiptPercent: decodeOverReceiptPercent(get(PURCHASE_OVER_RECEIPT_PERCENT_KEY)),
+      purchaseReminderWarnLimit: decodeReminderWarnLimit(get(PURCHASE_REMINDER_WARN_LIMIT_KEY)),
       salesOverDeliveryPercent: decodeOverReceiptPercent(get(SALES_OVER_DELIVERY_PERCENT_KEY)),
       manufacturingMaterialShortage: decodeMaterialShortage(get(MANUFACTURING_MATERIAL_SHORTAGE_KEY)),
       // Rest som förslag i antalsfältet — rest-suggestion-settings.ts owns
@@ -876,6 +885,9 @@ export function createSystemService(repo: SystemRepository, audit: AuditWriter =
             PURCHASE_OVER_RECEIPT_PERCENT_KEY,
             input.purchaseOverReceiptPercent === null ? "" : String(input.purchaseOverReceiptPercent)
           );
+        }
+        if (input.purchaseReminderWarnLimit !== undefined) {
+          await set(PURCHASE_REMINDER_WARN_LIMIT_KEY, String(input.purchaseReminderWarnLimit));
         }
         if (input.salesOverDeliveryPercent !== undefined) {
           await set(

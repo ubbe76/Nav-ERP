@@ -16,6 +16,8 @@ const EMAIL_DOCUMENT_TYPE_LABELS: Record<EmailDocumentType, string> = {
   test: "Testmejl",
   alert_digest: "Daglig sammanställning",
   deviation: "Avvikelse",
+  purchase_order_confirmation_reminder: "Påminnelse om ordererkännande",
+  purchase_order_delivery_reminder: "Påminnelse om leverans",
 };
 
 const EMAIL_STATUS_LABELS: Record<EmailStatus, string> = {

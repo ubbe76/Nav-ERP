@@ -17,6 +17,10 @@ export const emailDocumentTypes = [
   "test",
   "alert_digest",
   "deviation",
+  // Påminnelse till leverantören (2026-12-08): logged against the purchase
+  // order's id, one type per kind so Påmind can be read from the log.
+  "purchase_order_confirmation_reminder",
+  "purchase_order_delivery_reminder",
 ] as const;
 export type EmailDocumentType = (typeof emailDocumentTypes)[number];
 
@@ -56,6 +60,35 @@ export const sendPurchaseOrderEmailSchema = sendSupplierDocumentEmailSchema.exte
   to: z.string().trim().email().max(255).optional(),
 });
 export type SendPurchaseOrderEmailInput = z.infer<typeof sendPurchaseOrderEmailSchema>;
+
+// Påminnelse till leverantören (2026-12-08): om ordererkännande (a Skickad
+// order) or leverans (an open order with rows left to receive). Mottagare
+// omitted = the purchase order's recipient; Ämne and Meddelande omitted (both)
+// = the sender's own template for the kind, filled in by the server — the
+// list's Påminn om … sends that way. {rader} in the message becomes the rows
+// left to deliver.
+export const PURCHASE_REMINDER_KINDS = ["confirmation", "delivery"] as const;
+export type PurchaseReminderKind = (typeof PURCHASE_REMINDER_KINDS)[number];
+export const sendPurchaseReminderSchema = z
+  .object({
+    kind: z.enum(PURCHASE_REMINDER_KINDS),
+    to: z.string().trim().email().max(255).optional(),
+    cc: emailCcSchema,
+    subject: z.string().trim().min(1).max(255).optional(),
+    message: z.string().trim().max(5000).optional(),
+  })
+  // Not strict, like the other sends: the shared send form also posts
+  // attachDrawings (a reminder never attaches drawings).
+  .refine((v) => (v.subject === undefined) === (v.message === undefined), {
+    message: "Ämne och meddelande skickas tillsammans",
+    path: ["message"],
+  });
+export type SendPurchaseReminderInput = z.infer<typeof sendPurchaseReminderSchema>;
+// The e-mail log's type per kind.
+export const PURCHASE_REMINDER_DOCUMENT_TYPES = {
+  confirmation: "purchase_order_confirmation_reminder",
+  delivery: "purchase_order_delivery_reminder",
+} as const satisfies Record<PurchaseReminderKind, EmailDocumentType>;
 
 // Sales orders carry two printable documents: the quote and the order
 // confirmation. Sending the confirmation is what confirms the quote.

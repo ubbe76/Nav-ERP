@@ -15,6 +15,8 @@ export const MAIL_TEMPLATE_KINDS = [
   "deviationCustomer",
   "deviationSupplier",
   "deviationInternal",
+  "purchaseOrderConfirmationReminder",
+  "purchaseOrderDeliveryReminder",
 ] as const;
 export type MailTemplateKind = (typeof MAIL_TEMPLATE_KINDS)[number];
 
@@ -29,6 +31,8 @@ export const MAIL_TEMPLATE_KIND_LABELS: Record<MailTemplateKind, string> = {
   deviationCustomer: "Reklamationsbesked",
   deviationSupplier: "Reklamation till leverantör",
   deviationInternal: "Avvikelserapport",
+  purchaseOrderConfirmationReminder: "Påminnelse om ordererkännande",
+  purchaseOrderDeliveryReminder: "Påminnelse om leverans",
 };
 
 export const MAIL_TEMPLATE_LANGUAGES = ["sv", "en"] as const;
@@ -48,6 +52,7 @@ export const MAIL_PLACEHOLDERS = [
   "giltig",
   "leveransdatum",
   "offertnummer",
+  "rader",
 ] as const;
 export type MailPlaceholder = (typeof MAIL_PLACEHOLDERS)[number];
 
@@ -63,7 +68,12 @@ export const MAIL_PLACEHOLDER_LABELS: Record<MailPlaceholder, string> = {
   giltig: "Offerten gäller t.o.m.",
   leveransdatum: "Leveransdatum",
   offertnummer: "Offertens nummer",
+  rader: "Raderna som återstår att leverera",
 };
+
+// {rader} (Påminnelse om leverans) is filled when the mail is sent, from the
+// order's rows as they then stand — the dialog's text keeps it as written.
+export const MAIL_ROWS_PLACEHOLDER = "{rader}";
 
 // Which placeholders a document type offers, in the order the editor lists
 // them. A template may only use these (unknownMailPlaceholders).
@@ -78,6 +88,8 @@ export const MAIL_TEMPLATE_PLACEHOLDERS: Record<MailTemplateKind, readonly MailP
   deviationCustomer: ["nummer", "avsändare", "företag", "kund"],
   deviationSupplier: ["nummer", "avsändare", "företag", "leverantör"],
   deviationInternal: ["nummer", "avsändare", "företag"],
+  purchaseOrderConfirmationReminder: ["nummer", "avsändare", "företag", "leverantör", "kontakt", "leveransdatum"],
+  purchaseOrderDeliveryReminder: ["nummer", "avsändare", "företag", "leverantör", "kontakt", "leveransdatum", "rader"],
 };
 
 export interface MailTemplate {
@@ -146,6 +158,26 @@ export const DEFAULT_MAIL_TEMPLATES: Record<MailTemplateKind, Record<MailTemplat
   deviationInternal: {
     sv: sv("Avvikelserapport {nummer}", "Se bifogad avvikelserapport {nummer}."),
     en: en("Deviation report {nummer}", "Please find attached deviation report {nummer}."),
+  },
+  purchaseOrderConfirmationReminder: {
+    sv: sv(
+      "Påminnelse: ordererkännande för inköpsorder {nummer}",
+      "Vi har ännu inte fått något ordererkännande för vår inköpsorder {nummer}, som bifogas igen. Kan ni bekräfta ordern och leveransdatum?"
+    ),
+    en: en(
+      "Reminder: order acknowledgement for purchase order {nummer}",
+      "We have not yet received an order acknowledgement for our purchase order {nummer}, attached again. Could you please confirm the order and the delivery date?"
+    ),
+  },
+  purchaseOrderDeliveryReminder: {
+    sv: sv(
+      "Påminnelse: leverans av inköpsorder {nummer}",
+      "Följande rader på vår inköpsorder {nummer} är ännu inte levererade. Kan ni meddela när de levereras?\n\n{rader}"
+    ),
+    en: en(
+      "Reminder: delivery of purchase order {nummer}",
+      "The following rows of our purchase order {nummer} have not yet been delivered. Could you let us know when they will be delivered?\n\n{rader}"
+    ),
   },
 };
 

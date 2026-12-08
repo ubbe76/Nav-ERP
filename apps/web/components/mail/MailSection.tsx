@@ -210,6 +210,40 @@ export function SendEmailModal({
   configurationPrices?: boolean | null;
   onSuccess: () => void;
 }) {
+  return (
+    <Modal open={open} onClose={onClose} title={config.modalTitle}>
+      <SendEmailForm
+        config={config}
+        defaultTo={defaultTo}
+        drawingCount={drawingCount}
+        configurationPrices={configurationPrices}
+        onSuccess={onSuccess}
+        onCancel={onClose}
+      />
+    </Modal>
+  );
+}
+
+// The send dialog's form, also inside other dialogs (Påminn leverantör…,
+// which picks the kind above it). attachmentNote replaces "Dokumentet
+// bifogas som PDF."; the response goes to onSuccess.
+export function SendEmailForm({
+  config,
+  defaultTo,
+  drawingCount,
+  configurationPrices = null,
+  onSuccess,
+  onCancel,
+  attachmentNote = "Dokumentet bifogas som PDF.",
+}: {
+  config: SendButtonConfig;
+  defaultTo: string;
+  drawingCount: number;
+  configurationPrices?: boolean | null;
+  onSuccess: (response: unknown) => void;
+  onCancel: () => void;
+  attachmentNote?: string;
+}) {
   const [to, setTo] = useState(config.to ?? defaultTo);
   const text = useMailText(config.mail);
   const { subject, setSubject, message, setMessage } = text;
@@ -254,7 +288,7 @@ export function SendEmailModal({
     }
     setPending(true);
     try {
-      await apiFetch(config.endpoint, {
+      const response = await apiFetch<unknown>(config.endpoint, {
         method: "POST",
         body: JSON.stringify({
           to,
@@ -266,7 +300,7 @@ export function SendEmailModal({
           ...config.extraBody,
         }),
       });
-      onSuccess();
+      onSuccess(response);
     } catch (err) {
       setError(apiErrorMessage(err, "Mejlet kunde inte skickas"));
     } finally {
@@ -275,7 +309,6 @@ export function SendEmailModal({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={config.modalTitle}>
       <Form onSubmit={handleSubmit}>
         <FormError>{error ?? text.error}</FormError>
 
@@ -334,7 +367,7 @@ export function SendEmailModal({
           />
         </Field>
 
-        <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>Dokumentet bifogas som PDF.</p>
+        <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>{attachmentNote}</p>
         <MailSignatureNote />
 
         {drawingCount > 0 && (
@@ -359,11 +392,10 @@ export function SendEmailModal({
           <Button type="submit" variant="primary" disabled={pending || text.loading}>
             {pending ? "Skickar…" : "Skicka"}
           </Button>
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onCancel}>
             Avbryt
           </Button>
         </FormActions>
       </Form>
-    </Modal>
   );
 }

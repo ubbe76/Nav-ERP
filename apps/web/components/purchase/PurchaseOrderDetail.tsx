@@ -9,6 +9,8 @@ import Link from "next/link";
 import { RowDeviationLink } from "../quality/RowDeviationLink";
 import { newDeviationHref, type NewDeviationParams } from "../../lib/quality";
 import { RowMenu } from "../ui/RowMenu";
+import { PurchaseReminderDialog } from "./PurchaseReminderDialog";
+import { lastReminderText } from "../../lib/purchaseReminderText";
 import { DeliveryAddressForm, formatDeliveryAddress } from "./DeliveryAddressForm";
 import { ChangeSupplierDialog, type SupplierChangePreview } from "./ChangeSupplierDialog";
 import { useCan } from "../PermissionsProvider";
@@ -141,7 +143,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
   // Ångra ändringar in the header: mounts the editor afresh from the order.
   const [headerReset, setHeaderReset] = useState(0);
   const [addRowInitial, setAddRowInitial] = useState<{ article: Article | null; quantity: string }>({ article: null, quantity: "1" });
-  const [modal, setModal] = useState<"deliveryAddress" | "addRow" | "receive" | "changeSupplier" | "confirmRows" | null>(null);
+  const [modal, setModal] = useState<"deliveryAddress" | "addRow" | "receive" | "changeSupplier" | "confirmRows" | "remind" | null>(null);
   // Byt leverantör: what the last change did — the reminder to tell the old
   // supplier and the rows whose price needs a look. Shown until dismissed;
   // not stored (the händelselogg has the change).
@@ -487,6 +489,15 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
           </Button>
         )}
 
+        {/* Påminnelse till leverantören: Ordererkännande (Skickad) or
+            Leverans (open with something left) — the dialog says which.
+            Early in the bar: the last buttons are the first to move into ⋯. */}
+        {(order.status === "sent" || order.status === "confirmed" || order.status === "partially_received") && canInkop && (
+          <Button type="button" variant="secondary" disabled={rowEditOpen} title={rowEditTitle} onClick={() => setModal("remind")}>
+            Påminn leverantör…
+          </Button>
+        )}
+
         {hasLego && rowsEditable && canInkop && (
           <Link href={`/inkop/avsandning?order=${order.id}`} className={`${buttonStyles.button} ${buttonStyles.secondary}`}>
             Avsändning
@@ -555,7 +566,7 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
         pageTitle={pageTitle}
         number={order.orderNumber}
         pill={pill}
-        note={`Rev ${order.revision} · ${order.currency}`}
+        note={`Rev ${order.revision} · ${order.currency}${order.lastReminder ? ` · ${lastReminderText(order.lastReminder)}` : ""}`}
         help={help}
         title={order.supplierName}
         titleHref={`/leverantorer/${order.supplierId}`}
@@ -981,6 +992,18 @@ export function PurchaseOrderDetail({ order, rows, locations, registers, pageTit
           />
         )}
       </Modal>
+
+      <PurchaseReminderDialog
+        open={modal === "remind"}
+        onClose={() => setModal(null)}
+        order={order}
+        rowsLeft={receivable.length}
+        defaultTo={order.defaultRecipient ?? ""}
+        onSent={() => {
+          setModal(null);
+          router.refresh();
+        }}
+      />
 
       <Modal open={modal === "receive"} onClose={() => setModal(null)} title="Ta emot leverans">
         <ReceiveGoodsForm
