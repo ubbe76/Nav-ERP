@@ -148,7 +148,7 @@ export const INKOP_SECTIONS: ModuleNavSection[] = [
       {
         href: "/inkop/leverantorsfakturor",
         title: "Leverantörsfakturor",
-        description: "Registrera och attestera leverantörsfakturor, med valfri matchning mot inköpsorderraden.",
+        description: "Registrera, godkänn och betala leverantörsfakturor — flikarna Att godkänna, Att betala och Väntar på banken.",
       },
       {
         href: "/inkop/fakturainkorg",

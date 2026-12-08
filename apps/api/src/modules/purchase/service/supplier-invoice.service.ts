@@ -416,7 +416,16 @@ export function createSupplierInvoiceService(
         repo.listPaymentBatchesForInvoice(id),
         repo.einvoiceScanIdFor(id),
       ]);
-      const { vatCodeCode, vatCodeName, supplierCountry, supplierCurrency, ...headerFields } = header;
+      const {
+        vatCodeCode,
+        vatCodeName,
+        supplierCountry,
+        supplierCurrency,
+        livePaymentBatchId,
+        livePaymentBatchNumber,
+        livePaymentBatchStatus,
+        ...headerFields
+      } = header;
       // Valuta: the header and rows in SEK at the invoice's rate — what the
       // attest books (documentSekAmounts, the poster's own restmetod). For a
       // SEK invoice the same figures as the document.
@@ -475,6 +484,12 @@ export function createSupplierInvoiceService(
         payments,
         files,
         paymentBatches,
+        // Betalningsläge: the payment file the invoice is in right now
+        // (a draft file, or one exported and waiting for the bank), if any.
+        livePaymentBatch:
+          livePaymentBatchId !== null
+            ? { id: livePaymentBatchId, batchNumber: livePaymentBatchNumber!, status: livePaymentBatchStatus! }
+            : null,
         // E-faktura: the inbox post the invoice was created from, so the
         // card's Underlag can link the original XML (null otherwise).
         einvoiceScanId,

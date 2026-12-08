@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Field";
 import { FormError, FormNotice } from "../ui/Form";
@@ -13,6 +13,7 @@ import { API_URL, apiFetch } from "../../lib/api";
 import { OUTGOING_STATE } from "../../lib/banking";
 import { editOf, withEdit, type StampedEdits } from "../../lib/stampedEdits";
 import { apiErrorMessage } from "../../lib/errorMessages";
+import { notify } from "../../lib/notice";
 import { formatRate } from "../../lib/currency";
 import { formatMoney } from "../../lib/format";
 import type { BankFileDetail, BankItemResult, OutgoingEntryView } from "../../lib/types";
@@ -91,23 +92,53 @@ function OutgoingBankFileBody({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  async function book() {
+  async function book(chosen: OutgoingEntryView[] = chosenEntries) {
     setPending(true);
     setError(null);
     onResults(null);
     try {
       const body = await apiFetch<{ results: BankItemResult[] }>(`/api/v1/bank-files/${file.id}/outgoing/book`, {
         method: "POST",
-        body: JSON.stringify({ entryIds: chosenEntries.map((e) => e.id) }),
+        body: JSON.stringify({ entryIds: chosen.map((e) => e.id) }),
       });
       onResults(body.results);
-      router.refresh();
+      return body.results;
     } catch (err) {
       setError(apiErrorMessage(err, "Bokföringen misslyckades."));
+      return null;
     } finally {
       setPending(false);
+      router.refresh();
     }
   }
+
+  // Betalningsläge (2026-12-08, the user's choice: "Bokför exakta direkt"):
+  // a file just read in under Bankfiler opens with ?bokfor=1, and the
+  // payments that match their payment file exactly (Matchad) are booked at
+  // once — the rest (Beloppet avviker, Retur, Okänd) wait here as before.
+  // The param is dropped first, so going back never books again.
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const autoBooked = useRef(false);
+  useEffect(() => {
+    if (autoBooked.current || searchParams.get("bokfor") !== "1") return;
+    autoBooked.current = true;
+    router.replace(pathname, { scroll: false });
+    const matched = entries.filter((e) => e.state === "matched");
+    if (!writable || matched.length === 0) return;
+    void book(matched).then((results) => {
+      const booked = (results ?? []).filter((r) => r.ok).length;
+      if (booked > 0) {
+        notify({
+          // Neutral: a payment-file row can be a part payment.
+          message: booked === 1 ? "1 betalning ur betalfilen bokfördes." : `${booked} betalningar ur betalfilen bokfördes.`,
+          tone: "success",
+        });
+      }
+    });
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <>
@@ -210,7 +241,7 @@ function OutgoingBankFileBody({
       />
       {writable && (
         <div style={{ marginTop: 16 }}>
-          <Button onClick={book} disabled={pending || chosenEntries.length === 0}>
+          <Button onClick={() => void book()} disabled={pending || chosenEntries.length === 0}>
             Bokför valda
           </Button>
         </div>

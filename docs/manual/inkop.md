@@ -565,6 +565,40 @@ Listan visar en rad per inköpsorder med **Ordernr** (länk till orderkortet), *
 
 **Inköp → Leverantörsfakturor** är leverantörsreskontran — registret över mottagna leverantörsfakturor. Varje faktura får ett eget internt registreringsnummer i **LF**-serien, utöver leverantörens eget fakturanummer. Samma fakturanummer kan återanvändas för olika leverantörer, men inte två gånger för samma leverantör.
 
+### Från faktura till betald
+
+En leverantörsfaktura går igenom fyra steg, och fakturakortet visar dem överst: **Utkast → Godkänd → Betalning → Betald**. Under stegen står vad nästa steg är.
+
+1. **Registrera** fakturan — från [Fakturainkorgen](#fakturainkorg), från [Fakturaunderlag](#fakturaunderlag) eller med **+ Ny leverantörsfaktura**. Den blir ett **Utkast**.
+2. **Godkänn** den på fakturakortet. Då bokförs den och hamnar under fliken **Att betala**.
+3. **Betala** den på ett av två sätt:
+   - **Skapa betalfil** — Nav skriver en betalfil som du laddar upp i internetbanken, se [Betalfiler](#betalfiler). Fakturan står som **I betalfil BO-7** tills filen är exporterad, och sedan som **Skickad till banken**.
+   - **Registrera betalning…** — när fakturan redan är betald i internetbanken.
+4. **Betald** blir fakturan av sig själv: när betalningen registreras, eller — med en betalfil — när bankens debiteringsavi läses in under **Bankfiler** eller med **Bekräfta utförd** på betalfilen, se [Bekräfta betalningar](#bekrafta-betalningar).
+
+### Listan och flikarna
+
+Flikarna ovanför listan visar ett steg i taget:
+
+| Flik | Visar |
+|---|---|
+| **Alla** | Alla fakturor |
+| **Att godkänna** | Utkast som väntar på **Godkänn** |
+| **Att betala** | Godkända fakturor med ett öppet belopp — även de som ligger i en betalfil som inte är exporterad än |
+| **Väntar på banken** | Fakturor i en betalfil som är skickad till banken men inte bekräftad |
+| **Betalda** | Betalda fakturor |
+
+Under flikarna står vad du gör i fliken. Kolumnen **Status** visar var fakturan står: **Utkast**, **Att betala**, **I betalfil BO-7**, **Skickad till banken · BO-7**, **Betald** eller **Avbruten**. **Förfaller** är rött och märkt *förfallen* när datumet har passerat och fakturan inte är betald, och **Öppet** visar vad som återstår att betala (– för utkast och avbrutna fakturor). I den smala listan bredvid fakturakortet väljer du samma lägen med knapparna överst. Exporten (CSV och Excel) har kolumnerna **Betalning**, **Betalfil** och **Öppet belopp**.
+
+### Betala från listan
+
+Under **Att betala** har varje rad en kryssruta. När du kryssar i fakturor visas antalet och summan per valuta, och två knappar:
+
+- **Skapa betalfil** skapar en betalfil av de valda fakturorna och öppnar den, se [Skapa betalfil](#skapa-betalfil). Det går inte med en kreditfaktura (den kvittas med **Registrera betalning…**), med en leverantör som saknar betalningsuppgifter eller innan **System → Bank** är ifyllt — texten under knapparna säger vad som hindrar.
+- **Registrera betalning…** öppnar dialogen **Registrera betalning** med de valda fakturorna ikryssade, för fakturor som redan är betalda i internetbanken. En betalning gäller en leverantör och en valuta, så knappen är avstängd när du har valt fakturor från flera leverantörer eller i flera valutor. Dialogen fungerar som [Registrera betalning](#registrera-betalning) under **Betalningar**, och efteråt visar en notis betalningens UTB-nummer.
+
+En faktura som redan ligger i en betalfil kan inte kryssas i. Samma kryssrutor och knappar finns under [Öppna poster](#oppna-poster).
+
 ### Skapa en faktura
 
 **+ Ny leverantörsfaktura**. I huvudet anges **Leverantör**, **Leverantörens fakturanummer**, **Fakturadatum**, **Förfallodatum**, **Nettobelopp**, **Momskod**, **Momssats**, **Momsbelopp**, **Bruttobelopp** och **Notering**. Beloppen i huvudet matas in från pappersfakturan och är det som gäller — så att frakt och öresavrundning alltid stämmer.
@@ -801,15 +835,15 @@ Leverantörsreskontran håller reda på vilka leverantörsfakturor som fortfaran
 
 ### Öppna poster
 
-**Inköp → Öppna poster** listar varje godkänd leverantörsfaktura som fortfarande har ett öppet belopp: **Faktura** (registreringsnumret i LF-serien, med leverantörens eget fakturanummer under), **Leverantör**, **Förfallodatum** (rött och märkt "förfallen" när datumet har passerat), **Belopp** och **Öppet belopp** — i fakturans valuta (en EUR-faktura visar t.ex. **1 000,00 EUR** med **kurs 11,131** under). Finns en faktura i utländsk valuta på sidan visas även kolumnen **Öppet i SEK**, det öppna beloppets bokförda värde i kronor — det är den kolumnen du summerar, aldrig valutabelopp tillsammans med kronor. Filtrera på leverantör eller kryssa i **Endast förfallna**; sökfältet matchar registreringsnummer, fakturanummer och leverantörsnamn. Klicka på fakturanumret för att öppna fakturakortet. Kolumnen **Betalfil** visar vilken betalfil fakturan ingår i, och kryssrutorna används för att [skapa en betalfil](#skapa-betalfil).
+**Inköp → Öppna poster** listar varje godkänd leverantörsfaktura som fortfarande har ett öppet belopp: **Faktura** (registreringsnumret i LF-serien, med leverantörens eget fakturanummer under), **Leverantör**, **Förfallodatum** (rött och märkt "förfallen" när datumet har passerat), **Belopp** och **Öppet belopp** — i fakturans valuta (en EUR-faktura visar t.ex. **1 000,00 EUR** med **kurs 11,131** under). Finns en faktura i utländsk valuta på sidan visas även kolumnen **Öppet i SEK**, det öppna beloppets bokförda värde i kronor — det är den kolumnen du summerar, aldrig valutabelopp tillsammans med kronor. Filtrera på leverantör eller kryssa i **Endast förfallna**; sökfältet matchar registreringsnummer, fakturanummer och leverantörsnamn. Klicka på fakturanumret för att öppna fakturakortet. Kolumnen **Betalfil** visar vilken betalfil fakturan ingår i. Kryssrutorna och knapparna **Skapa betalfil** och **Registrera betalning…** fungerar som under fliken **Att betala**, se [Betala från listan](#betala-fran-listan).
 
 Förfallodatumet räknas fram ur leverantörens betalningsvillkor om fältet lämnas tomt när fakturan registreras (se [Skapa en faktura](#skapa-en-faktura) ovan) — anges det för hand vinner det alltid, och ändras aldrig i efterhand av sig själv.
 
 ### Registrera betalning
 
-**Inköp → Betalningar** listar alla registrerade betalningar (UTB-nummer, datum, leverantör, belopp i betalningens valuta, konto, verifikat och status; finns en betalning i utländsk valuta på sidan visas även **Draget i SEK**). Knappen **+ Registrera betalning** öppnar registreringsformuläret:
+**Inköp → Betalningar** listar alla registrerade betalningar (UTB-nummer, datum, leverantör, belopp i betalningens valuta, konto, verifikat och status; finns en betalning i utländsk valuta på sidan visas även **Draget i SEK**). Knappen **+ Registrera betalning** öppnar registreringsformuläret. Samma formulär öppnas som dialog med **Registrera betalning…** på fakturakortet, under fliken **Att betala** och under **Öppna poster** — då med leverantören given och fakturorna ikryssade:
 
-1. Välj **Leverantör** — leverantörens öppna poster hämtas in i en tabell nedanför. Till skillnad från kundreskontran finns ingen OCR-sökning här: leverantörsfakturor matchas alltid manuellt mot posterna.
+1. Välj **Leverantör** — leverantörens öppna poster hämtas in i en tabell nedanför. Till skillnad från kundreskontran finns ingen OCR-sökning här: leverantörsfakturor matchas alltid manuellt mot posterna. En faktura som ligger i en betalfil är märkt **I betalfil BO-7** och kan inte kryssas i — den blir betald när banken bekräftar betalfilen.
 2. Kryssa i de fakturor betalningen gäller. Varje ikryssad rad visar leverantörens **Fakturanr**, **Öppet belopp** och ett redigerbart **Belopp**, förifyllt med öppet belopp. En betalning kan inte blanda valutor: har du kryssat i en EUR-faktura är fakturor i andra valutor avstängda (*En betalning kan inte blanda valutor — välj bara fakturor i EUR*). Fältet till höger om beloppet visar direkt vad som händer:
    - **Stänger posten** — beloppet matchar öppet belopp exakt.
    - **Stänger posten · avskrivning X,XX kr** — beloppet ligger inom toleransen (se nedan) men matchar inte exakt; mellanskillnaden bokförs som öres-/kronutjämning och posten stängs ändå.
@@ -840,7 +874,7 @@ Efter **Registrera betalning** visar sidan en notis med resultatet — *Betalnin
 
 En kvittning (**Summa** 0) flyttar inga pengar och tar varken **Belopp i SEK** eller **Bankavgift** — har de kvittade fakturorna olika kurser blir det ändå en kursdifferens, och formuläret visar den. Fakturor i utländsk valuta kan också betalas med en betalfil (se [Utlandsbetalningar](#utlandsbetalningar)); då anger du **Belopp i SEK** och **Bankavgift** per post i **Bekräfta utförd** — eller så hämtas de ur bankens debiteringsavi — och utbetalningen bokförs på samma sätt som här.
 
-Har fakturan betalningar visas de i en egen sektion **Betalningar** på fakturakortet, under raderna: **Datum**, **Betalning** (länk till betalningens UTB-nummer, en makulerad betalning märks **· Makulerad** efter numret), **Belopp**, **Avskrivning** och **Verifikat** (länk för den som har behörighet till Ekonomi, annars bara text — en ren kvittning visar **– (kvittning)** i stället). Så länge fakturan är **Godkänd** med ett öppet belopp skilt från 0 visar kortet knappen **Registrera betalning**, som tar dig till Betalningar med fakturan förvald.
+Har fakturan betalningar visas de i en egen sektion **Betalningar** på fakturakortet, under raderna: **Datum**, **Betalning** (länk till betalningens UTB-nummer, en makulerad betalning märks **· Makulerad** efter numret), **Belopp**, **Avskrivning** och **Verifikat** (länk för den som har behörighet till Ekonomi, annars bara text — en ren kvittning visar **– (kvittning)** i stället). Så länge fakturan står som **Att betala** (godkänd, med ett öppet belopp och inte i en betalfil) visar kortet knappen **Registrera betalning…**, som öppnar dialogen med fakturan ikryssad.
 
 ### Makulera betalning
 
@@ -854,7 +888,7 @@ Förutsättningar: **System → Bank** är ifyllt (administratör), leverantöre
 
 ### Skapa betalfil
 
-Under **Öppna poster** kryssar du i fakturorna och klickar **Skapa betalfil**; raden ovanför tabellen visar summan av de valda posterna per valuta (t.ex. **12 000,00 kr · 3 400,00 EUR**) — kronor och andra valutor läggs aldrig ihop. Kryssrutan är avstängd för kreditfakturor (*Kreditfakturor kvittas under Betalningar*), för leverantörer utan betalningsuppgifter och för fakturor som redan ingår i en betalfil. Fakturor i utländsk valuta och leverantörer med IBAN i andra länder eller utländskt kontonummer kan väljas — se [Utlandsbetalningar](#utlandsbetalningar). Omgången får ett nummer i serien **BO-** och en post per faktura, med beloppet som är öppet (i fakturans valuta) och betalningsdagen satt till förfallodagen (eller idag om fakturan redan har förfallit). Betalfilens sida visar **Belopp** per valuta, och tabellen **Poster** har kolumnen **Typ** — **Inrikes**, **SEPA** eller **Utland**, för en annan valuta än SEK med valutan efter punkt (**Utland · USD**). En faktura i en levande omgång är *reserverad*: den kan inte registreras manuellt under **Betalningar**, inte makuleras och inte få ny betalningsreferens förrän omgången är klar.
+Under **Leverantörsfakturor → Att betala** eller **Öppna poster** kryssar du i fakturorna och klickar **Skapa betalfil**; raden ovanför tabellen visar summan av de valda posterna per valuta (t.ex. **12 000,00 kr · 3 400,00 EUR**) — kronor och andra valutor läggs aldrig ihop. En faktura som redan ingår i en betalfil kan inte kryssas i, och **Skapa betalfil** är avstängd med en förklaring när en kreditfaktura är vald (den kvittas med **Registrera betalning…**) eller en leverantör saknar betalningsuppgifter. Fakturor i utländsk valuta och leverantörer med IBAN i andra länder eller utländskt kontonummer kan väljas — se [Utlandsbetalningar](#utlandsbetalningar). Omgången får ett nummer i serien **BO-** och en post per faktura, med beloppet som är öppet (i fakturans valuta) och betalningsdagen satt till förfallodagen (eller idag om fakturan redan har förfallit). Betalfilens sida visar **Belopp** per valuta, och tabellen **Poster** har kolumnen **Typ** — **Inrikes**, **SEPA** eller **Utland**, för en annan valuta än SEK med valutan efter punkt (**Utland · USD**). En faktura i en levande omgång är *reserverad*: den kan inte registreras manuellt under **Betalningar**, inte makuleras och inte få ny betalningsreferens förrän omgången är klar.
 
 Kolumnen **Referens** visar vad mottagaren får: fakturans **OCR**-nummer eller **Meddelande**, och för en faktura utan betalningsreferens det meddelande Nav skriver i filen (fakturanumret, kortat till bankens gräns för betalsättet). I utkastet kan du **Ändra** belopp (högst det öppna beloppet, för en delbetalning) och betalningsdag, **Ta bort** poster, **Lägg till fakturor** och **Makulera omgång**. **Lägg till fakturor** listar alla betalbara öppna poster och har fältet **Sök** (leverantör, löpnummer eller fakturanummer); det du redan markerat står kvar när du söker. Bara det du ändrar sparas: för en post vars betalningsdag redan har passerat kan du ändra beloppet och låta dagen vara (*Betalningsdagen har passerat och flyttas till idag när filen exporteras.*). Varningar som *Mottagarens namn skickas som "Svets och Montage i Exempelby AB"* visar hur banken kommer att se texten (bankernas teckenmängd saknar t.ex. `&`).
 
@@ -884,7 +918,7 @@ Prova den första filen i bankens testverktyg (Swedbank Validex, SEB Test Bench)
 
 ### Bekräfta betalningar
 
-Banken bekräftar betalningarna i en debiteringsavi (camt.054). Under **Inköp → Bankfiler** väljer du **Läs in bankfil**. Filens sida visar vilket **Konto** avin gäller och varnar om det inte är något av företagets konton under Företagsinformation (IBAN, bankgiro eller plusgiro). Poster som hör till en betalfil visas som **Matchad**, och **Bokför valda** registrerar dem som utbetalningar (serie U) på bankens bokföringsdag. Saknas avin används **Bekräfta utförd** på betalfilen: välj **Betalningsdag** och kryssa i de betalningar som banken har genomfört. Förvalda är de poster vars betalningsdag har kommit (alla väntande om ingen har det), och en varning visas om datumet ligger före betalningsdagen i filen för någon vald post. Poster du bockar ur väntar kvar på banken. Omgången är **Exporterad · 2 av 3 bekräftade** tills varje post är bekräftad, avvisad eller återförd. Då blir den **Bekräftad**.
+Banken bekräftar betalningarna i en debiteringsavi (camt.054). Under **Inköp → Bankfiler** väljer du **Läs in bankfil**. Filens sida visar vilket **Konto** avin gäller och varnar om det inte är något av företagets konton under Företagsinformation (IBAN, bankgiro eller plusgiro). Poster som hör till en betalfil och har exakt betalfilens belopp är **Matchad**, och när du läser in en ny fil bokförs de direkt: de registreras som utbetalningar (serie U) på bankens bokföringsdag, en faktura som därmed är helt betald blir **Betald**, och en notis säger hur många betalningar som bokfördes. Övriga poster — **Beloppet avviker**, **Retur**, **Okänd** — väntar på filens sida, där du kryssar i dem och trycker **Bokför valda** (eller markerar dem **Hanterad utanför Nav**). En post som inte gick att bokföra (t.ex. för att perioden är låst) visar orsaken och kan bokföras med **Bokför valda** när felet är rättat. Saknas avin används **Bekräfta utförd** på betalfilen: välj **Betalningsdag** och kryssa i de betalningar som banken har genomfört. Förvalda är de poster vars betalningsdag har kommit (alla väntande om ingen har det), och en varning visas om datumet ligger före betalningsdagen i filen för någon vald post. Poster du bockar ur väntar kvar på banken. Omgången är **Exporterad · 2 av 3 bekräftade** tills varje post är bekräftad, avvisad eller återförd. Då blir den **Bekräftad**.
 
 **Utlandsbetalningar.** En post i utländsk valuta bokförs i SEK, så den behöver beloppet som banken drog från kontot. I **Bekräfta utförd** visar varje vald post i utländsk valuta fälten **Belopp i SEK (draget från kontot)** och **Bankavgift**. Beloppet förifylls med kursen för **Betalningsdag** × beloppet, men det är kontoutdragets belopp som ska gälla — skriv av det. Avgiften ingår i beloppet och bokförs som bankkostnad. Under fälten visar dialogen vad utbetalningen leder till: **Avräknas mot skulden: 11 131,00 kr (bokfört värde).** och **Kursvinst …** eller **Kursförlust …**, samma uträkning som vid [Utbetalning i utländsk valuta](#utbetalning-i-utlandsk-valuta). **Bekräfta utförd** är avstängd tills varje vald post i utländsk valuta har ett belopp i SEK; poster i SEK bokförs som förut.
 

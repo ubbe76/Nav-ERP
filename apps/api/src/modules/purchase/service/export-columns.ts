@@ -5,7 +5,7 @@
 // are appended at the end. Status enums are exported as their Swedish label,
 // mirroring the *_STATUS_PILL maps in apps/web/lib/types.ts (there is no
 // server-side equivalent, so the labels are inlined here).
-import type { CsvColumn, SupplierConfirmation } from "@navet/shared";
+import type { CsvColumn, SupplierConfirmation, SupplierInvoiceStage } from "@navet/shared";
 import type {
   inquiries,
   inquiryStatusEnum,
@@ -185,6 +185,20 @@ type SupplierInvoiceRow = typeof supplierInvoices.$inferSelect & {
   supplierName: string;
   verificationDisplayNumber: string | null;
   grossSekValue: string | null;
+  paymentStage: SupplierInvoiceStage;
+  openAmount: number | null;
+  paymentBatch: { id: string; batchNumber: string } | null;
+};
+
+// Betalningsläge — the list's Status column (lib/supplierInvoiceStage.ts in
+// the web has the same words).
+const SUPPLIER_INVOICE_STAGE_LABELS: Record<SupplierInvoiceStage, string> = {
+  draft: "Utkast",
+  to_pay: "Att betala",
+  in_batch: "I betalfil",
+  at_bank: "Skickad till banken",
+  paid: "Betald",
+  cancelled: "Avbruten",
 };
 
 export const SUPPLIER_INVOICE_CSV_COLUMNS: CsvColumn<SupplierInvoiceRow>[] = [
@@ -194,8 +208,11 @@ export const SUPPLIER_INVOICE_CSV_COLUMNS: CsvColumn<SupplierInvoiceRow>[] = [
   { label: "Fakturadatum", value: (r) => r.invoiceDate, format: "date" },
   { label: "Förfallodatum", value: (r) => r.dueDate, format: "date" },
   { label: "Status", value: (r) => SUPPLIER_INVOICE_STATUS_LABELS[r.status] },
+  { label: "Betalning", value: (r) => SUPPLIER_INVOICE_STAGE_LABELS[r.paymentStage] },
+  { label: "Betalfil", value: (r) => r.paymentBatch?.batchNumber ?? null },
   { label: "Belopp", value: (r) => r.grossAmount, format: "money" },
   { label: "Varav moms", value: (r) => r.vatAmount, format: "money" },
+  { label: "Öppet belopp", value: (r) => r.openAmount, format: "money" },
   { label: "Valuta", value: (r) => r.currency },
   // Six decimals at most — "number" would cut it at four.
   { label: "Kurs", value: (r) => String(Number(r.exchangeRate)).replace(".", ","), cell: "decimal" },

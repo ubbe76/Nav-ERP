@@ -57,23 +57,40 @@ function accountOptionsWithCurrent(accounts: AccountOption[], current: string): 
 // (what actually left the bank account, prefilled from the rate for the
 // payment date) and Bankavgift, and previews the kursdifferens the API will
 // book — the same arithmetic as the API (lib/currency.ts).
+//
+// Betalningsläge (2026-12-08): the same form in a dialog on the invoice card
+// and under Att betala / Öppna poster — the supplier given (`supplier`, no
+// select) and the ticked invoices preselected (`initialInvoiceIds`).
 export function SupplierPaymentRegistrationForm({
-  suppliers,
+  suppliers = [],
+  supplier,
   accounts,
   defaultBankAccount,
   tolerance,
   initialInvoiceId,
+  initialInvoiceIds,
+  framed = true,
+  onCancel,
   onDone,
 }: {
-  suppliers: Supplier[];
+  suppliers?: Supplier[];
+  // A dialog's given supplier: shown as text instead of the select.
+  supplier?: { id: string; name: string };
   accounts: AccountOption[];
   defaultBankAccount: string;
   tolerance: number;
+  // ?invoice=<id> on Betalningar: the supplier is looked up from the invoice.
   initialInvoiceId?: string;
+  // Ticked from the start (the supplier's open items, with `supplier`).
+  initialInvoiceIds?: string[];
+  // In a Card (the Betalningar page) or bare (a dialog).
+  framed?: boolean;
+  // A dialog's Avbryt.
+  onCancel?: () => void;
   // The registered payment (its kursdifferens is shown by the caller).
   onDone: (payment: SupplierPaymentDetail) => void;
 }) {
-  const [supplierId, setSupplierId] = useState("");
+  const [supplierId, setSupplierId] = useState(supplier?.id ?? "");
   const [rows, setRows] = useState<OpenSupplierInvoiceRow[]>([]);
   const [rowsLoading, setRowsLoading] = useState(false);
   const [includedIds, setIncludedIds] = useState<Set<string>>(new Set());
@@ -88,9 +105,9 @@ export function SupplierPaymentRegistrationForm({
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  // Consumed once the matching invoice shows up in the fetched open items —
+  // Consumed once the matching invoices show up in the fetched open items —
   // same "pending" pattern as InvoicesPageClient's pendingOrderRef.
-  const pendingPreselectRef = useRef<string | null>(initialInvoiceId ?? null);
+  const pendingPreselectRef = useRef<string[]>(initialInvoiceIds ?? (initialInvoiceId ? [initialInvoiceId] : []));
 
   function includeRow(row: OpenSupplierInvoiceRow) {
     setIncludedIds((prev) => new Set(prev).add(row.id));
@@ -102,11 +119,11 @@ export function SupplierPaymentRegistrationForm({
   // be fetched first. Same "resolve then let the supplier-effect load rows"
   // pattern as the AR mirror's own preselect.
   useEffect(() => {
-    if (!initialInvoiceId) return;
+    if (!initialInvoiceId || supplier) return;
     apiFetch<{ supplierId: string }>(`/api/v1/supplier-invoices/${initialInvoiceId}`)
       .then((invoice) => setSupplierId(invoice.supplierId))
       .catch(() => {
-        pendingPreselectRef.current = null;
+        pendingPreselectRef.current = [];
         setError("Kunde inte hämta fakturan att förifylla");
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -127,12 +144,11 @@ export function SupplierPaymentRegistrationForm({
       .then((res) => {
         if (cancelled) return;
         setRows(res.rows);
-        const pending = pendingPreselectRef.current;
-        if (pending) {
-          const row = res.rows.find((r) => r.id === pending);
+        for (const id of pendingPreselectRef.current) {
+          const row = res.rows.find((r) => r.id === id);
           if (row) includeRow(row);
         }
-        pendingPreselectRef.current = null;
+        pendingPreselectRef.current = [];
       })
       .catch(() => {
         if (!cancelled) setRows([]);
@@ -271,30 +287,35 @@ export function SupplierPaymentRegistrationForm({
     }
   }
 
-  return (
-    <Card maxWidth="none" style={{ marginBottom: 20 }}>
+  const form = (
       <Form onSubmit={submit}>
         <FormError>{error}</FormError>
 
-        <FormRow>
-          <Field label="Leverantör" htmlFor="supplierPaymentSupplier">
-            <Select
-              id="supplierPaymentSupplier"
-              value={supplierId}
-              onChange={(e) => {
-                pendingPreselectRef.current = null;
-                setSupplierId(e.target.value);
-              }}
-            >
-              <option value="">— Välj leverantör —</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </FormRow>
+        {supplier ? (
+          <p style={{ margin: 0 }}>
+            Leverantör: <strong>{supplier.name}</strong>
+          </p>
+        ) : (
+          <FormRow>
+            <Field label="Leverantör" htmlFor="supplierPaymentSupplier">
+              <Select
+                id="supplierPaymentSupplier"
+                value={supplierId}
+                onChange={(e) => {
+                  pendingPreselectRef.current = [];
+                  setSupplierId(e.target.value);
+                }}
+              >
+                <option value="">— Välj leverantör —</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </FormRow>
+        )}
 
         {supplierId && rowsLoading && <TableSkeleton label="Hämtar öppna poster…" rows={3} />}
         {supplierId && !rowsLoading && rows.length === 0 && <p>Leverantören har inga öppna poster.</p>}
@@ -316,14 +337,22 @@ export function SupplierPaymentRegistrationForm({
               switch (key) {
                 case "include": {
                   // One payment never mixes currencies: once an invoice is
-                  // ticked, the other currencies cannot be.
+                  // ticked, the other currencies cannot be. An invoice in a
+                  // live payment file is reserved for it (the server refuses
+                  // it too).
                   const otherCurrency = !included && paymentCurrency !== null && row.currency !== paymentCurrency;
+                  const reserved = !included && row.paymentBatch !== null;
+                  const reason = reserved
+                    ? `Ingår i betalfil ${row.paymentBatch!.batchNumber} — den blir betald när banken bekräftar betalfilen`
+                    : otherCurrency
+                      ? `En betalning kan inte blanda valutor — välj bara fakturor i ${paymentCurrency}`
+                      : undefined;
                   return (
-                    <span title={otherCurrency ? `En betalning kan inte blanda valutor — välj bara fakturor i ${paymentCurrency}` : undefined}>
+                    <span title={reason}>
                       <Checkbox
                         aria-label={`Ta med ${row.registrationNumber}`}
                         checked={included}
-                        disabled={otherCurrency}
+                        disabled={otherCurrency || reserved}
                         onChange={() => toggleRow(row)}
                       />
                     </span>
@@ -336,7 +365,14 @@ export function SupplierPaymentRegistrationForm({
                     </Link>
                   );
                 case "invoiceNumber":
-                  return row.invoiceNumber;
+                  return row.paymentBatch ? (
+                    <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
+                      <span>{row.invoiceNumber}</span>
+                      <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>I betalfil {row.paymentBatch.batchNumber}</span>
+                    </span>
+                  ) : (
+                    row.invoiceNumber
+                  );
                 case "dueDate":
                   return row.dueDate ?? "–";
                 case "openAmount":
@@ -487,11 +523,32 @@ export function SupplierPaymentRegistrationForm({
 
         <FormError>{error}</FormError>
         <FormActions>
+          {onCancel && (
+            <Button type="button" variant="secondary" disabled={pending} onClick={onCancel}>
+              Avbryt
+            </Button>
+          )}
           <Button type="submit" variant="primary" disabled={pending}>
             {pending ? "Registrerar…" : "Registrera betalning"}
           </Button>
         </FormActions>
       </Form>
-    </Card>
   );
+  return framed ? (
+    <Card maxWidth="none" style={{ marginBottom: 20 }}>
+      {form}
+    </Card>
+  ) : (
+    form
+  );
+}
+
+// The notice after a registration: for a payment in another currency, its
+// kursdifferens and bank fee too.
+export function registeredPaymentText(payment: SupplierPaymentDetail): string {
+  return payment.currency === SEK
+    ? `Betalning ${payment.paymentNumber} registrerades.`
+    : `Betalning ${payment.paymentNumber} registrerades — ${exchangeDifferenceText(payment.exchangeRateDifferenceSek, formatMoney)}${
+        Number(payment.bankFeeSek) > 0 ? `, bankavgift ${formatMoney(payment.bankFeeSek)} kr` : ""
+      }.`;
 }

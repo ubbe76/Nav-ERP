@@ -10,6 +10,7 @@ import {
 } from "@navet/shared";
 import {
   SHOW_FINISHED_PARAM,
+  chosenOrAll,
   effectiveFilterValue,
   filterParamValue,
   filterSummary,
@@ -30,9 +31,9 @@ import {
   PURCHASE_ORDER_FILTER,
   QUOTE_FILTER,
   SALES_ORDER_FILTER,
-  SUPPLIER_INVOICE_FILTER,
 } from "../../web/lib/statusFilters";
 import { SPLIT_LISTS } from "../../web/components/split/splitLists";
+import { SUPPLIER_INVOICE_STAGE_FILTER } from "../../web/lib/supplierInvoiceStage";
 
 // Flerval i listornas filter (2026-11-21): the narrow list's chips and the
 // table's Status menu choose several values at once, sent as one
@@ -142,7 +143,7 @@ describe("the lists' filters", () => {
     [INQUIRY_FILTER, listInquiriesQuerySchema],
     [MANUFACTURING_ORDER_FILTER, listManufacturingOrdersQuerySchema],
     [INVOICE_FILTER, listInvoicesQuerySchema],
-    [SUPPLIER_INVOICE_FILTER, listSupplierInvoicesQuerySchema],
+    [SUPPLIER_INVOICE_STAGE_FILTER, listSupplierInvoicesQuerySchema],
     [ARTICLE_TYPE_FILTER, listArticlesQuerySchema],
   ] as const;
 
@@ -164,7 +165,8 @@ describe("the lists' filters", () => {
     expect(SPLIT_LISTS["/inkop/forfragningar"]!.filter).toBe(INQUIRY_FILTER);
     expect(SPLIT_LISTS["/tillverkning/ordrar"]!.filter).toBe(MANUFACTURING_ORDER_FILTER);
     expect(SPLIT_LISTS["/forsaljning/fakturor"]!.filter).toBe(INVOICE_FILTER);
-    expect(SPLIT_LISTS["/inkop/leverantorsfakturor"]!.filter).toBe(SUPPLIER_INVOICE_FILTER);
+    // Leverantörsfakturor: the Betalningsläge, the table's tabs' param.
+    expect(SPLIT_LISTS["/inkop/leverantorsfakturor"]!.filter).toBe(SUPPLIER_INVOICE_STAGE_FILTER);
     expect(SPLIT_LISTS["/artiklar/register"]!.filter).toBe(ARTICLE_TYPE_FILTER);
     expect(SPLIT_LISTS["/kunder"]!.filter).toBeUndefined();
     // No Sen on quotes; Halvfabrikat sent only on the TO list.
@@ -172,5 +174,20 @@ describe("the lists' filters", () => {
     expect(MANUFACTURING_ORDER_FILTER.narrow!.map((c) => c.value)).toEqual(["late", "component_late"]);
     // Kommer för sent för behovet only on the IO list.
     expect(PURCHASE_ORDER_FILTER.narrow!.map((c) => c.value)).toEqual(["late", "need_late"]);
+  });
+});
+
+describe("chosenOrAll", () => {
+  // Leverantörsfakturor's Alla tab names every stage (so the page stays a
+  // table); the narrow list shows that saved filter as Alla.
+  it("every value chosen is Alla, where all and none are the same rows", () => {
+    const all = SUPPLIER_INVOICE_STAGE_FILTER.options.map((o) => o.value);
+    expect(chosenOrAll(SUPPLIER_INVOICE_STAGE_FILTER, all)).toEqual([]);
+    expect(chosenOrAll(SUPPLIER_INVOICE_STAGE_FILTER, ["to_pay", "in_batch"])).toEqual(["to_pay", "in_batch"]);
+    expect(chosenOrAll(SUPPLIER_INVOICE_STAGE_FILTER, [])).toEqual([]);
+    // Not where none chosen hides the finished ones, or a pseudo status narrows.
+    const po = PURCHASE_ORDER_FILTER.options.map((o) => o.value);
+    expect(chosenOrAll(PURCHASE_ORDER_FILTER, po)).toEqual(po);
+    expect(chosenOrAll(INVOICE_FILTER, INVOICE_FILTER.options.map((o) => o.value))).toEqual([]);
   });
 });
