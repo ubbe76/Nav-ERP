@@ -1,5 +1,10 @@
 ---
 paths:
+  - "scripts/**"
+  - "docker-compose.yml"
+  - ".env.example"
+  - ".github/workflows/images.yml"
+  - "apps/api/test/install-script.test.ts"
   - "apps/api/src/modules/system/**"
   - "apps/api/src/modules/demo/**"
   - "apps/web/app/system/exempeldata/**"
@@ -162,6 +167,16 @@ Användarens fråga: "Är API-nycklar och liknande som är ifyllda säkra för i
 - **Vid start** krypterar `sealStoredSecrets` i EN transaktion det som fortfarande ligger i klartext (från före 0.8.33, eller en återställd äldre dump) — redan krypterade värden rörs aldrig, inte ens när de inte öppnas, så en felaktig nyckel förstör inget.
 - **Medvetet inte:** nyckelbyte med två nycklar (en ny nyckel = skriv in hemligheterna igen), krypterade OAuth-klienthemligheter (de är redan bcrypt-hashade) och kryptering av `.env` själv.
 - Test: `secret-settings.test.ts` (lådan, nyckelns regler, varje hemlighet genom sin moduls repository, SMTP till transporten, fel nyckel, kryptering vid start, tilläggen, vakten mot en hemlighetsliknande nyckel i `src` som saknas i listan).
+
+## Installationsskriptet och färdigbyggda images (2026-12-09)
+
+Användarens önskan: den som är ny på Linux och Docker ska inte skrämmas bort av installationen. Användarens val: färdigbyggda images (inte bygge på servern).
+
+- **`scripts/installera.sh`** (Ubuntu/Debian och derivat med `UBUNTU_CODENAME`/`ID_LIKE`, amd64/arm64; `curl … | sudo bash`): kontroller → verktyg (curl, git, openssl, iproute2, cron, CA) → Docker ur Dockers apt-förråd (eller bara compose-pluginen till distributionens docker.io) → servicekontot `naverp` i gruppen docker → `git clone --depth 1 --branch <senaste vX.Y.Z>` till `/home/naverp/Nav-ERP` → `.env` ur `.env.example` med slumpade `POSTGRES_PASSWORD`/`JWT_SECRET`/`SECRETS_KEY`, `SETUP_CODE` (API:ts alfabet), `WEB_ORIGIN`, `COOKIE_SECURE=false` (HTTP på LAN), `WEB_PORT`, `NAV_VERSION` → images → `up -d --no-build` → cron 02.30 (`backup-db.sh`) → `/usr/local/bin/nav` → adress, kod och `SECRETS_KEY` att spara. Bara LAN: en publik IPv4 (inte RFC 1918/CGNAT/loopback/link-local) kräver ett uttryckligt ja, `--ja` avbryter då. En befintlig `.env` rörs aldrig (kontrollen före kopieringen; skriptet hänvisar till `nav uppdatera`). Val: `--version`, `--adress`, `--port`, `--ja`; miljö `NAV_REPO_URL`, `NAV_IMAGE_TAG`, `NAV_IMAGES_TAR` (`docker load` före pull — server utan ghcr.io och skriptets eget test).
+- **Fällorna, alla sedda i provet:** `/etc/os-release` definierar `VERSION` (och `NAME` …) — läs den i ett underskal (`eval "$( . /etc/os-release; printf … %q )"`), aldrig `.` i skriptet. **`docker compose pull` avslutar med 0** och bara en varning när en tjänst med `build:` saknar sin image i registret — kontrollera `docker compose config --images api web` + `docker image inspect` (`images_present`, även i `nav.sh`), annars bygger `up` båda samtidigt (3,2 GB). **Första starten migrerar en tom databas** (1–2 min på en liten server) innan API:t svarar: API:ts hälsokontroll har `start_period: 10m` i compose, annars ger `up` upp efter ~50 s och web blir kvar i Created; skriptet startar dessutom om en gång efter att ha väntat in API:t. **Frågorna läser `/dev/tty`** (skriptet självt är stdin vid `curl | bash`; ingen terminal eller `--ja` = förvalet) och `run` ger kommandon `< /dev/null` — apt åt annars upp det användaren skrev i förväg. `runuser` (util-linux), inte `sudo`, för att köra som kontot: en minimal Debian som root saknar sudo.
+- **`scripts/nav.sh`** (länkad som `nav`; byter till checkoutens ägare med `runuser` när den startas som root): `status`, `uppdatera [version]` (säkerhetskopia först, `git fetch --depth 1` av taggen + `checkout`, saknade nycklar ur `.env.example` läggs till tomma, `NAV_VERSION` flyttas, pull eller bygge en image i taget, väntar på hälsan, `image prune`), `säkerhetskopia`, `loggar`, `starta`/`stoppa`/`omstart`, `kod`, `adress`, `version`, `hjälp`. En ändrad spårad fil stoppar uppdateringen.
+- **Images:** `.github/workflows/images.yml` vid varje `v*`-tagg (och för hand på en gren ⇒ grenens namn som tagg): api och web för amd64 och arm64 på egna runners (`ubuntu-24.04`, `ubuntu-24.04-arm`, ingen QEMU), push per digest, sedan flerarkitekturs-taggen `<version>` + `latest` (`latest=auto`, inte för förhandsversioner) på `ghcr.io/<ägare>/nav-erp-{api,web}`. Compose: `image: ghcr.io/ubbe76/nav-erp-…:${NAV_VERSION:-latest}` bredvid `build:` (ett lokalt bygge får samma namn) och `${WEB_PORT:-3000}:3000`. **Releasen:** vänta in arbetsflödet Images efter taggen innan versionen meddelas; första gången ska paketen göras publika på GitHub.
+- **Provet** (2026-12-09, användaren ville inte att det skulle vara krångligt): privilegierade systemd-containrar (`ubuntu:24.04`, `debian:12` + systemd, `--cgroupns=private`, volymer för **både** `/var/lib/docker` och `/var/lib/containerd` — Docker 29 lagrar images i containerd, overlay på overlay vägrar), repot som `file://`-klon med en testtagg och images ur `NAV_IMAGES_TAR`: hel installation, omkörning, `nav status`/`säkerhetskopia`/`uppdatera` (till testtaggen), registrering och inloggning över HTTP i Chromium, publik adress interaktivt (`script` som terminal) och ogiltig port. Skripten granskas med shellcheck (`koalaman/shellcheck`, `-S warning` rent). Test: `install-script.test.ts` (images-namnen, `start_period`, nycklarna i `.env.example`, `.env` orörd, `/dev/tty`, os-release, images-kontrollen, `bash -n`, `nav`s kommandon).
 
 ## Extern backup
 

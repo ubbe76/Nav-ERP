@@ -1,0 +1,137 @@
+name: Images
+
+# Färdigbyggda images för installationsskriptet (scripts/installera.sh) och
+# `nav uppdatera`: vid varje versionstagg (v0.8.42 …) byggs api och web för
+# x86 (amd64) och ARM (arm64) och läggs på ghcr.io som
+#   ghcr.io/<ägare>/nav-erp-api:<version>  och  …:latest
+#   ghcr.io/<ägare>/nav-erp-web:<version>  och  …:latest
+# — samma namn som docker-compose.yml anger (image: …:${NAV_VERSION}).
+#
+# Varje plattform byggs på en egen runner av samma arkitektur (ingen
+# emulering — ett Next-bygge under QEMU tar en evighet), pushas som en digest
+# och slås sedan ihop till en flerarkitekturs-tagg (Dockers mönster
+# "distribute build across multiple runners").
+#
+# Kör för hand (Actions → Images → Run workflow) på en gren för att prova
+# före en release: då får imagen grenens namn som tagg (t.ex. main), aldrig
+# latest.
+#
+# Första gången: kontrollera att paketen nav-erp-api och nav-erp-web är
+# publika (github.com → Packages → Package settings → Change visibility).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build:
+    name: Bygg ${{ matrix.image }} (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, web]
+        platform: [linux/amd64, linux/arm64]
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            pair: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            pair: arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Imagens namn
+        run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/nav-erp-${{ matrix.image }}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.image }}/Dockerfile
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.pair }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.pair }}
+
+      - name: Spara digesten
+        run: |
+          mkdir -p "${{ runner.temp }}/digests"
+          digest="${{ steps.build.outputs.digest }}"
+          touch "${{ runner.temp }}/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.image }}-${{ matrix.pair }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Publicera ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-${{ matrix.image }}-*
+          merge-multiple: true
+
+      - name: Imagens namn
+        run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/nav-erp-${{ matrix.image }}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # v0.8.42 ⇒ 0.8.42 och latest (latest=auto: bara för en tagg utan
+      # förhandsversion); en gren för hand ⇒ grenens namn.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=auto
+          tags: |
+            type=semver,pattern={{version}}
+            type=ref,event=branch
+
+      - name: Skapa flerarkitekturs-taggen
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "${IMAGE}@sha256:%s " *)
+
+      - name: Visa resultatet
+        run: docker buildx imagetools inspect "${IMAGE}:${{ steps.meta.outputs.version }}"

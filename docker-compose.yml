@@ -60,6 +60,12 @@ services:
       retries: 10
 
   api:
+    # Färdigbyggda images (installationsskriptet, 2026-12-09): GitHub Actions
+    # bygger api och web vid varje versionstagg (.github/workflows/images.yml)
+    # och lägger dem på ghcr.io — `docker compose pull` hämtar versionen i
+    # NAV_VERSION. `build:` står kvar: `docker compose build`/`up --build`
+    # bygger från källkoden som förut och ger imagen samma namn.
+    image: ghcr.io/ubbe76/nav-erp-api:${NAV_VERSION:-latest}
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -124,8 +130,15 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      # The first start on an empty database runs every migration before the
+      # server listens — 1–2 minutes on a small server (the installer's test,
+      # 2026-12-09). Within start_period a failed check does not count, so
+      # `docker compose up` waits for it instead of giving up after ~50 s
+      # with web left in Created.
+      start_period: 10m
 
   web:
+    image: ghcr.io/ubbe76/nav-erp-web:${NAV_VERSION:-latest}
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -147,7 +160,9 @@ services:
       # Same as api: server-rendered dates in Swedish time.
       TZ: Europe/Stockholm
     ports:
-      - "3000:3000"
+      # WEB_PORT: porten på servern (installationsskriptet väljer en ledig
+      # om 3000 är upptagen); containern lyssnar alltid på 3000.
+      - "${WEB_PORT:-3000}:3000"
     # Same hardening as api, minus read_only: next start writes its runtime
     # cache under .next/cache (owned by "node" in the image).
     security_opt:

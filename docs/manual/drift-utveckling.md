@@ -16,6 +16,50 @@ Källan till sanning för databasschemat är migrationerna i `packages/db/drizzl
 
 Manualen ligger som markdown i `docs/manual/` (svenska, ett kapitel per fil) och versionshanteras med koden. Den renderas i appen under **Hjälp** (`/hjalp`), och hjälpknapparna (**?**) på rutinsidorna länkar till respektive avsnitt. När en rutin eller inställning ändras uppdateras motsvarande kapitel i samma commit som funktionen.
 
+## Installera på en server
+
+På en server med **Ubuntu** eller **Debian** (x86 eller 64-bitars ARM) installeras Nav med ett enda kommando:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera.sh | sudo bash
+```
+
+Vill du läsa skriptet först laddar du ner det, läser det och kör det sedan med `sudo bash installera.sh`.
+
+Skriptet frågar bara efter adressen som användarna ska öppna Nav på — förvalet är serverns adress i nätverket — och gör sedan resten:
+
+1. Kontrollerar servern: operativsystem, minne (minst 1 GB fritt, gärna 2 GB), disk och att porten är ledig (3000, annars föreslås en annan).
+2. Installerar Docker från Dockers eget paketförråd om det saknas.
+3. Skapar servicekontot `naverp`, som äger programmet, inställningarna och säkerhetskopiorna.
+4. Hämtar den senaste versionen av Nav till `/home/naverp/Nav-ERP`.
+5. Skriver inställningsfilen `.env` med nya slumpade lösenord och nycklar — inget behöver redigeras.
+6. Hämtar det färdigbyggda programmet (omkring 1 GB) och startar Nav. Den första starten skapar databasen och tar några minuter.
+7. Lägger upp en säkerhetskopia av databasen varje natt kl. 02.30 och installerar kommandot `nav`.
+
+När skriptet är klart visar det adressen, **engångskoden** för den första användaren och **krypteringsnyckeln** (`SECRETS_KEY`). Spara nyckeln i en lösenordshanterare utanför servern: den låser upp API-nycklar och lösenord som sparas i Nav, och en återställning på en ny server behöver den. Öppna sedan adressen, skapa den första användaren med engångskoden och följ **Kom igång** på Översikten.
+
+Nav installeras för det lokala nätverket, över vanlig HTTP. Skriptet öppnar ingenting mot internet. Har servern en publik adress varnar skriptet och frågar innan det fortsätter. Fjärråtkomst ordnas hellre med ett privat nät, se guiderna på [naverp.se/guider](https://naverp.se/guider/). Bokföringslagen kräver dessutom en säkerhetskopia på en annan plats än servern, se [Krypterad extern backup](#krypterad-extern-backup-bokforingslagen).
+
+Skriptet går att köra igen: finns Nav redan installerat ändras ingenting, och skriptet hänvisar till `sudo nav uppdatera`. Allt som händer skrivs i `/var/log/nav-installera.log`. Andra system och en installation för hand beskrivs i README:n under *Driftsätta på en annan server*.
+
+## Kommandot nav
+
+En installation som gjorts med skriptet sköts med kommandot `nav`, som körs med `sudo`:
+
+| Kommando | Gör |
+|---|---|
+| `sudo nav status` | Version, adress, tjänsternas läge och senaste säkerhetskopian |
+| `sudo nav uppdatera` | Uppdaterar till senaste versionen — säkerhetskopierar databasen först |
+| `sudo nav uppdatera 0.8.42` | Uppdaterar till, eller går tillbaka till, en viss version |
+| `sudo nav säkerhetskopia` | Tar en säkerhetskopia av databasen nu |
+| `sudo nav loggar` | Visar loggarna (`sudo nav loggar api` bara API:ts); Ctrl+C avslutar |
+| `sudo nav starta`, `stoppa`, `omstart` | Startar, stoppar eller startar om Nav — datan finns kvar |
+| `sudo nav kod` | Engångskoden för den första användaren |
+| `sudo nav adress` | Adressen Nav öppnas på |
+| `sudo nav hjälp` | Alla kommandon |
+
+Vid en uppdatering körs databasens ändringar automatiskt när Nav startar. Gick något fel ligger säkerhetskopian från före uppdateringen i `/home/naverp/backups/nav-erp`.
+
 ## Tester
 
 ```bash

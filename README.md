@@ -245,6 +245,33 @@ tjänsten i `docker-compose.yml` och sparar data i en namngiven volym,
 `erp_postgres_data`, som överlever omstarter). Det enda den nakna servern
 faktiskt behöver är Docker själv.
 
+### Snabbast: installationsskriptet (Ubuntu och Debian)
+
+På Ubuntu eller Debian (x86 eller 64-bitars ARM) gör ett skript hela
+installationen nedan — Docker, servicekontot, `.env` med slumpade hemligheter,
+de färdigbyggda images, säkerhetskopian i cron och kommandot `nav`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera.sh | sudo bash
+```
+
+Skriptet frågar bara efter adressen användarna öppnar Nav på och visar till
+sist adressen, engångskoden och `SECRETS_KEY` att spara. Det installerar för
+det lokala nätverket (`COOKIE_SECURE=false`, vanlig HTTP) och varnar för en
+server med publik adress. Uppdateringar görs sedan med `sudo nav uppdatera`.
+Se [scripts/installera.sh](scripts/installera.sh) och manualens kapitel
+[Drift & utveckling](docs/manual/drift-utveckling.md#installera-på-en-server).
+
+**Färdigbyggda images:** vid varje versionstagg bygger
+[`.github/workflows/images.yml`](.github/workflows/images.yml) `api` och `web`
+för amd64 och arm64 och publicerar dem som `ghcr.io/ubbe76/nav-erp-api` och
+`-web` (`:<version>` och `:latest`). `docker-compose.yml` hämtar versionen i
+`NAV_VERSION` med `docker compose pull`; `docker compose up -d --build` bygger
+som förut från källkoden.
+
+Stegen nedan är samma installation för hand — för andra system, eller om du
+vill se vad som händer.
+
 ### 0. Installera Docker och skapa ett servicekonto
 
 På en färsk Ubuntu/Debian-VPS:
@@ -427,6 +454,15 @@ Att känna till:
   till `127.0.0.1` på samma sätt som på Linux — se [Brandvägg](#4-brandvägg).
 
 ### Uppdatera en befintlig installation
+
+Är Nav installerat med installationsskriptet:
+
+```bash
+sudo nav uppdatera
+```
+
+Det tar en säkerhetskopia, byter till den senaste versionstaggen, hämtar dess
+färdigbyggda images och startar om. En installation för hand uppdateras med:
 
 ```bash
 git pull
