@@ -30,6 +30,10 @@ export const TERMINAL_PIN_STATUS: AccessRule = ["terminal", "personal"];
 // 2026-11-12: "verkstaden och kontoret") — read like a TO, so the terminal's
 // Körplan link works for a terminal-only user. No price data in its answer.
 export const MO_READ: AccessRule = ["office", "terminal", "tillverkningsorder_las"];
+// Rapporteringslogg (every order's reports): the TO card's Rapporteringar
+// read across orders — the verkstadsprofil too, but not the terminal, which
+// only ever needs its own order's.
+export const MO_LOG_READ: AccessRule = ["office", "tillverkningsorder_las"];
 // Artikelöversikten with its drawings, plus the article picker's search.
 export const OVERVIEW_READ: AccessRule = ["office", "artikeloversikt"];
 // Names/numbers only — the shop floor's view of the personnel register.

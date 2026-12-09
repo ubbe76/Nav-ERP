@@ -12,6 +12,7 @@ import type { MOReport } from "../../lib/types";
 import { compressSerialNumbers } from "../../lib/serials";
 import { formatStockholmDateTime } from "../../lib/date";
 import { apiErrorMessage } from "../../lib/errorMessages";
+import { moReportLabel } from "../../lib/moReportLog";
 
 // Rapporteringar on the TO card: every stamp-out, Slutför operation, lego
 // receipt, Slutför order and manual material draw, newest first. Ångra
@@ -22,20 +23,9 @@ function when(iso: string) {
   return formatStockholmDateTime(iso);
 }
 
+// The same label as the Rapporteringslogg (lib/moReportLog.ts).
 function reportLabel(r: MOReport): string {
-  if (r.source === "migration") {
-    if (r.kind === "completion") return "Slutför order (före loggen)";
-    if (r.kind === "material") return "Materialuttag (före loggen)";
-    return "Rapporterat före loggen";
-  }
-  if (r.kind === "completion") return "Slutför order";
-  if (r.kind === "material") return "Materialuttag";
-  if (r.source === "auto_close") return "Automatisk utstämpling";
-  if (r.source === "stamp_correction") return "Rättad stämpling";
-  if (r.source === "manual_report") return "Manuell rapport";
-  if (r.source === "terminal") return "Utstämpling";
-  if (r.source === "purchase_receipt") return `Inleverans ${r.purchaseOrderNumber ?? "IO"}`;
-  return "Slutför operation";
+  return moReportLabel(r);
 }
 
 function quantity(value: string) {

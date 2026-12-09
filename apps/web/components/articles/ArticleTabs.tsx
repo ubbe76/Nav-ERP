@@ -2,6 +2,7 @@
 
 import { useUnsavedGuard } from "../../lib/unsavedGuard";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type {
   Article,
   ArticleGroup,
@@ -67,12 +68,16 @@ export function ArticleTabs({
   articleLocations,
 }: ArticleTabsProps) {
   const tabs = tabsForType(article.type);
-  const [activeTab, setActiveTabState] = useState<string>("Allmänt");
+  // ?flik=beredning opens a tab straight away (Resursens operationer links an
+  // operation to its beredning); an unknown or other type's tab is Allmänt.
+  const requestedTab = useSearchParams().get("flik")?.toLowerCase();
+  const initialTab = tabs.find((tab) => tab.toLowerCase() === requestedTab) ?? "Allmänt";
+  const [activeTab, setActiveTabState] = useState<string>(initialTab);
   // Allmänt, Försäljning and Lager stay mounted (hidden) once opened, so a half-typed form
   // survives a tab switch — before, switching to Lager dropped Allmänt's
   // changes without a word (webbgranskningen 2026-11-11, same as the partner
   // card). Allmänt and Försäljning report unsaved changes; leaving the page asks first.
-  const [openedTabs, setOpenedTabs] = useState<Set<string>>(() => new Set(["Allmänt"]));
+  const [openedTabs, setOpenedTabs] = useState<Set<string>>(() => new Set(["Allmänt", initialTab]));
   const setActiveTab = (tab: string) => {
     setActiveTabState(tab);
     setOpenedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));

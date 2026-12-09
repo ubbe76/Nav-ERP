@@ -16,27 +16,14 @@ import { useCan } from "../PermissionsProvider";
 import { apiFetch } from "../../lib/api";
 import { copiedNotice, copyArticles } from "../../lib/copiedArticles";
 import { apiErrorMessage } from "../../lib/errorMessages";
-import { formatQuantity, formatRunMinutes, formatUnitPrice } from "../../lib/format";
-import { OPERATION_TIME_UNIT_LABELS, minutesPerUnitToSecondsPerUnit, minutesPerUnitToUnitsPerHour, toUnitQuantity } from "../../lib/units";
+import { formatQuantity, formatUnitPrice } from "../../lib/format";
+import { OPERATION_TIME_UNIT_LABELS, toUnitQuantity } from "../../lib/units";
+import { formatRunTime } from "../../lib/runTime";
 import { operationLabel } from "./operation-label";
 import { bomDuplicateText, bomDuplicates } from "../../lib/bomDuplicates";
 import { articleFileHref } from "../../lib/articleFiles";
 import type { ArticleGroup, BomComponent, RoutingOperation, WorkCenter } from "../../lib/types";
 import styles from "./Beredning.module.css";
-
-// Tid/enhet and Cykeltid are always stored/returned in minutes per unit — the
-// per-operation timeUnit is a pure display preference. Guard: 0 (or less) has
-// no meaningful st/h conversion, so it always renders in minutes.
-function formatMinutesPerUnit(minutesText: string, timeUnit: RoutingOperation["timeUnit"]): string {
-  const minutes = Number(minutesText);
-  if (timeUnit === "units_per_hour" && minutes > 0) {
-    return `${minutesPerUnitToUnitsPerHour(minutes).toLocaleString("sv-SE")} st/h`;
-  }
-  if (timeUnit === "seconds_per_unit") {
-    return `${minutesPerUnitToSecondsPerUnit(minutes).toLocaleString("sv-SE", { maximumFractionDigits: 2 })} sek`;
-  }
-  return `${formatRunMinutes(minutes)} min`;
-}
 
 interface BeredningViewProps {
   articleId: string;
@@ -407,7 +394,7 @@ export function BeredningView({
                       // > 0 (0 st/h has no meaning), same rule as the dialog.
                       <span className={styles.timeStack}>
                       <span className={styles.timeCell}>
-                        <span className={styles.timeValue}>{formatMinutesPerUnit(op.runTimePerUnit, op.timeUnit)}</span>
+                        <span className={styles.timeValue}>{formatRunTime(op.runTimePerUnit, op.timeUnit)}</span>
                         <SegmentedToggle
                           size="small"
                           value={op.timeUnit}
@@ -428,7 +415,7 @@ export function BeredningView({
                       </span>
                       {op.cycleTimePerUnit != null && (
                         <span className={styles.cycleTime}>
-                          Cykeltid {formatMinutesPerUnit(op.cycleTimePerUnit, op.timeUnit)}
+                          Cykeltid {formatRunTime(op.cycleTimePerUnit, op.timeUnit)}
                         </span>
                       )}
                       </span>

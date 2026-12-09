@@ -24,7 +24,12 @@ import type {
 } from "@navet/shared";
 import { linkDeviationInTx } from "../../quality/repository/deviation-link-tx.js";
 import { roundUpToMultiple, splitLateFilter, toUnitQuantity } from "@navet/shared";
-import type { ManufacturingMaterialShortage, PalletCardCode } from "@navet/shared";
+import type {
+  ListManufacturingReportsQuery,
+  ListWorkCenterOperationsQuery,
+  ManufacturingMaterialShortage,
+  PalletCardCode,
+} from "@navet/shared";
 import type {
   CreateManufacturingOrderOutcome,
   ManufacturingRepository,
@@ -1362,6 +1367,13 @@ export function createManufacturingService(
       return repo.findWorkCenterById(id);
     },
 
+    // Resursens operationer i beredningen (ordinarie or alternativ resurs).
+    // null = no such resource.
+    async listWorkCenterOperations(id: string, query: ListWorkCenterOperationsQuery) {
+      if (!(await repo.findWorkCenterById(id))) return null;
+      return repo.listWorkCenterOperations(id, query);
+    },
+
     // Terminalens operationslista — see terminal-readiness.ts for the rule.
     // The readiness is computed over ALL operations of each order, so a
     // station filter never hides the previous operation from the rule.
@@ -2084,6 +2096,12 @@ export function createManufacturingService(
 
     async listReports(moId: string) {
       return repo.listReports(moId);
+    },
+
+    // Rapporteringslogg (Tillverkning → Rapporteringslogg): the reports of
+    // every order, filtered and paged like a list.
+    async listReportLog(query: ListManufacturingReportsQuery) {
+      return repo.listReportLog(query);
     },
 
     // A stamp-out with nothing to report — see repo.logTimeOnlyReport.

@@ -2766,6 +2766,35 @@ export interface AccountOption {
 }
 
 // Work center = resurs in the UI.
+// GET /work-centers/:id/routing-operations — Resursens operationer i
+// beredningen: one routing operation the resource is the ordinarie or an
+// alternativ resurs of. Times in minutes (timeUnit is the beredning's
+// display preference); the alternative's own, else the ordinarie's.
+export interface WorkCenterOperation {
+  id: string;
+  role: "ordinary" | "alternative";
+  rank: number | null;
+  articleId: string;
+  articleNumber: string;
+  articleName: string;
+  articleActive: boolean;
+  sequenceNo: number;
+  description: string | null;
+  ordinaryWorkCenterCode: string;
+  ordinaryWorkCenterName: string;
+  setupTime: string;
+  runTimePerUnit: string;
+  setupFromOrdinary: boolean;
+  runFromOrdinary: boolean;
+  cycleTimePerUnit: string | null;
+  timeUnit: "minutes_per_unit" | "seconds_per_unit" | "units_per_hour";
+  costingOnly: boolean;
+  subcontractSupplierName: string | null;
+  setupPrice: string | null;
+  transportPrice: string | null;
+  unitPrice: string | null;
+}
+
 export interface WorkCenter {
   id: string;
   // Resource number: exactly 3 digits, freely chosen — grouping happens via

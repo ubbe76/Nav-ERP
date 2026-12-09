@@ -14,6 +14,7 @@ import shellStyles from "../../components/AppShell.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
 import { TopbarLink } from "../ui/TopbarLink";
+import { RowMenu } from "../ui/RowMenu";
 
 // Legoresurser — subcontract resources: external suppliers performing an
 // operation. Same register pattern as /tillverkning/resurser but without
@@ -62,6 +63,7 @@ export function LegoWorkCentersPageClient({
           { key: "name", label: "Namn", width: "1fr" },
           { key: "supplierId", label: "Standardleverantör", width: "260px" },
           { key: "active", label: "Status", width: "120px" },
+          { key: "id", label: "", width: "max-content", align: "right" },
         ]}
         rows={workCenters}
         renderCell={(workCenter, key) => {
@@ -86,6 +88,10 @@ export function LegoWorkCentersPageClient({
               ) : (
                 <StatusPill status="draft" label="Inaktiv" compact />
               );
+            case "id":
+              // Resursens operationer i beredningen (2026-12-09) — the same
+              // page as an own resource's.
+              return <RowMenu items={[{ label: "Operationer i beredningen", href: `/tillverkning/resurser/${workCenter.id}` }]} />;
             default:
               return null;
           }

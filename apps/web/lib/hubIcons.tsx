@@ -147,6 +147,7 @@ export const HUB_ICONS: Record<string, LucideIcon> = {
   "/tillverkning/rapportera": ClipboardPen,
   "/tillverkning/pagaende": Activity,
   "/tillverkning/tidrapporter": Clock,
+  "/tillverkning/rapporteringslogg": ScrollText,
   "/tillverkning/behovsberakning": ListChecks,
   "/tillverkning/belaggning": Gauge,
   "/tillverkning/dagplan": ListTodo,

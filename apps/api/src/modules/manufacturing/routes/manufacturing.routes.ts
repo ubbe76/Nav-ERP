@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { deviationLinkForbidden } from "../../quality/service/deviation-link-access.js";
 import { DeviationLinkNotAllowedError } from "../../quality/service/deviation-errors.js";
-import { articleCardWrite, canSeePrices, MO_READ, TERMINAL_READ } from "../../auth/middleware/access-rules.js";
+import { articleCardWrite, canSeePrices, MO_LOG_READ, MO_READ, TERMINAL_READ } from "../../auth/middleware/access-rules.js";
 import { requireRole } from "../../auth/middleware/auth.middleware.js";
 import {
   completeManufacturingOrderSchema,
@@ -16,6 +16,8 @@ import {
   createWorkCenterSchema,
   idListQuerySchema,
   listManufacturingOrdersQuerySchema,
+  listManufacturingReportsQuerySchema,
+  listWorkCenterOperationsQuerySchema,
   listWorkCentersQuerySchema,
   palletCardQuerySchema,
   setProductionGroupWorkCentersSchema,
@@ -105,7 +107,7 @@ import {
 import { registerListCsvRoute } from "../../system/routes/csv-export.js";
 import { contentDisposition } from "../../system/service/content-disposition.js";
 import { errorBody } from "../../system/service/error-body.js";
-import { manufacturingOrderExportColumns } from "../service/export-columns.js";
+import { manufacturingOrderExportColumns, manufacturingReportExportColumns, workCenterOperationExportColumns } from "../service/export-columns.js";
 
 // Same cap as the article drawings (app.ts registers fastify-multipart at 20MB).
 const MAX_OPERATION_FILE_BYTES = 20 * 1024 * 1024;
@@ -128,6 +130,23 @@ export async function manufacturingRoutes(app: FastifyInstance, opts: { service:
     const workCenter = await service.getWorkCenter(req.params.id);
     if (!workCenter) return reply.code(404).send({ error: "Work center not found" });
     return workCenter;
+  });
+
+  // Resursens operationer i beredningen — the routing operations the resource
+  // is the ordinarie or an alternativ resurs of (work-center-operations.ts).
+  app.get<{ Params: { id: string } }>("/work-centers/:id/routing-operations", async (req, reply) => {
+    const result = await service.listWorkCenterOperations(req.params.id, listWorkCenterOperationsQuerySchema.parse(req.query));
+    if (!result) return reply.code(404).send(errorBody(new WorkCenterNotFoundError(req.params.id)));
+    return result;
+  });
+
+  registerListCsvRoute(app, {
+    path: "/work-centers/:id/routing-operations/csv",
+    querySchema: listWorkCenterOperationsQuerySchema,
+    filenameBase: "resursens-operationer",
+    columns: workCenterOperationExportColumns,
+    fetch: async (query, req) =>
+      (await service.listWorkCenterOperations((req.params as { id: string }).id, query)) ?? { rows: [], total: 0 },
   });
 
   app.post("/work-centers", async (req, reply) => {
@@ -673,6 +692,19 @@ export async function manufacturingRoutes(app: FastifyInstance, opts: { service:
   // Rapporteringar — the TO card's report log.
   app.get<{ Params: { id: string } }>("/manufacturing-orders/:id/reports", { config: { access: MO_READ } }, async (req) => {
     return service.listReports(req.params.id);
+  });
+
+  // Rapporteringslogg — every order's reports in one list (report-log.ts).
+  app.get("/manufacturing-reports", { config: { access: MO_LOG_READ } }, async (req) => {
+    return service.listReportLog(listManufacturingReportsQuerySchema.parse(req.query));
+  });
+
+  registerListCsvRoute(app, {
+    path: "/manufacturing-reports/csv",
+    querySchema: listManufacturingReportsQuerySchema,
+    filenameBase: "rapporteringslogg",
+    columns: manufacturingReportExportColumns,
+    fetch: (query) => service.listReportLog(query),
   });
 
   // Ångra rapportering removes a stamp's time report too, so it takes the

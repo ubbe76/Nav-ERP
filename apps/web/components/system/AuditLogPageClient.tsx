@@ -5,44 +5,13 @@ import { Table } from "../ui/Table";
 import { ListExportLink, ListFilterSelect, ListToolbar, useListNavigation } from "../ui/ListControls";
 import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
-import { DateInput } from "../ui/DateInput";
-import { Field } from "../ui/Field";
+import { ListDateRange } from "../ui/ListDateRange";
 import { apiFetch } from "../../lib/api";
 import { AUDIT_ENTITY_TYPE_LABELS, auditActionLabel, auditEntityTypeLabel, type AdminUser, type AuditLogEntry, type Paged } from "../../lib/types";
 import shellStyles from "../../components/AppShell.module.css";
 import { HelpLink } from "../ui/HelpLink";
 import { AuditDetail } from "./AuditDetail";
 import { formatStockholmDateTime } from "../../lib/date";
-
-// Date-range filter — two DateInputs bound to the ?from=&to=
-// query params (same useListNavigation the URL-driven list pages already
-// use for search/filter/page), rather than ListFilterSelect (that's a
-// dropdown, not a range).
-function DateRangeFilter() {
-  const { params, setFilter } = useListNavigation();
-  return (
-    <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-      <Field label="Från" htmlFor="auditFrom">
-        <DateInput
-          id="auditFrom"
-          size="sm"
-          live={false}
-          value={params.get("from") ?? ""}
-          onValueChange={(value) => setFilter("from", value || null)}
-        />
-      </Field>
-      <Field label="Till" htmlFor="auditTo">
-        <DateInput
-          id="auditTo"
-          size="sm"
-          live={false}
-          value={params.get("to") ?? ""}
-          onValueChange={(value) => setFilter("to", value || null)}
-        />
-      </Field>
-    </div>
-  );
-}
 
 // Bound to ?userId= the same way — a select, but the options come from a
 // client-side fetch of the user register rather than a fixed enum.
@@ -98,7 +67,7 @@ export function AuditLogPageClient({ log, source, pageSize }: { log: Paged<Audit
           options={Object.entries(AUDIT_ENTITY_TYPE_LABELS).map(([value, label]) => ({ value, label }))}
         />
         <UserFilter />
-        <DateRangeFilter />
+        <ListDateRange idPrefix="audit" />
         <ListExportLink endpoint="/api/v1/audit-log/csv" />
         {view.chooser}
       </ListToolbar>
