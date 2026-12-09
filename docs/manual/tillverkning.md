@@ -35,6 +35,17 @@ Varje rad visar **Artikel** (med benämningen under och **Inaktiv** för en inak
 
 Sök på artikelnummer, benämning eller operationens beskrivning. Filtrera med **Ordinarie och alternativ** och **Bara aktiva artiklar**. **Exportera** ger listan som CSV eller Excel, med tiderna i minuter. Klicka på en rad för att öppna artikeln på fliken **Beredning**, där operationen ändras.
 
+#### Byt resurs
+
+Ska operationer flyttas till en annan resurs, till exempel när en maskin byts ut, markerar du raderna med kryssrutorna och väljer **Byt resurs…**. Kryssrutan i rubriken markerar raderna som listan visar. Har listan fler operationer än den visar finns också **Välj alla** bredvid knappen, som markerar alla operationer som sökningen och filtren ger (högst 1 000 åt gången). Välj **Ny resurs** och klicka **Byt resurs**. Knappen finns för den som får ändra beredningen, alltså behörigheten Artiklar eller Tillverkning.
+
+- Där resursen är **Ordinarie** får operationen den nya resursen. Där den är **Alternativ** tar den nya resursen alternativets plats, med samma nummer och samma egna tider. Operationens tider står kvar.
+- En maskin eller personal byts mot en annan aktiv maskin eller personal, och en legoresurs mot en annan aktiv legoresurs. Ska en egen operation bli legoarbete, eller tvärtom, ändrar du operationen på artikelkortet.
+- För en legooperation byts leverantören till den nya legoresursens leverantör om operationen hade samma leverantör som den gamla legoresursen. En leverantör som valts för just operationen står kvar. **Ställpris**, **Transportkostnad** och **Styckpris** ändras inte — se över dem efter bytet.
+- Finns den nya resursen redan på operationen, som ordinarie eller alternativ, går operationen inte att byta här. Dialogen listar sådana operationer med orsaken, och **Byt de övriga** flyttar resten. De som inte byttes står kvar markerade — ändra dem på artikelkortet.
+- Bytet gäller beredningen. Tillverkningsordrar som redan finns behåller sina resurser — där byter du resurs på TO-kortet.
+- Bytet syns i **System → Händelselogg** som *Byt resurs i beredningen* på resursen, med de operationer som flyttades.
+
 ## Legoresurser
 
 **Tillverkning → Legoresurser** är register över externa leverantörer som utför operationer — legoarbete som ytbehandling, härdning eller lackering. En legoresurs läggs till som operation i [beredningen](/hjalp/artiklar#beredning) precis som en vanlig resurs, men operationen köps i stället för att utföras i egen verkstad.

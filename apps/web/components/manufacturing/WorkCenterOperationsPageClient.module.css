@@ -1,0 +1,75 @@
+/* Resursens operationer: the selection for Byt resurs — the same layout as
+   the TO list's (app/tillverkning/ordrar/page.module.css): a bar under the
+   table on wider screens, a sticky bar above the stacked cards on a phone,
+   where the table's header row with its checkbox is hidden. */
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: 12px;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+}
+
+.bulkActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.selectBar {
+  display: none;
+}
+
+.selectAllLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.listMessage {
+  margin-bottom: 12px;
+}
+
+/* The operations that cannot move, in the dialog and after a switch. */
+.problems {
+  margin: 0;
+  padding-left: 18px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.problems li + li {
+  margin-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .selectBar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    position: sticky;
+    top: var(--app-toolbar-height);
+    z-index: 1;
+    padding: 10px 0;
+    margin-bottom: 8px;
+    background: var(--color-bg);
+    border-bottom: 1px solid var(--color-border);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+  }
+  .selectBar .bulkActions {
+    justify-content: flex-start;
+  }
+  .bulkBar {
+    display: none;
+  }
+}

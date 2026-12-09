@@ -27,6 +27,7 @@ import { roundUpToMultiple, splitLateFilter, toUnitQuantity } from "@navet/share
 import type {
   ListManufacturingReportsQuery,
   ListWorkCenterOperationsQuery,
+  SwitchWorkCenterOperationsInput,
   ManufacturingMaterialShortage,
   PalletCardCode,
 } from "@navet/shared";
@@ -64,6 +65,7 @@ import { isPrintableFile } from "../../article/repository/drawing-files.js";
 import { ArticleNotFoundError, assertOrderableArticle, type ArticleFileReader, type ArticleUnitReader } from "../../article/service/article.service.js";
 import type { MaterialRow, OperationRowView } from "../repository/order-edit.js";
 import { cancelOrderInTx, unlinkSalesRowsInTx } from "../repository/order-follow-up.js";
+import type { WorkCenterSwitchProblem } from "../repository/work-center-switch.js";
 import { revisionLine } from "../repository/drawing-snapshot.js";
 import { isForeignKeyViolation, isUniqueViolation } from "../../system/service/db-errors.js";
 import type { Tx } from "@navet/db";
@@ -273,6 +275,26 @@ export class WorkCenterInAlternativesError extends Error {
   constructor() {
     super("The resource takes part in alternatives and cannot be made a legoresurs");
     this.name = "WorkCenterInAlternativesError";
+  }
+}
+
+// Byt resurs i beredningen (work-center-switch.ts): the target as such —
+// the same resource, inactive, or of the other kind (own ↔ lego). 400;
+// Swedish text, shown as it is.
+export class WorkCenterSwitchInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WorkCenterSwitchInvalidError";
+  }
+}
+
+// Byt resurs i beredningen: some chosen operations cannot move (409, nothing
+// written). `problems` names each one and why; the web offers to move the
+// rest (skipBlocked).
+export class WorkCenterSwitchBlockedError extends Error {
+  constructor(readonly problems: WorkCenterSwitchProblem[]) {
+    super(problems.length === 1 ? "En operation kan inte byta resurs" : `${problems.length} operationer kan inte byta resurs`);
+    this.name = "WorkCenterSwitchBlockedError";
   }
 }
 
@@ -1372,6 +1394,42 @@ export function createManufacturingService(
     async listWorkCenterOperations(id: string, query: ListWorkCenterOperationsQuery) {
       if (!(await repo.findWorkCenterById(id))) return null;
       return repo.listWorkCenterOperations(id, query);
+    },
+
+    // Byt resurs i beredningen (Resursens operationer): the chosen
+    // operations move from resource `fromId` to the input's — EN
+    // transaction in the leaf work-center-switch.ts, the rules in the pure
+    // service/work-center-switch.ts. One row in Händelseloggen on the
+    // resource that was left, after the commit. A TO already created keeps
+    // its own resources (its snapshot).
+    async switchWorkCenterOperations(fromId: string, input: SwitchWorkCenterOperationsInput, userId: string | null) {
+      const outcome = await repo.switchWorkCenterOperations({
+        fromWorkCenterId: fromId,
+        toWorkCenterId: input.toWorkCenterId,
+        operationIds: input.operationIds,
+        skipBlocked: input.skipBlocked,
+      });
+      if (outcome.kind === "from-not-found") throw new WorkCenterNotFoundError(fromId);
+      if (outcome.kind === "to-not-found") throw new WorkCenterNotFoundError(input.toWorkCenterId);
+      if (outcome.kind === "invalid") throw new WorkCenterSwitchInvalidError(outcome.message);
+      if (outcome.kind === "blocked") throw new WorkCenterSwitchBlockedError(outcome.problems);
+      if (outcome.switched.length > 0) {
+        await audit.log({
+          entityType: "work_center",
+          entityId: outcome.from.code,
+          action: "routing_switched",
+          userId,
+          detail: {
+            before: { workCenterCode: outcome.from.code },
+            after: { workCenterCode: outcome.to.code },
+            operations: outcome.switched.map(
+              (o) => `${o.articleNumber} op ${o.sequenceNo}${o.role === "alternative" ? " (alternativ)" : ""}`
+            ),
+            ...(outcome.skipped.length > 0 ? { skipped: outcome.skipped.length } : {}),
+          },
+        });
+      }
+      return { switched: outcome.switched, skipped: outcome.skipped };
     },
 
     // Terminalens operationslista — see terminal-readiness.ts for the rule.

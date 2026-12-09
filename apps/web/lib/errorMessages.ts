@@ -792,6 +792,9 @@ const MESSAGES: Record<string, MessageEntry> = {
   "routing-alternative-invalid": (err) => err.message || "Alternativen är inte giltiga.",
   "routing-operation-has-alternatives": (err) =>
     err.message || "Operationen har alternativa resurser — ta bort dem först.",
+  // Byt resurs i beredningen: the API's text names the resource and the rule.
+  "work-center-switch-invalid": (err) => err.message || "Resursen kan inte väljas.",
+  "work-center-switch-blocked": (err) => err.message || "Några operationer kan inte byta resurs.",
   "work-center-in-alternatives":
     "Resursen ingår i alternativa resurser — i en beredning eller på en öppen tillverkningsorder — och kan inte bli en legoresurs. Ta bort den som alternativ först.",
   // Ångra rapportering / Makulera order (TO)

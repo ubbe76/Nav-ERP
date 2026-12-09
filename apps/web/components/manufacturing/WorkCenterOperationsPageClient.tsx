@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Table, shareTrack } from "../ui/Table";
 import { StatusPill } from "../ui/StatusPill";
 import { ListExportLink, ListFilterSelect, ListToggleFilter, ListToolbar } from "../ui/ListControls";
@@ -8,16 +10,30 @@ import { ListMore, useListRows, useListSort } from "../ui/ListRows";
 import { useListColumns } from "../ui/ListColumns";
 import { HelpLink } from "../ui/HelpLink";
 import { TopbarLink } from "../ui/TopbarLink";
+import { Button } from "../ui/Button";
+import { Checkbox } from "../ui/Field";
+import { SelectAllCheckbox } from "../ui/SelectAllCheckbox";
+import { FormError, FormNotice } from "../ui/Form";
+import { Modal } from "../ui/Modal";
+import { useCan } from "../PermissionsProvider";
+import { SwitchWorkCenterDialog } from "./SwitchWorkCenterDialog";
 import shellStyles from "../../components/AppShell.module.css";
+import styles from "./WorkCenterOperationsPageClient.module.css";
+import { apiFetch } from "../../lib/api";
+import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatUnitPrice } from "../../lib/format";
+import { withRowWindow } from "../../lib/listTable";
 import { formatRunTime } from "../../lib/runTime";
-import type { Paged, WorkCenter, WorkCenterOperation } from "../../lib/types";
+import type { Paged, WorkCenter, WorkCenterOperation, WorkCenterSwitchProblem } from "../../lib/types";
 
 // Tillverkning → Resurser → Operationer i beredningen (the user 2026-12-09:
 // "lista upp alla operationer som är kopplade till en resurs i
 // beredningen"): every routing operation the resource is the ordinarie or
-// an alternativ resurs of, with the times it runs it with. Read only — the
-// article opens on its Beredning tab, where the operation is changed.
+// an alternativ resurs of, with the times it runs it with. The article
+// opens on its Beredning tab, where the operation is changed. Byt resurs
+// (the user 2026-12-09, "Det vore en trevlig funktion"): the checked rows
+// move to another resource in one go (SwitchWorkCenterDialog) — for whoever
+// may change the beredning (Artiklar or Tillverkning, the route's rule).
 
 const muted = { color: "var(--color-text-muted)", fontSize: 12, marginTop: 2 } as const;
 
@@ -29,23 +45,122 @@ function kronor(value: string | null): string {
   return value !== null ? `${Number(value).toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kr` : "—";
 }
 
+// The switch takes at most this many operations at a time (the API's
+// MAX_WORK_CENTER_SWITCH_OPERATIONS) — also the largest list window.
+const MAX_SWITCH = 1000;
+const NO_SELECTION: ReadonlySet<string> = new Set();
+
+interface SwitchOutcome {
+  message: string;
+  skipped: WorkCenterSwitchProblem[];
+}
+
 export function WorkCenterOperationsPageClient({
   workCenter,
+  workCenters,
   operations,
   source,
   pageSize,
 }: {
   workCenter: WorkCenter;
+  // Every resource, for the dialog's Ny resurs.
+  workCenters: WorkCenter[];
   operations: Paged<WorkCenterOperation>;
   source: string;
   pageSize: number;
 }) {
+  const router = useRouter();
   const list = useListRows(operations, source);
   const sort = useListSort();
   const lego = workCenter.type === "subcontract";
+  const canSwitch = useCan()(["artiklar", "tillverkning"]);
+  // The checked operations belong to the list they were checked in: a new
+  // search, filter or sort starts with none, so Byt resurs never moves rows
+  // the list no longer shows.
+  const [selection, setSelection] = useState<{ source: string; ids: ReadonlySet<string> }>({ source, ids: NO_SELECTION });
+  const selected = selection.source === source ? selection.ids : NO_SELECTION;
+  const setSelected = (next: ReadonlySet<string> | ((prev: ReadonlySet<string>) => ReadonlySet<string>)) =>
+    setSelection((current) => ({ source, ids: typeof next === "function" ? next(current.source === source ? current.ids : NO_SELECTION) : next }));
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [outcome, setOutcome] = useState<SwitchOutcome | null>(null);
+  const [selectError, setSelectError] = useState<string | null>(null);
+  const [selectingAll, setSelectingAll] = useState(false);
+
+  const selectedOnPage = list.rows.filter((row) => selected.has(row.id)).length;
+  const allSelectedOnPage = list.rows.length > 0 && selectedOnPage === list.rows.length;
+  const moreThanShown = list.rows.length < list.total && selected.size < Math.min(list.total, MAX_SWITCH);
+
+  function toggleAll(checked: boolean) {
+    setSelected(checked ? new Set(list.rows.map((row) => row.id)) : new Set());
+  }
+
+  function toggleRow(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  // Every operation the list matches (search and filters), not only the
+  // rows fetched so far — at most MAX_SWITCH.
+  async function selectEverything() {
+    setSelectError(null);
+    setSelectingAll(true);
+    try {
+      const all = await apiFetch<Paged<WorkCenterOperation>>(withRowWindow(source, 0, MAX_SWITCH));
+      setSelected(new Set(all.rows.map((row) => row.id)));
+    } catch (err) {
+      setSelectError(apiErrorMessage(err, "Operationerna kunde inte hämtas"));
+    } finally {
+      setSelectingAll(false);
+    }
+  }
+
+  function switched(result: { switched: unknown[]; skipped: WorkCenterSwitchProblem[] }, to: WorkCenter) {
+    setDialogOpen(false);
+    const n = result.switched.length;
+    setOutcome({
+      message: `${n === 1 ? "1 operation flyttad" : `${n} operationer flyttade`} till ${to.code} ${to.name}.`,
+      skipped: result.skipped,
+    });
+    // The skipped ones stay checked — they are still this resource's.
+    setSelected(new Set(result.skipped.map((p) => p.operationId)));
+    router.refresh();
+  }
+
+  const selectedSummary = `${selected.size} ${selected.size === 1 ? "operation vald" : "operationer valda"}`;
+  const bulkButtons = (
+    <span className={styles.bulkActions}>
+      {moreThanShown && (
+        <Button type="button" size="small" variant="ghost" disabled={selectingAll} onClick={() => void selectEverything()}>
+          {selectingAll ? "Hämtar…" : `Välj alla ${Math.min(list.total, MAX_SWITCH).toLocaleString("sv-SE")}`}
+        </Button>
+      )}
+      <Button type="button" size="small" variant="secondary" onClick={() => setDialogOpen(true)}>
+        Byt resurs…
+      </Button>
+      <Button type="button" size="small" variant="ghost" onClick={() => setSelected(new Set())}>
+        Avmarkera
+      </Button>
+    </span>
+  );
+  const selectAll = (
+    <SelectAllCheckbox
+      checked={allSelectedOnPage}
+      indeterminate={selectedOnPage > 0 && !allSelectedOnPage}
+      disabled={list.rows.length === 0}
+      onChange={toggleAll}
+      ariaLabel="Välj alla operationer i listan"
+    />
+  );
+
+  const selectColumn = canSwitch ? [{ key: "select", label: "", width: "36px", header: selectAll }] : [];
   const view = useListColumns(
     lego
       ? [
+          ...selectColumn,
           { key: "articleNumber", label: "Artikel", width: shareTrack(160, 2), sortKey: "articleNumber" },
           { key: "sequenceNo", label: "Op", width: "56px", align: "right" as const, sortKey: "sequenceNo" },
           { key: "description", label: "Beskrivning", width: shareTrack(120, 2), sortKey: "description" },
@@ -54,6 +169,7 @@ export function WorkCenterOperationsPageClient({
           { key: "unitPrice", label: "Styckpris", width: "100px", align: "right" as const },
         ]
       : [
+          ...selectColumn,
           { key: "articleNumber", label: "Artikel", width: shareTrack(160, 2), sortKey: "articleNumber" },
           { key: "sequenceNo", label: "Op", width: "56px", align: "right" as const, sortKey: "sequenceNo" },
           { key: "description", label: "Beskrivning", width: shareTrack(120, 2), sortKey: "description" },
@@ -102,6 +218,43 @@ export function WorkCenterOperationsPageClient({
         {view.chooser}
       </ListToolbar>
 
+      {outcome && (
+        <FormNotice className={styles.listMessage}>
+          {outcome.message}
+          {outcome.skipped.length > 0 && (
+            <>
+              {" "}
+              {outcome.skipped.length === 1 ? "En operation byttes inte:" : `${outcome.skipped.length} operationer byttes inte:`}
+              <ul className={styles.problems}>
+                {outcome.skipped.map((p) => (
+                  <li key={p.operationId}>
+                    <strong>{p.articleNumber !== null ? `${p.articleNumber} op ${p.sequenceNo}` : "Okänd operation"}</strong> — {p.reason}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </FormNotice>
+      )}
+      {selectError && <FormError margin="below">{selectError}</FormError>}
+
+      {/* Phone: the table's header row (and its checkbox) is hidden in the
+          stacked cards — this sticky bar carries Välj alla and Byt resurs. */}
+      {canSwitch && (
+        <div className={styles.selectBar} role="region" aria-label="Markera operationer">
+          <label className={styles.selectAllLabel}>
+            {selectAll}
+            Välj alla i listan ({list.rows.length})
+          </label>
+          {selected.size > 0 && (
+            <>
+              <span>{selectedSummary}</span>
+              {bulkButtons}
+            </>
+          )}
+        </div>
+      )}
+
       <Table<WorkCenterOperation>
         columns={view.columns}
         onColumnResize={view.onColumnResize}
@@ -111,6 +264,14 @@ export function WorkCenterOperationsPageClient({
         emptyText={/[?&](search|role|activeOnly)=/.test(source) ? "Inga operationer matchar sökningen" : "Resursen används inte i någon beredning"}
         renderCell={(row, key) => {
           switch (key) {
+            case "select":
+              return (
+                <Checkbox
+                  checked={selected.has(row.id)}
+                  onChange={(e) => toggleRow(row.id, e.target.checked)}
+                  aria-label={`Välj ${row.articleNumber} op ${row.sequenceNo}`}
+                />
+              );
             case "articleNumber":
               return (
                 <span>
@@ -176,7 +337,28 @@ export function WorkCenterOperationsPageClient({
         }}
       />
 
+      {canSwitch && selected.size > 0 && (
+        <div className={styles.bulkBar} role="region" aria-label="Åtgärder för valda operationer">
+          <span>{selectedSummary}</span>
+          {bulkButtons}
+        </div>
+      )}
+
       <ListMore list={list} pageSize={pageSize} />
+
+      {canSwitch && (
+        <Modal open={dialogOpen} onClose={() => setDialogOpen(false)} title="Byt resurs">
+          {dialogOpen && (
+            <SwitchWorkCenterDialog
+              from={workCenter}
+              workCenters={workCenters}
+              operationIds={[...selected]}
+              onCancel={() => setDialogOpen(false)}
+              onDone={switched}
+            />
+          )}
+        </Modal>
+      )}
     </>
   );
 }

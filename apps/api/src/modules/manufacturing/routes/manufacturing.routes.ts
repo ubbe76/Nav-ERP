@@ -18,6 +18,7 @@ import {
   listManufacturingOrdersQuerySchema,
   listManufacturingReportsQuerySchema,
   listWorkCenterOperationsQuerySchema,
+  switchWorkCenterOperationsSchema,
   listWorkCentersQuerySchema,
   palletCardQuerySchema,
   setProductionGroupWorkCentersSchema,
@@ -87,6 +88,8 @@ import {
   RoutingOperationNotFoundError,
   WeekScheduleNotFoundError,
   WorkCenterNotFoundError,
+  WorkCenterSwitchBlockedError,
+  WorkCenterSwitchInvalidError,
 } from "../service/manufacturing.service.js";
 import { LocationUnderStockCountError, StockLocationBlockedError } from "../../stock/service/stock.service.js";
 import { materialShortageBody } from "../service/material-shortage.js";
@@ -148,6 +151,25 @@ export async function manufacturingRoutes(app: FastifyInstance, opts: { service:
     fetch: async (query, req) =>
       (await service.listWorkCenterOperations((req.params as { id: string }).id, query)) ?? { rows: [], total: 0 },
   });
+
+  // Byt resurs i beredningen: the chosen operations move from this resource
+  // to another. A change of the beredning, so the beredning's own write rule
+  // (the article card's, as PATCH /articles/:id/routing/:opId).
+  app.post<{ Params: { id: string } }>(
+    "/work-centers/:id/routing-operations/switch",
+    { config: { access: articleCardWrite(["tillverkning"]) } },
+    async (req, reply) => {
+      const input = switchWorkCenterOperationsSchema.parse(req.body);
+      try {
+        return await service.switchWorkCenterOperations(req.params.id, input, req.user!.id);
+      } catch (err) {
+        if (err instanceof WorkCenterNotFoundError) return reply.code(404).send(errorBody(err));
+        if (err instanceof WorkCenterSwitchInvalidError) return reply.code(400).send(errorBody(err));
+        if (err instanceof WorkCenterSwitchBlockedError) return reply.code(409).send({ ...errorBody(err), problems: err.problems });
+        throw err;
+      }
+    }
+  );
 
   app.post("/work-centers", async (req, reply) => {
     const input = createWorkCenterSchema.parse(req.body);

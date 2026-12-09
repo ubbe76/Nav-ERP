@@ -78,6 +78,7 @@ import { getNextOrderNumber } from "../../system/service/number-series.js";
 import { listLegoPurchases } from "./lego-purchases.js";
 import { listReportLog } from "./report-log.js";
 import { listWorkCenterOperations } from "./work-center-operations.js";
+import { switchWorkCenterOperations } from "./work-center-switch.js";
 import { cancelOrderInTx, reduceQuantityInTx } from "./order-follow-up.js";
 import { legoOneOffSql } from "./lego-one-off.js";
 // Produktionsplanering: a leaf with only the lock SQL — no module cycle.
@@ -2435,6 +2436,11 @@ export function createManufacturingRepository(db: Db) {
     // Resursens operationer i beredningen — see work-center-operations.ts.
     async listWorkCenterOperations(workCenterId: string, query: ListWorkCenterOperationsQuery) {
       return listWorkCenterOperations(db, workCenterId, query);
+    },
+
+    // Byt resurs i beredningen — see work-center-switch.ts.
+    async switchWorkCenterOperations(input: { fromWorkCenterId: string; toWorkCenterId: string; operationIds: string[]; skipBlocked: boolean }) {
+      return switchWorkCenterOperations(db, input);
     },
 
     // --- Ändra material och operationer (order-edit.ts) — each edit is one

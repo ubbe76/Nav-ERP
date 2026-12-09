@@ -105,6 +105,27 @@ export const listWorkCenterOperationsQuerySchema = listQuerySchema.extend({
 });
 export type ListWorkCenterOperationsQuery = z.infer<typeof listWorkCenterOperationsQuerySchema>;
 
+// Byt resurs (the user 2026-12-09): the chosen operations on the resource's
+// list move to another resource — where the page's resource is the
+// ordinarie the operation's resource changes, where it is an alternative
+// that alternative's resource does (rank and times kept). EN transaction;
+// an operation that cannot move (the target already on it, changed since
+// the list was read) refuses the whole switch with 409 and its reason,
+// unless `skipBlocked` — then the rest move and the response names it.
+export const MAX_WORK_CENTER_SWITCH_OPERATIONS = 1000;
+export const switchWorkCenterOperationsSchema = z
+  .object({
+    toWorkCenterId: z.string().uuid(),
+    operationIds: z
+      .array(z.string().uuid())
+      .min(1)
+      .max(MAX_WORK_CENTER_SWITCH_OPERATIONS)
+      .transform((ids) => [...new Set(ids)]),
+    skipBlocked: z.boolean().default(false),
+  })
+  .strict();
+export type SwitchWorkCenterOperationsInput = z.infer<typeof switchWorkCenterOperationsSchema>;
+
 // Terminalens operationslista: comma-separated station ids, optional material.
 export const terminalOperationsQuerySchema = z.object({
   workCenterIds: z
