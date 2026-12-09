@@ -11,9 +11,10 @@ export const dynamic = "force-dynamic";
 // employee who is already present (närvaro is stamped at the terminal, the
 // user's decision 2026-12-06). The same reads as the terminal; the open
 // stamps and attendance are read by the client once the employee is known.
-// ?starta=1 (the operation list) and ?ut=<stampSessionId> (Stämpla ut) come
-// from the address.
-export default async function MobileStampPage(props: { searchParams: Promise<{ starta?: string; ut?: string }> }) {
+// ?starta=1 (the operation list, with &to=<manufacturingOrderId> only that
+// order's operations — the TO card's Stämpla) and ?ut=<stampSessionId>
+// (Stämpla ut) come from the address.
+export default async function MobileStampPage(props: { searchParams: Promise<{ starta?: string; to?: string; ut?: string }> }) {
   const searchParams = await props.searchParams;
   const cookieHeader = (await headers()).get("cookie") ?? undefined;
   const [employees, stations, settings] = await Promise.all([
@@ -28,7 +29,7 @@ export default async function MobileStampPage(props: { searchParams: Promise<{ s
     >("/api/v1/settings/terminal", cookieHeader),
   ]);
 
-  const view = searchParams.ut ? { kind: "out" as const, sessionId: searchParams.ut } : searchParams.starta ? { kind: "start" as const } : { kind: "home" as const };
+  const view = searchParams.ut ? { kind: "out" as const, sessionId: searchParams.ut } : searchParams.starta ? { kind: "start" as const, to: searchParams.to ?? null } : { kind: "home" as const };
 
   return (
     <MobileStamp

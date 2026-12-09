@@ -107,3 +107,13 @@
   min-height: 50px;
   box-sizing: border-box;
 }
+
+/* Stämpla from the TO card: only that order's operations, until Visa alla. */
+.orderFilter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 15px;
+}

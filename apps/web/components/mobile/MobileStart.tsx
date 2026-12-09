@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ComponentType } from "react";
-import { ArrowDownToLine, ArrowLeftRight, ClipboardList, Clock, FileText, Package, Timer, Truck, type LucideProps } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ClipboardList, Clock, Factory, FileText, Package, Timer, Truck, type LucideProps } from "lucide-react";
 import { useCanOpen } from "../PermissionsProvider";
 import { useDevice } from "../PhoneGuard";
 import { STAMP_TERMINAL, fullNavAllowedOn, type Device } from "../../lib/mobile";
@@ -21,6 +21,7 @@ const TILES: readonly { href: string; label: string; module: ModuleKey; icon: Co
   { href: "/mobil/utleverans", label: "Utleverans", module: "sales", icon: Truck },
   { href: "/mobil/inkopsorder", label: "Inköpsorder", module: "purchase", icon: FileText },
   { href: "/mobil/kundorder", label: "Kundorder", module: "sales", icon: ClipboardList },
+  { href: "/mobil/tillverkningsorder", label: "Tillverkningsorder", module: "manufacturing", icon: Factory },
   { href: "/mobil/artikel", label: "Artikel och saldo", module: "articles", icon: Package },
   { href: "/mobil/flytta", label: "Flytta", module: "stock", icon: ArrowLeftRight },
   { href: "/mobil/stampla", label: "Stämpla", module: "manufacturing", icon: Clock },

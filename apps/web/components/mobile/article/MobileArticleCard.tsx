@@ -33,6 +33,7 @@ function documentHref(row: ArticleOverviewRow): string | null {
   if (!row.documentId) return null;
   if (row.documentType === "sales_order") return `/mobil/kundorder/${row.documentId}`;
   if (row.documentType === "purchase_order") return `/mobil/inkopsorder/${row.documentId}`;
+  if (row.documentType === "manufacturing_order") return `/mobil/tillverkningsorder/${row.documentId}`;
   return null;
 }
 

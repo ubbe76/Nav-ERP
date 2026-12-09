@@ -68,6 +68,11 @@ export function MobileSalesOrderCard({
   const addressText = ownAddress ? ownAddress.lines.filter(Boolean).join("\n") : "";
   const maps = ownAddress ? mapsHref(ownAddress.mapLines) : null;
   const articleLinks = canOpen("/mobil/artikel");
+  // The rows' TOs, each opening its card (a row is a link to its article,
+  // so they get a list of their own).
+  const manufacturingOrders = canOpen("/mobil/tillverkningsorder")
+    ? rows.flatMap((row) => row.manufacturingOrders.map((mo) => ({ mo, row })))
+    : [];
 
   return (
     <MobileScreen
@@ -146,6 +151,26 @@ export function MobileSalesOrderCard({
           </MobileList>
         )}
       </section>
+
+      {manufacturingOrders.length > 0 && (
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>Tillverkningsordrar</h2>
+          <MobileList label="Tillverkningsordrar">
+            {manufacturingOrders.map(({ mo, row }) => {
+              const moPill = MANUFACTURING_ORDER_STATUS_PILL[mo.status as ManufacturingOrderStatus];
+              return (
+                <MobileRow
+                  key={mo.id}
+                  href={`/mobil/tillverkningsorder/${mo.id}`}
+                  title={mo.orderNumber}
+                  sub={`${row.articleNumber} ${row.articleName}`}
+                  end={moPill && <StatusPill status={moPill.status} label={moPill.label} compact />}
+                />
+              );
+            })}
+          </MobileList>
+        </section>
+      )}
     </MobileScreen>
   );
 }
