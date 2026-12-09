@@ -69,6 +69,9 @@ describe("händelseloggens etiketter", () => {
     ["action", "corrected"],
     // Inköpsorder: the rows follow the order's new Bekräftat leveransdatum (2026-11-22).
     ["action", "rows_follow_confirmed"],
+    // Byt resurs i beredningen (Resursens operationer, 2026-12-09).
+    ["entity", "work_center"],
+    ["action", "routing_switched"],
   ])("labels the %s %s on both sides", (kind, key) => {
     const api = kind === "entity" ? AUDIT_ENTITY_TYPE_LABELS : AUDIT_ACTION_LABELS;
     expect(api[key]).toMatch(/\S/);

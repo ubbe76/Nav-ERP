@@ -40,6 +40,8 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   material: "Material",
   // Manufacturing/stock-count/auth/system (G1 Agent 2).
   manufacturing_order: "Tillverkningsorder",
+  // Byt resurs i beredningen (Resursens operationer).
+  work_center: "Resurs",
   stock_count_session: "Inventering",
   user: "Användare",
   system_settings: "Inställningar",
@@ -126,6 +128,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   closed_automatically: "Stängd automatiskt",
   order_confirmation_applied: "Ordererkännande inläst",
   rows_follow_confirmed: "Raderna följer orderns bekräftade datum",
+  routing_switched: "Byt resurs i beredningen",
   completed: "Färdigrapporterad",
   posted: "Bokförd",
   delivered: "Levererad",

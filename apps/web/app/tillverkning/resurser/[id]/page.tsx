@@ -9,7 +9,8 @@ import type { Paged, WorkCenter, WorkCenterOperation } from "../../../../lib/typ
 
 // Tillverkning → Resurser → Operationer i beredningen (the user 2026-12-09):
 // every routing operation the resource is the ordinarie or an alternativ
-// resurs of. Legoresurser open the same page.
+// resurs of, and Byt resurs for the checked ones. Legoresurser open the
+// same page.
 export default async function WorkCenterOperationsPage(props: { params: Promise<{ id: string }>; searchParams: Promise<PageSearchParams> }) {
   const { id } = await props.params;
   const searchParams = await props.searchParams;
@@ -20,11 +21,16 @@ export default async function WorkCenterOperationsPage(props: { params: Promise<
     "role",
     "activeOnly",
   ]);
-  const operations = await apiGet<Paged<WorkCenterOperation>>(source, cookieHeader);
+  const [operations, workCenters] = await Promise.all([
+    apiGet<Paged<WorkCenterOperation>>(source, cookieHeader),
+    // Byt resurs: the dialog's Ny resurs (it keeps the active ones of the
+    // same kind). Without it the dialog just has nothing to offer.
+    apiGet<WorkCenter[]>("/api/v1/work-centers", cookieHeader).catch(() => [] as WorkCenter[]),
+  ]);
 
   return (
     <AppShell>
-      <WorkCenterOperationsPageClient workCenter={workCenter} operations={operations} source={source} pageSize={pageSize} />
+      <WorkCenterOperationsPageClient workCenter={workCenter} workCenters={workCenters} operations={operations} source={source} pageSize={pageSize} />
     </AppShell>
   );
 }

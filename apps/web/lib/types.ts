@@ -2795,6 +2795,21 @@ export interface WorkCenterOperation {
   unitPrice: string | null;
 }
 
+// Byt resurs i beredningen — POST /work-centers/:id/routing-operations/switch
+// (the API's work-center-switch.ts). A 409 work-center-switch-blocked
+// carries `problems` (the same shape) and moves nothing.
+export interface WorkCenterSwitchProblem {
+  operationId: string;
+  // null: the operation no longer exists.
+  articleNumber: string | null;
+  sequenceNo: number | null;
+  reason: string;
+}
+export interface WorkCenterSwitchResult {
+  switched: { operationId: string; articleNumber: string; sequenceNo: number; role: "ordinary" | "alternative" }[];
+  skipped: WorkCenterSwitchProblem[];
+}
+
 export interface WorkCenter {
   id: string;
   // Resource number: exactly 3 digits, freely chosen — grouping happens via
@@ -6017,6 +6032,8 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   article_group: "Varugrupp",
   material: "Material",
   manufacturing_order: "Tillverkningsorder",
+  // Byt resurs i beredningen (Resursens operationer).
+  work_center: "Resurs",
   stock_count_session: "Inventering",
   user: "Användare",
   system_settings: "Inställningar",
@@ -6110,6 +6127,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   closed_automatically: "Stängd automatiskt",
   order_confirmation_applied: "Ordererkännande inläst",
   rows_follow_confirmed: "Raderna följer orderns bekräftade datum",
+  routing_switched: "Byt resurs i beredningen",
   completed: "Färdigrapporterad",
   posted: "Bokförd",
   delivered: "Levererad",
