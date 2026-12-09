@@ -5,7 +5,7 @@ import Fastify from "fastify";
 import { ZodError } from "zod";
 import { eq } from "drizzle-orm";
 import { customers, db, type Db } from "@navet/db";
-import { createArticleRepository, insertArticle } from "./modules/article/repository/article.repository.js";
+import { createArticleRepository, insertArticle, writeStandardCostInTx } from "./modules/article/repository/article.repository.js";
 import { insertBomRows } from "./modules/article/repository/bom-write.js";
 import { createArticleService, type AbcClassReader, type VariantOfReader } from "./modules/article/service/article.service.js";
 import { articleRoutes } from "./modules/article/routes/article.routes.js";
@@ -621,7 +621,9 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
   const orderConfirmationRepository = createOrderConfirmationRepository(database);
   const orderConfirmationService = createOrderConfirmationService({
     repo: orderConfirmationRepository,
-    applyToOrder: (orderId, plan, finish) => purchaseRepository.applyOrderConfirmation(orderId, plan, finish),
+    // Uppdatera standardpris writes through the article module's writer in
+    // the same transaction as the order.
+    applyToOrder: (orderId, plan, finish) => purchaseRepository.applyOrderConfirmation(orderId, plan, finish, writeStandardCostInTx),
     identities: {
       supplierIdentities: () => invoiceScanRepository.supplierIdentities(),
       purchaseOrderPrefix: () => invoiceScanRepository.purchaseOrderPrefix(),

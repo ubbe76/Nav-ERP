@@ -17,6 +17,7 @@ import { formatStockholmDate, formatStockholmDateTime } from "../../lib/date";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatQuantity, formatUnitPrice } from "../../lib/format";
 import { fieldIsLow, SCAN_SOURCE_LABELS, type ScanField } from "../../lib/invoiceScan";
+import { confirmedRowPrice, standardCostOffer, supplierPriceNote, supplierPriceOffer } from "../../lib/orderConfirmationPrices";
 import {
   isPendingConfirmation,
   ORDER_CONFIRMATION_SOURCE_LABELS,
@@ -309,6 +310,11 @@ function ReviewForm({
   const [rowDates, setRowDates] = useState<Record<string, string>>({});
   const [changeQty, setChangeQty] = useState<Record<string, boolean>>({});
   const [changePrice, setChangePrice] = useState<Record<string, boolean>>({});
+  // Uppdatera leverantörens pris / standardpris, per row (lib/orderConfirmationPrices.ts).
+  const [updateSupplier, setUpdateSupplier] = useState<Record<string, boolean>>({});
+  const [updateStandard, setUpdateStandard] = useState<Record<string, boolean>>({});
+  // The standard price is the article card's — Artiklar, as its own field.
+  const mayStandard = useCan()(["artiklar"]);
   const [confirmOrder, setConfirmOrder] = useState(true);
   const [busy, setBusy] = useState(false);
   const [interpreting, setInterpreting] = useState<"rules" | "ai" | null>(null);
@@ -332,6 +338,8 @@ function ReviewForm({
     setRowDates({});
     setChangeQty({});
     setChangePrice({});
+    setUpdateSupplier({});
+    setUpdateStandard({});
   }, [order?.id]);
 
   const candidates = detail.candidates;
@@ -382,13 +390,26 @@ function ReviewForm({
     }
     setError(null);
     setBusy(true);
-    const payloadRows: { rowId: string; confirmedDeliveryDate?: string; quantity?: number; unitPrice?: number }[] = [];
+    type PayloadRow = {
+      rowId: string;
+      confirmedDeliveryDate?: string;
+      quantity?: number;
+      unitPrice?: number;
+      updateSupplierPrice?: boolean;
+      updateStandardCost?: boolean;
+    };
+    const payloadRows: PayloadRow[] = [];
+    const rate = Number(order.exchangeRate);
     for (const row of rows) {
-      const entry: { rowId: string; confirmedDeliveryDate?: string; quantity?: number; unitPrice?: number } = { rowId: row.id };
+      const entry: PayloadRow = { rowId: row.id };
       const conf = confirmedRows(row.id);
       if (rowDates[row.id]) entry.confirmedDeliveryDate = rowDates[row.id];
       if (changeQty[row.id] && conf?.quantity != null) entry.quantity = conf.quantity;
       if (changePrice[row.id] && conf?.unitPrice != null) entry.unitPrice = conf.unitPrice;
+      // Only what is still offered: unticking Ändra pris takes the offers away.
+      const next = confirmedRowPrice(row.unitPrice, conf?.unitPrice ?? null, changePrice[row.id] === true);
+      if (updateSupplier[row.id] && supplierPriceOffer(row, next)) entry.updateSupplierPrice = true;
+      if (mayStandard && updateStandard[row.id] && standardCostOffer(row, next, rate)) entry.updateStandardCost = true;
       if (Object.keys(entry).length > 1) payloadRows.push(entry);
     }
     try {
@@ -530,6 +551,12 @@ function ReviewForm({
                     onQty={(v) => setChangeQty((prev) => ({ ...prev, [row.id]: v }))}
                     price={changePrice[row.id] === true}
                     onPrice={(v) => setChangePrice((prev) => ({ ...prev, [row.id]: v }))}
+                    exchangeRate={Number(order.exchangeRate)}
+                    mayStandard={mayStandard}
+                    supplierUpdate={updateSupplier[row.id] === true}
+                    onSupplierUpdate={(v) => setUpdateSupplier((prev) => ({ ...prev, [row.id]: v }))}
+                    standardUpdate={updateStandard[row.id] === true}
+                    onStandardUpdate={(v) => setUpdateStandard((prev) => ({ ...prev, [row.id]: v }))}
                   />
                 ))}
               </tbody>
@@ -564,7 +591,7 @@ function ReviewForm({
       )}
       <FormHint>
         Bekräfta ordern skriver leverantörens ordernummer och leveransdatum på inköpsordern. Antal och pris ändras bara på de
-        rader du kryssar för.
+        rader du kryssar för, och leverantörens pris och standardpriset bara där du kryssar för Uppdatera.
       </FormHint>
     </Form>
   );
@@ -572,6 +599,7 @@ function ReviewForm({
 
 function ConfirmationRowView({
   row,
+  currency,
   conf,
   showsConfirmation,
   canWrite,
@@ -581,6 +609,12 @@ function ConfirmationRowView({
   onQty,
   price,
   onPrice,
+  exchangeRate,
+  mayStandard,
+  supplierUpdate,
+  onSupplierUpdate,
+  standardUpdate,
+  onStandardUpdate,
 }: {
   row: OrderConfirmationOrderRow;
   currency: string;
@@ -593,52 +627,93 @@ function ConfirmationRowView({
   onQty: (v: boolean) => void;
   price: boolean;
   onPrice: (v: boolean) => void;
+  exchangeRate: number;
+  mayStandard: boolean;
+  supplierUpdate: boolean;
+  onSupplierUpdate: (v: boolean) => void;
+  standardUpdate: boolean;
+  onStandardUpdate: (v: boolean) => void;
 }) {
   const qtyDiffers = conf ? differs(row.quantity, conf.quantity) : false;
   const priceDiffers = conf ? differs(row.unitPrice, conf.unitPrice) : false;
+  // The row's price after the confirmation, and what can follow it (per row).
+  const next = confirmedRowPrice(row.unitPrice, conf?.unitPrice ?? null, price);
+  const supplierOffer = canWrite ? supplierPriceOffer(row, next) : null;
+  const standardOffer = canWrite && mayStandard ? standardCostOffer(row, next, exchangeRate) : null;
+  const note = canWrite && priceDiffers && price ? supplierPriceNote(row, next) : null;
+  const pricesRow = supplierOffer !== null || standardOffer !== null || note !== null;
+  const shown = (value: number | null) => (value === null ? "saknas" : formatUnitPrice(value));
   return (
-    <tr>
-      <td>
-        {row.articleNumber} {row.articleName}
-        {row.supplierArticleNumber && <div className={rowStyles.sub}>{row.supplierArticleNumber}</div>}
-      </td>
-      <td className={rowStyles.num}>
-        {formatQuantity(row.quantity)} {row.unitCode}
-        {showsConfirmation && conf && conf.quantity !== null && (
-          <div className={`${rowStyles.confirmed} ${qtyDiffers ? rowStyles.differs : ""}`}>
-            Erk.: {formatQuantity(conf.quantity)}
-            {qtyDiffers ? " ≠" : ""}
-          </div>
-        )}
-        {qtyDiffers && canWrite && (
-          <label className={rowStyles.tick}>
-            <Checkbox checked={qty} onChange={(e) => onQty(e.target.checked)} /> Ändra antal
-          </label>
-        )}
-      </td>
-      <td className={rowStyles.num}>{formatQuantity(row.quantityReceived)}</td>
-      <td className={rowStyles.num}>
-        {formatUnitPrice(row.unitPrice)}
-        {showsConfirmation && conf && conf.unitPrice !== null && (
-          <div className={`${rowStyles.confirmed} ${priceDiffers ? rowStyles.differs : ""}`}>
-            Erk.: {formatUnitPrice(conf.unitPrice)}
-            {priceDiffers ? " ≠" : ""}
-          </div>
-        )}
-        {priceDiffers && canWrite && (
-          <label className={rowStyles.tick}>
-            <Checkbox checked={price} onChange={(e) => onPrice(e.target.checked)} /> Ändra pris
-          </label>
-        )}
-      </td>
-      <td>
-        {row.expectedDeliveryDate ?? "–"}
-        {showsConfirmation && conf?.deliveryDate && <div className={rowStyles.confirmed}>Erk.: {conf.deliveryDate}</div>}
-      </td>
-      <td className={rowStyles.dateCell}>
-        <DateInput value={date} disabled={!canWrite} onValueChange={onDate} aria-label={`Bekräftat datum för ${row.articleNumber}`} />
-        {row.confirmedDeliveryDate && <div className={rowStyles.confirmed}>Nu: {row.confirmedDeliveryDate}</div>}
-      </td>
-    </tr>
+    <>
+      <tr className={pricesRow ? rowStyles.withPrices : undefined}>
+        <td>
+          {row.articleNumber} {row.articleName}
+          {row.supplierArticleNumber && <div className={rowStyles.sub}>{row.supplierArticleNumber}</div>}
+        </td>
+        <td className={rowStyles.num}>
+          {formatQuantity(row.quantity)} {row.unitCode}
+          {showsConfirmation && conf && conf.quantity !== null && (
+            <div className={`${rowStyles.confirmed} ${qtyDiffers ? rowStyles.differs : ""}`}>
+              Erk.: {formatQuantity(conf.quantity)}
+              {qtyDiffers ? " ≠" : ""}
+            </div>
+          )}
+          {qtyDiffers && canWrite && (
+            <label className={rowStyles.tick}>
+              <Checkbox checked={qty} onChange={(e) => onQty(e.target.checked)} /> Ändra antal
+            </label>
+          )}
+        </td>
+        <td className={rowStyles.num}>{formatQuantity(row.quantityReceived)}</td>
+        <td className={rowStyles.num}>
+          {formatUnitPrice(row.unitPrice)}
+          {showsConfirmation && conf && conf.unitPrice !== null && (
+            <div className={`${rowStyles.confirmed} ${priceDiffers ? rowStyles.differs : ""}`}>
+              Erk.: {formatUnitPrice(conf.unitPrice)}
+              {priceDiffers ? " ≠" : ""}
+            </div>
+          )}
+          {priceDiffers && canWrite && (
+            <label className={rowStyles.tick}>
+              <Checkbox checked={price} onChange={(e) => onPrice(e.target.checked)} /> Ändra pris
+            </label>
+          )}
+        </td>
+        <td>
+          {row.expectedDeliveryDate ?? "–"}
+          {showsConfirmation && conf?.deliveryDate && <div className={rowStyles.confirmed}>Erk.: {conf.deliveryDate}</div>}
+        </td>
+        <td className={rowStyles.dateCell}>
+          <DateInput value={date} disabled={!canWrite} onValueChange={onDate} aria-label={`Bekräftat datum för ${row.articleNumber}`} />
+          {row.confirmedDeliveryDate && <div className={rowStyles.confirmed}>Nu: {row.confirmedDeliveryDate}</div>}
+        </td>
+      </tr>
+      {pricesRow && (
+        <tr className={rowStyles.pricesRow}>
+          <td colSpan={6}>
+            <div className={rowStyles.priceChoices}>
+              {supplierOffer && (
+                <label className={rowStyles.tick}>
+                  <Checkbox checked={supplierUpdate} onChange={(e) => onSupplierUpdate(e.target.checked)} /> Uppdatera leverantörens pris
+                  <span className={rowStyles.sub}>
+                    {shown(supplierOffer.current)} → {formatUnitPrice(supplierOffer.next)} {currency}/{row.unitCode}
+                    {row.supplierPrice.fromQuantity !== null && ` (staffel från ${formatQuantity(row.supplierPrice.fromQuantity)} ${row.baseUnitCode})`}
+                  </span>
+                </label>
+              )}
+              {standardOffer && (
+                <label className={rowStyles.tick}>
+                  <Checkbox checked={standardUpdate} onChange={(e) => onStandardUpdate(e.target.checked)} /> Uppdatera standardpris
+                  <span className={rowStyles.sub}>
+                    {shown(standardOffer.current)} → {formatUnitPrice(standardOffer.next)} kr/{row.baseUnitCode}
+                  </span>
+                </label>
+              )}
+              {note && <span className={rowStyles.sub}>{note}</span>}
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }

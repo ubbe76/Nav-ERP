@@ -58,6 +58,8 @@ export interface OrderConfirmationOrder {
   supplierName: string;
   status: string;
   currency: string;
+  // SEK per 1 of the order's currency (Uppdatera standardpris).
+  exchangeRate: string;
   expectedDeliveryDate: string | null;
   confirmedDeliveryDate: string | null;
   supplierOrderNumber: string | null;
@@ -77,6 +79,19 @@ export interface OrderConfirmationOrderRow {
   unitPrice: number;
   expectedDeliveryDate: string | null;
   confirmedDeliveryDate: string | null;
+  unitFactor: number | null;
+  baseUnitCode: string;
+  // What Bekräfta ordern can also write (lib/orderConfirmationPrices.ts):
+  // the order supplier's catalog price for the row's quantity, in the row's
+  // unit (fromQuantity = the staffel step in the base unit, null =
+  // grundpris), and the article's standard price in SEK per base unit.
+  supplierPrice: {
+    current: number | null;
+    fromQuantity: number | null;
+    currency: string | null;
+    blocker: "lego" | "no_catalog" | "currency" | null;
+  };
+  standardCost: { current: number | null; blocker: "lego" | "manufactured" | null };
 }
 
 export interface OrderConfirmationDetail {

@@ -472,6 +472,11 @@ Klicka på en post i listan. **Originalet** ligger till vänster och förslaget 
 - **Inköpsorder** — leverantörens öppna inköpsorder att välja bland, förvald till den som Nav föreslår. Byter du order visas den orderns rader. Hittades leverantören inte finns inget att välja; läs då in ordererkännandet från inköpsorderkortet i stället.
 - **Leverantörens ordernummer** (högst 50 tecken) och **Bekräftat leveransdatum** — förifyllda ur ordererkännandet, annars ur ordern. Det du skriver skrivs aldrig över av **Tolka igen**.
 - **Raderna** — **Artikel**, **Beställt**, **Mottaget**, **À-pris**, **Önskat** och **Bekräftat**. Ett datum du skriver på en rad gäller bara den raden; lämnar du fältet tomt följer raden ordern. När ordererkännandet har rader som hör till orderraderna visas dess antal, pris och datum bredvid (märkt **Erk.**). Skiljer sig antal eller pris kan du kryssa **Ändra antal** och **Ändra pris** per rad; omarkerat ändras inget.
+- **Leverantörens pris och standardpriset** — får raden ett nytt pris (eller har den redan ordererkännandets pris) och skiljer sig det från leverantörens pris i artikelns leverantörskatalog eller från artikelns standardpris, visas en rad under orderraden. Där väljer du för varje orderrad för sig:
+  - **Uppdatera leverantörens pris** skriver priset i leverantörskatalogen. Det är priset som gäller för radens antal som ändras: staffelsteget när ett steg gäller, annars grundpriset. Leverantörens pris ändras bara när katalogen har samma valuta som inköpsordern; annars, eller när leverantören inte finns i artikelns leverantörskatalog, står det varför.
+  - **Uppdatera standardpris** skriver priset per grundenhet i kronor, omräknat med inköpsorderns kurs, som artikelns standardpris. Det kräver behörigheten **Artiklar** och gäller inte tillverkade artiklar, vars standardpris kommer från kalkylen.
+
+  Inget är förvalt, och på en legorad visas inga av valen — dess pris hör till operationen.
 
 Under förslaget kan kontrollerna som tolkningen gjorde visas, och ett fält som inte är säkert märks **Osäker — kontrollera mot originalet**. **Tolka igen** läser filen på nytt.
 
@@ -482,6 +487,7 @@ Under förslaget kan kontrollerna som tolkningen gjorde visas, och ett fält som
 - skriver **Leverantörens ordernummer** och **Bekräftat leveransdatum** på ordern;
 - sätter bekräftat datum på de rader du fyllt i, och rader utan datum får samma fyllning som vid **Bekräfta** (önskat datum blir bekräftat där inget redan är bekräftat);
 - ändrar antal och pris på de rader du kryssat för — och bara då ökas ordens revision, en gång. Datum och nummer ger ingen ny revision. Antalet kan aldrig bli lägre än det som redan är mottaget;
+- uppdaterar leverantörens pris och standardpriset där du kryssat för det. Båda syns sedan i artikelns prishistorik;
 - sätter ordern till **Bekräftad** om rutan **Bekräfta ordern (status Bekräftad)** är ikryssad (förval). Är ordern redan Bekräftad eller Delvis mottagen behåller den sin status.
 
 Det går alltså också på en redan bekräftad order, till exempel när leverantören skickar ett reviderat ordererkännande — de nyare datumen gäller. Kommer någon rad nu efter att det den täcker behövs, visar den inlästa posten rutan **Kommer för sent för behovet** med raderna (se [Till — vad raden täcker](#till-vad-raden-tacker)). Posten får status **Inläst** och visar vem som gjorde det och när, med länk till ordern. Ordern måste vara öppen; en stängd eller avbruten order nekas.

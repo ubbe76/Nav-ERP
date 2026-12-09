@@ -2,6 +2,15 @@ import { and, asc, count, desc, eq, exists, getTableColumns, ilike, inArray, isN
 import { legoOneOffSql } from "../../manufacturing/repository/lego-one-off.js";
 import { alias } from "drizzle-orm/pg-core";
 import { loadPriceBreaks, replacePriceBreaks } from "./price-breaks.js";
+import {
+  catalogTierFor,
+  samePrice,
+  standardCostBlocker,
+  standardCostFromPurchase,
+  supplierPriceBlocker,
+  type StandardCostBlocker,
+  type SupplierPriceBlocker,
+} from "../service/order-confirmation/price-updates.js";
 import { dispatchedQuantitySql } from "./dispatched-quantity.js";
 import { lastReminderAtSql, lastReminderSql } from "./last-reminder.js";
 import { loadSupplierOrderDefaults, resolveOrderDefaults } from "./supplier-order-defaults.js";
@@ -10,6 +19,7 @@ import { draftTargetsForSuppliers, lockDraftTargetInTx } from "./supply-drafts.j
 import { insertSupplierCopyRelated, supplierCopySource, type SupplierCopyRelated } from "./partner-copy.js";
 import { loadDeliveryContext } from "../../system/repository/delivery-context.js";
 import {
+  articleSupplierPriceBreaks,
   articleSupplierPriceHistory,
   articleSuppliers,
   articles,
@@ -170,8 +180,27 @@ export type PurchaseRowMutationResult =
 export interface OrderConfirmationApplyPlan {
   supplierOrderNumber?: string | null;
   confirmedDeliveryDate?: string | null;
-  rows: { rowId: string; confirmedDeliveryDate?: string | null; quantity?: number; unitPrice?: number }[];
+  rows: {
+    rowId: string;
+    confirmedDeliveryDate?: string | null;
+    quantity?: number;
+    unitPrice?: number;
+    // The row's price after the confirmation also into the supplier's
+    // catalog and the article's standard price (price-updates.ts).
+    updateSupplierPrice?: boolean;
+    updateStandardCost?: boolean;
+  }[];
   confirm: boolean;
+}
+
+// The article module's standard-price writer in this transaction (app.ts
+// wires writeStandardCostInTx).
+export type StandardCostWriterInTx = (tx: Tx, articleId: string, standardCost: number) => Promise<{ before: number | null; changed: boolean }>;
+
+export interface OrderConfirmationPriceUpdate {
+  articleNumber: string;
+  before: number | null;
+  after: number;
 }
 
 export interface OrderConfirmationAppliedRow {
@@ -196,8 +225,15 @@ export type OrderConfirmationApplyResult =
       rows: OrderConfirmationAppliedRow[];
       // What the Bekräfta fill added (as confirmOrder's audit detail).
       filled: { orderDate: string | null; rows: { articleNumber: string; confirmedDeliveryDate: string }[] };
+      // The catalog prices (the order's currency, base unit; fromQuantity =
+      // the staffel step, null = grundpris) and standard prices (SEK) that
+      // changed.
+      supplierPrices: (OrderConfirmationPriceUpdate & { currency: string; fromQuantity: number | null })[];
+      standardCosts: OrderConfirmationPriceUpdate[];
     }
   | { ok: false; reason: "order_not_found" | "confirmation_not_open" }
+  | { ok: false; reason: "supplier_price_unavailable"; rowId: string; blocker: SupplierPriceBlocker }
+  | { ok: false; reason: "standard_cost_unavailable"; rowId: string; blocker: StandardCostBlocker }
   | { ok: false; reason: "invalid_status"; status: PurchaseOrderStatus }
   | { ok: false; reason: "row_not_found" | "quantity_below_received"; rowId: string };
 
@@ -1546,14 +1582,18 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
     async applyOrderConfirmation(
       orderId: string,
       plan: OrderConfirmationApplyPlan,
-      finish: (tx: Tx) => Promise<boolean>
+      finish: (tx: Tx) => Promise<boolean>,
+      writeStandardCost?: StandardCostWriterInTx
     ): Promise<OrderConfirmationApplyResult> {
       try {
         return await db.transaction(async (tx): Promise<OrderConfirmationApplyResult> => {
           const rows = await tx
             .select({
               id: purchaseOrderRows.id,
+              articleId: purchaseOrderRows.articleId,
               articleNumber: articles.articleNumber,
+              articleType: articles.type,
+              moOperationId: purchaseOrderRows.moOperationId,
               quantityOrdered: purchaseOrderRows.quantityOrdered,
               quantityReceived: purchaseOrderRows.quantityReceived,
               unitPrice: purchaseOrderRows.unitPrice,
@@ -1572,6 +1612,9 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
               expectedDeliveryDate: purchaseOrders.expectedDeliveryDate,
               confirmedDeliveryDate: purchaseOrders.confirmedDeliveryDate,
               supplierOrderNumber: purchaseOrders.supplierOrderNumber,
+              supplierId: purchaseOrders.supplierId,
+              currency: purchaseOrders.currency,
+              exchangeRate: purchaseOrders.exchangeRate,
             })
             .from(purchaseOrders)
             .where(eq(purchaseOrders.id, orderId))
@@ -1586,6 +1629,41 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
             if (change.quantity !== undefined && change.quantity < Number(row.quantityReceived)) {
               return { ok: false, reason: "quantity_below_received", rowId: change.rowId };
             }
+            if (change.updateStandardCost) {
+              const blocker = standardCostBlocker(row.moOperationId !== null, row.articleType);
+              if (blocker) return { ok: false, reason: "standard_cost_unavailable", rowId: change.rowId, blocker };
+            }
+          }
+
+          // The supplier's catalog rows the confirmation writes, locked after
+          // the order (rows → order → catalog → article), one per article in
+          // article order, and checked before anything is written.
+          const catalogArticles = [
+            ...new Set(plan.rows.filter((c) => c.updateSupplierPrice).map((c) => byId.get(c.rowId)!.articleId)),
+          ].sort();
+          const catalogs = new Map<string, { id: string; currency: string; price: number | null; priceBreaks: { fromQuantity: number; price: number }[] }>();
+          if (catalogArticles.length > 0) {
+            const found = await tx
+              .select({ id: articleSuppliers.id, articleId: articleSuppliers.articleId, currency: articleSuppliers.currency, price: articleSuppliers.price })
+              .from(articleSuppliers)
+              .where(and(eq(articleSuppliers.supplierId, order.supplierId), inArray(articleSuppliers.articleId, catalogArticles)))
+              .orderBy(asc(articleSuppliers.articleId))
+              .for("update");
+            const breaks = await loadPriceBreaks(tx, found.map((c) => c.id));
+            for (const c of found) {
+              catalogs.set(c.articleId, {
+                id: c.id,
+                currency: c.currency,
+                price: c.price === null ? null : Number(c.price),
+                priceBreaks: (breaks.get(c.id) ?? []).map((b) => ({ fromQuantity: b.fromQuantity, price: b.price })),
+              });
+            }
+          }
+          for (const change of plan.rows) {
+            if (!change.updateSupplierPrice) continue;
+            const row = byId.get(change.rowId)!;
+            const blocker = supplierPriceBlocker(row.moOperationId !== null, catalogs.get(row.articleId) ?? null, order.currency);
+            if (blocker) return { ok: false, reason: "supplier_price_unavailable", rowId: change.rowId, blocker };
           }
 
           // The rows: dates, and quantity/price only where they change.
@@ -1667,6 +1745,48 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
           // Lowering a quantity on a partly received order can complete it.
           const status = quantityChanged && order.status === "partially_received" ? await recomputePartiallyReceived(tx, orderId) : confirms ? "confirmed" : order.status;
 
+          // The row's price after the confirmation (base unit, the order's
+          // currency) into the catalog — the price its quantity uses (the
+          // staffel step, else the grundpris) — and the standard price (SEK
+          // at the order's rate), in article order. Equal prices write nothing.
+          const priced = plan.rows
+            .filter((c) => c.updateSupplierPrice || c.updateStandardCost)
+            .map((c) => ({ change: c, row: after.get(c.rowId)! }))
+            .sort((a, b) => (a.row.articleId < b.row.articleId ? -1 : a.row.articleId > b.row.articleId ? 1 : 0));
+          const supplierPrices: (OrderConfirmationPriceUpdate & { currency: string; fromQuantity: number | null })[] = [];
+          for (const { change, row } of priced) {
+            if (!change.updateSupplierPrice) continue;
+            const catalog = catalogs.get(row.articleId)!;
+            const next = Number(row.unitPrice);
+            const { tier, price: current } = catalogTierFor(catalog, Number(row.quantityOrdered));
+            if (samePrice(current, next)) continue;
+            if (tier.kind === "base") {
+              await tx.update(articleSuppliers).set({ price: String(next) }).where(eq(articleSuppliers.id, catalog.id));
+              catalog.price = next;
+            } else {
+              await tx
+                .update(articleSupplierPriceBreaks)
+                .set({ price: String(next) })
+                .where(and(eq(articleSupplierPriceBreaks.articleSupplierId, catalog.id), eq(articleSupplierPriceBreaks.fromQuantity, String(tier.fromQuantity))));
+              catalog.priceBreaks = catalog.priceBreaks.map((b) => (b.fromQuantity === tier.fromQuantity ? { ...b, price: next } : b));
+            }
+            supplierPrices.push({
+              articleNumber: row.articleNumber,
+              currency: catalog.currency,
+              fromQuantity: tier.kind === "break" ? tier.fromQuantity : null,
+              before: current,
+              after: next,
+            });
+          }
+          const standardCosts: OrderConfirmationPriceUpdate[] = [];
+          for (const { change, row } of priced) {
+            if (!change.updateStandardCost) continue;
+            if (!writeStandardCost) throw new Error("applyOrderConfirmation: no standard-cost writer wired");
+            const cost = standardCostFromPurchase(Number(row.unitPrice), Number(order.exchangeRate));
+            const written = await writeStandardCost(tx, row.articleId, cost);
+            if (written.changed) standardCosts.push({ articleNumber: row.articleNumber, before: written.before, after: cost });
+          }
+
           if (!(await finish(tx))) throw new ConfirmationNotOpen();
           return {
             ok: true,
@@ -1683,6 +1803,8 @@ export function createPurchaseRepository(db: Db, periods: PostingPeriodReader = 
             },
             rows: changedRows,
             filled,
+            supplierPrices,
+            standardCosts,
           };
         });
       } catch (err) {

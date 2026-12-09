@@ -1,4 +1,5 @@
 import { alias } from "drizzle-orm/pg-core";
+import { loadPriceBreaks } from "./price-breaks.js";
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   articles,
@@ -496,6 +497,7 @@ export function createOrderConfirmationRepository(db: Db) {
           supplierName: suppliers.name,
           status: purchaseOrders.status,
           currency: purchaseOrders.currency,
+          exchangeRate: purchaseOrders.exchangeRate,
           expectedDeliveryDate: purchaseOrders.expectedDeliveryDate,
           confirmedDeliveryDate: purchaseOrders.confirmedDeliveryDate,
           supplierOrderNumber: purchaseOrders.supplierOrderNumber,
@@ -533,9 +535,12 @@ export function createOrderConfirmationRepository(db: Db) {
 
     // The order's rows for the review page: our and the supplier's article
     // number, the row's unit, ordered/received, price and dates.
+    // The order's rows with what Bekräfta ordern can also write: the order
+    // supplier's catalog row (price, currency, staffel) and the article's
+    // type and standard price (price-updates.ts).
     async purchaseOrderRows(purchaseOrderId: string, supplierId: string) {
       const rowUnits = alias(units, "row_units");
-      return db
+      const rows = await db
         .select({
           id: purchaseOrderRows.id,
           articleId: purchaseOrderRows.articleId,
@@ -549,6 +554,13 @@ export function createOrderConfirmationRepository(db: Db) {
           unitCode: sql<string>`COALESCE(${rowUnits.code}, ${units.code})`,
           expectedDeliveryDate: purchaseOrderRows.expectedDeliveryDate,
           confirmedDeliveryDate: purchaseOrderRows.confirmedDeliveryDate,
+          moOperationId: purchaseOrderRows.moOperationId,
+          articleType: articles.type,
+          standardCost: articles.standardCost,
+          baseUnitCode: units.code,
+          catalogId: articleSuppliers.id,
+          catalogPrice: articleSuppliers.price,
+          catalogCurrency: articleSuppliers.currency,
         })
         .from(purchaseOrderRows)
         .innerJoin(articles, eq(articles.id, purchaseOrderRows.articleId))
@@ -557,6 +569,8 @@ export function createOrderConfirmationRepository(db: Db) {
         .leftJoin(articleSuppliers, and(eq(articleSuppliers.articleId, purchaseOrderRows.articleId), eq(articleSuppliers.supplierId, supplierId)))
         .where(eq(purchaseOrderRows.purchaseOrderId, purchaseOrderId))
         .orderBy(asc(purchaseOrderRows.createdAt), asc(purchaseOrderRows.id));
+      const breaks = await loadPriceBreaks(db, rows.flatMap((r) => (r.catalogId ? [r.catalogId] : [])));
+      return rows.map((r) => ({ ...r, catalogBreaks: r.catalogId ? (breaks.get(r.catalogId) ?? []) : [] }));
     },
   };
 }
