@@ -46,6 +46,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The open orders' part of the outcome, under the beredning's. */
+.ordersOutcome {
+  margin-top: 6px;
+}
+
 .problems li + li {
   margin-top: 4px;
 }

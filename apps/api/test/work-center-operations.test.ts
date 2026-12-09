@@ -164,15 +164,15 @@ describe("GET /work-centers/:id/routing-operations", () => {
     expect(csv.statusCode).toBe(200);
     const lines = csv.body.replace(/^﻿/, "").trim().split("\r\n");
     expect(lines[0]).toBe(
-      "Artikelnummer;Benämning;Artikelstatus;Operation;Beskrivning;Roll;Ordinarie resurs;Ställtid (min);Tid/enhet (min/st);Cykeltid (min/st);Kalkyl;Leverantör;Ställpris;Transportkostnad;Styckpris"
+      "Artikelnummer;Benämning;Artikelstatus;Operation;Beskrivning;Roll;Ordinarie resurs;Ställtid (min);Tid/enhet (min/st);Cykeltid (min/st);Kalkyl;Öppna TO;Leverantör;Ställpris;Transportkostnad;Styckpris"
     );
-    expect(lines[1]).toBe(`${w.a.articleNumber};Artikel A;Aktiv;10;Svetsning;Alternativ 1;100 Svets;5;2,5;;Nej;;;;`);
-    expect(lines[3]).toBe(`${w.b.articleNumber};Artikel B;Inaktiv;10;Kalkylkap;Ordinarie;;15;1;;Ja;;;;`);
+    expect(lines[1]).toBe(`${w.a.articleNumber};Artikel A;Aktiv;10;Svetsning;Alternativ 1;100 Svets;5;2,5;;Nej;0;;;;`);
+    expect(lines[3]).toBe(`${w.b.articleNumber};Artikel B;Inaktiv;10;Kalkylkap;Ordinarie;;15;1;;Ja;0;;;;`);
     const xlsx = await get(cookie, `/work-centers/${w.kap.id}/routing-operations/xlsx`);
     expect(xlsx.statusCode).toBe(200);
     await expectXlsxMatchesCsv(xlsx.rawPayload, csv.body);
     const lego = await get(cookie, `/work-centers/${w.lego.id}/routing-operations/csv`);
-    expect(lego.body).toContain(";Zink AB;450,00;200,00;12,5");
+    expect(lego.body).toContain(";0;Zink AB;450,00;200,00;12,5");
   });
 
   it("is an office read like the resource register", async () => {

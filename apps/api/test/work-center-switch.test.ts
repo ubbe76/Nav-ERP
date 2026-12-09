@@ -2,7 +2,7 @@ import { createArticleSchema, createRoutingOperationSchema, createWorkCenterSche
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
-import { auditLog, db, permissionGroups, routingOperations, suppliers, workCenters } from "@navet/db";
+import { auditLog, db, employees, moOperations, permissionGroups, routingOperations, stampSessions, suppliers, workCenters } from "@navet/db";
 import { buildApp } from "../src/app.js";
 import { createArticleRepository } from "../src/modules/article/repository/article.repository.js";
 import { createArticleService } from "../src/modules/article/service/article.service.js";
@@ -32,7 +32,7 @@ const articleService = createArticleService(createArticleRepository(db));
 const authService = createAuthService(createAuthRepository(db), "unused", createAuditRepository(db));
 const mfgService = createManufacturingService(createManufacturingRepository(db), testDocumentPdfService, testArticleService, undefined as never);
 
-const TRUNCATE = sql`TRUNCATE routing_operation_alternatives, routing_operations, work_centers, production_groups, bom_components, articles, suppliers, audit_log, user_settings, users CASCADE`;
+const TRUNCATE = sql`TRUNCATE stamp_sessions, mo_operation_resources, mo_operations, manufacturing_orders, employees, routing_operation_alternatives, routing_operations, work_centers, production_groups, bom_components, articles, suppliers, audit_log, user_settings, users CASCADE`;
 const DELETE_GROUPS = sql`DELETE FROM permission_groups WHERE code LIKE 'WCSW%'`;
 
 let app: ReturnType<typeof buildApp>;
@@ -185,6 +185,7 @@ describe("POST /work-centers/:id/routing-operations/switch", () => {
         { operationId: w.b10.id, articleNumber: w.b.articleNumber, sequenceNo: 10, role: "ordinary" },
       ],
       skipped: [],
+      orders: null,
     });
 
     expect(await routing(w.a.id)).toEqual([
@@ -337,5 +338,126 @@ describe("POST /work-centers/:id/routing-operations/switch", () => {
     expect((await switchOn(await userCookie(["tillverkningsorder_las"]), w.kap.id, payload)).statusCode).toBe(403);
     expect((await switchOn(await userCookie(["artiklar"]), w.kap.id, payload)).statusCode).toBe(200);
     expect((await switchOn(await userCookie(["tillverkning"]), w.bock.id, { toWorkCenterId: w.kap.id, operationIds: [w.a20.id] })).statusCode).toBe(200);
+  });
+});
+
+// "Byt också på öppna tillverkningsordrar" (the user 2026-12-09, "Ja tack.
+// Det låter trevligt"): the switched operations' work still waiting on the
+// resource on open TOs moves too, each TO operation through Ändra's own
+// path — its refusals, its replanning and its Historik row.
+describe("POST …/switch with includeOpenOrders", () => {
+  async function createOrder(cookie: string, articleId: string) {
+    const res = await app.inject({ method: "POST", url: "/api/v1/manufacturing-orders", headers: { cookie }, payload: { articleId, quantity: 5 } });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json() as { id: string; orderNumber: string };
+  }
+  type OrderOperation = { id: string; sequenceNo: number; workCenterId: string; workCenterCode: string; resourceLocked: boolean; resources: { code: string; rank: number }[] };
+  async function orderOperations(cookie: string, orderId: string): Promise<OrderOperation[]> {
+    const res = await app.inject({ url: `/api/v1/manufacturing-orders/${orderId}/operations`, headers: { cookie } });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json();
+  }
+  const listOf = async (cookie: string, workCenterId: string) =>
+    (await app.inject({ url: `/api/v1/work-centers/${workCenterId}/routing-operations`, headers: { cookie } })).json() as {
+      rows: { id: string; openOrderOperations: number }[];
+    };
+
+  it("counts the waiting TO operations in the list (Öppna TO) and moves them with the beredning", async () => {
+    const w = await world();
+    const cookie = await adminCookie();
+    const first = await createOrder(cookie, w.a.id);
+    const second = await createOrder(cookie, w.a.id);
+    // A done operation and a cancelled order are not waiting.
+    const secondOps = await orderOperations(cookie, second.id);
+    await db.update(moOperations).set({ status: "done" }).where(eq(moOperations.id, secondOps.find((o) => o.sequenceNo === 20)!.id));
+    const third = await createOrder(cookie, w.a.id);
+    expect((await app.inject({ method: "POST", url: `/api/v1/manufacturing-orders/${third.id}/cancel`, headers: { cookie } })).statusCode).toBe(200);
+
+    expect((await listOf(cookie, w.kap.id)).rows.find((r) => r.id === w.a20.id)!.openOrderOperations).toBe(1);
+
+    const res = await switchOn(cookie, w.kap.id, { toWorkCenterId: w.bock.id, operationIds: [w.a20.id], includeOpenOrders: true });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().orders).toMatchObject({
+      switched: [{ manufacturingOrderId: first.id, orderNumber: first.orderNumber, sequenceNo: 20, warnings: [] }],
+      skipped: [],
+    });
+    expect((await orderOperations(cookie, first.id)).find((o) => o.sequenceNo === 20)!.workCenterId).toBe(w.bock.id);
+    expect((await orderOperations(cookie, second.id)).find((o) => o.sequenceNo === 20)!.workCenterId).toBe(w.kap.id);
+    expect((await listOf(cookie, w.bock.id)).rows.find((r) => r.id === w.a20.id)!.openOrderOperations).toBe(1);
+
+    // The TO's Historik has the TO card's own row for the change.
+    const [changed] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, first.orderNumber), eq(auditLog.action, "operation_changed")));
+    expect(changed!.detail).toMatchObject({ sequenceNo: 20, workCenterCode: "400" });
+  });
+
+  it("lets the new resource take the old one's place among the TO operation's alternatives", async () => {
+    const w = await world();
+    const cookie = await adminCookie();
+    const order = await createOrder(cookie, w.a.id);
+    const before = (await orderOperations(cookie, order.id)).find((o) => o.sequenceNo === 10)!;
+    expect(before.resources.map((r) => [r.code, r.rank])).toEqual([["100", 0], ["200", 1], ["300", 2]]);
+
+    // Svets is A op 10's ordinarie: Bock takes its place in the beredning
+    // and on the TO, where Kap and Laser stay as alternatives.
+    const res = await switchOn(cookie, w.svets.id, { toWorkCenterId: w.bock.id, operationIds: [w.a10.id], includeOpenOrders: true });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().orders.switched).toHaveLength(1);
+    const after = (await orderOperations(cookie, order.id)).find((o) => o.sequenceNo === 10)!;
+    expect(after.workCenterId).toBe(w.bock.id);
+    expect(after.resources.map((r) => [r.code, r.rank])).toEqual([["400", 0], ["200", 1], ["300", 2]]);
+    expect(after.resourceLocked).toBe(false);
+
+    // A TO operation switched to an alternative (Kap) moves when Kap does:
+    // Laser is already one of its resources, so it goes there.
+    const switchToKap = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/manufacturing-orders/${order.id}/operations/${after.id}`,
+      headers: { cookie },
+      payload: { workCenterId: w.kap.id },
+    });
+    expect(switchToKap.statusCode, switchToKap.body).toBe(200);
+    const toLaser = await switchOn(cookie, w.kap.id, { toWorkCenterId: w.laser.id, operationIds: [w.a10.id, w.a20.id], includeOpenOrders: true, skipBlocked: true });
+    expect(toLaser.statusCode, toLaser.body).toBe(200);
+    // In the beredning Laser is already alternativ 2 on A op 10, so only op 20
+    // moved there — and only op 20's TO operation follows.
+    expect(toLaser.json().skipped.map((p: { operationId: string }) => p.operationId)).toEqual([w.a10.id]);
+    expect(toLaser.json().orders.switched.map((o: { sequenceNo: number }) => o.sequenceNo)).toEqual([20]);
+    expect((await orderOperations(cookie, order.id)).find((o) => o.sequenceNo === 10)!.workCenterId).toBe(w.kap.id);
+  });
+
+  it("reports a TO operation the TO card would refuse and switches the rest", async () => {
+    const w = await world();
+    const cookie = await adminCookie();
+    const stamped = await createOrder(cookie, w.a.id);
+    const free = await createOrder(cookie, w.a.id);
+    const stampedOp = (await orderOperations(cookie, stamped.id)).find((o) => o.sequenceNo === 20)!;
+    const [employee] = await db.insert(employees).values({ employeeNumber: `E-${crypto.randomUUID().slice(0, 6)}`, name: "Stina" }).returning();
+    await db.insert(stampSessions).values({ employeeId: employee!.id, moOperationId: stampedOp.id, workCenterId: w.kap.id });
+
+    const res = await switchOn(cookie, w.kap.id, { toWorkCenterId: w.bock.id, operationIds: [w.a20.id], includeOpenOrders: true });
+    expect(res.statusCode, res.body).toBe(200);
+    const orders = res.json().orders;
+    expect(orders.switched.map((o: { orderNumber: string }) => o.orderNumber)).toEqual([free.orderNumber]);
+    expect(orders.skipped).toMatchObject([{ manufacturingOrderId: stamped.id, orderNumber: stamped.orderNumber, sequenceNo: 20, code: "mo-operation-stamped" }]);
+    // The beredning moved all the same.
+    expect((await routing(w.a.id))[1]!.workCenterId).toBe(w.bock.id);
+    expect((await orderOperations(cookie, stamped.id)).find((o) => o.sequenceNo === 20)!.workCenterId).toBe(w.kap.id);
+  });
+
+  it("leaves the TOs alone unless asked, and asks Tillverkning to be asked", async () => {
+    const w = await world();
+    const admin = await adminCookie();
+    const order = await createOrder(admin, w.a.id);
+    const plain = await switchOn(admin, w.kap.id, { toWorkCenterId: w.bock.id, operationIds: [w.a20.id] });
+    expect(plain.statusCode).toBe(200);
+    expect(plain.json().orders).toBeNull();
+    expect((await orderOperations(admin, order.id)).find((o) => o.sequenceNo === 20)!.workCenterId).toBe(w.kap.id);
+
+    // Artiklar may change the beredning but not the TOs: refused before
+    // anything moves.
+    const articles = await userCookie(["artiklar"]);
+    const refused = await switchOn(articles, w.bock.id, { toWorkCenterId: w.kap.id, operationIds: [w.a20.id], includeOpenOrders: true });
+    expect([refused.statusCode, refused.json().code]).toEqual([403, "work-center-switch-orders-forbidden"]);
+    expect((await routing(w.a.id))[1]!.workCenterId).toBe(w.bock.id);
   });
 });

@@ -26,6 +26,7 @@ import {
   operationResourceRows,
   operationResourcesJson,
   operationTouchedSql,
+  replaceOperationResourceInTx,
   switchOperationResourcesInTx,
   syncCurrentResourceTimesInTx,
 } from "./operation-resources.js";
@@ -107,10 +108,14 @@ export type EditableOrderFailure = "order_not_found" | "not_editable";
 
 // The order FOR UPDATE, editable only while open (planned has no snapshot
 // to edit — the release overwrites it — and done/closed/cancelled are over).
+// The orders Ändra may change: frisläppt and pågår. EN rule — the lock
+// below and Byt resurs's open orders (work-center-operations.ts) read it.
+export const EDITABLE_ORDER_STATUSES = ["released", "in_progress"] as const;
+
 async function lockEditableOrder(tx: Tx, moId: string): Promise<{ ok: true; order: OrderRow } | { ok: false; reason: EditableOrderFailure }> {
   const [order] = await tx.select().from(manufacturingOrders).where(eq(manufacturingOrders.id, moId)).for("update");
   if (!order) return { ok: false, reason: "order_not_found" };
-  if (order.status !== "released" && order.status !== "in_progress") return { ok: false, reason: "not_editable" };
+  if (!(EDITABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) return { ok: false, reason: "not_editable" };
   return { ok: true, order };
 }
 
@@ -411,7 +416,11 @@ export async function updateOperationInTx(
   opId: string,
   given: UpdateMoOperationInput,
   replan?: OrderReplanner,
-  prepare?: PrepareOperationUpdate
+  prepare?: PrepareOperationUpdate,
+  // Byt resurs i beredningen's open orders: a switch to a resource outside
+  // the operation's rows lets the new resource take the old one's row
+  // (replaceOperationResourceInTx) instead of dropping the rows.
+  options: { replaceResourceRow?: boolean } = {}
 ): Promise<OperationEditResult> {
   await lockProductionPlan(tx);
   const ops = await lockOrderOperations(tx, moId);
@@ -466,10 +475,21 @@ export async function updateOperationInTx(
   // its own, Vald för hand unless resourceLocked: false); a switch outside
   // them leaves the operation without alternatives. resource_locked is only
   // ever true while the operation has rows.
+  // Byt resurs i beredningen (`replaceResourceRow`): outside the rows the
+  // new resource takes the current one's row — same rank and times, and
+  // Vald för hand as it was (the operation stays on the same rank).
   const resources = await operationResourceRows(tx, opId);
   const target = workCenterChanged ? resources.find((r) => r.workCenterId === input.workCenterId) : undefined;
-  const keepsResources = resources.length > 0 && (!workCenterChanged || target !== undefined);
-  const resourceLocked = !keepsResources ? false : workCenterChanged ? (input.resourceLocked ?? true) : input.resourceLocked;
+  const replacesRow =
+    workCenterChanged && target === undefined && options.replaceResourceRow === true && resources.some((r) => r.workCenterId === op.workCenterId);
+  const keepsResources = resources.length > 0 && (!workCenterChanged || target !== undefined || replacesRow);
+  const resourceLocked = !keepsResources
+    ? false
+    : replacesRow
+      ? undefined
+      : workCenterChanged
+        ? (input.resourceLocked ?? true)
+        : input.resourceLocked;
 
   const before = await operationRow(tx, opId);
   if (target) {
@@ -477,6 +497,7 @@ export async function updateOperationInTx(
       { moOperationId: opId, fromWorkCenterId: op.workCenterId, toWorkCenterId: target.workCenterId, resourceLocked: resourceLocked! },
     ]);
   }
+  if (replacesRow) await replaceOperationResourceInTx(tx, opId, op.workCenterId, input.workCenterId!);
   await tx
     .update(moOperations)
     .set({

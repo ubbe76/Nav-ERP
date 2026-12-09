@@ -110,6 +110,8 @@ export const workCenterOperationExportColumns: CsvColumn<WorkCenterOperationRow>
   { label: "Tid/enhet (min/st)", value: (r) => r.runTimePerUnit, format: "decimal" },
   { label: "Cykeltid (min/st)", value: (r) => r.cycleTimePerUnit, format: "decimal" },
   { label: "Kalkyl", value: (r) => (r.costingOnly ? "Ja" : "Nej") },
+  // Operations from it on open TOs, still waiting on the resource.
+  { label: "Öppna TO", value: (r) => r.openOrderOperations },
   { label: "Leverantör", value: (r) => r.subcontractSupplierName ?? "" },
   { label: "Ställpris", value: (r) => r.setupPrice, format: "money" },
   { label: "Transportkostnad", value: (r) => r.transportPrice, format: "money" },

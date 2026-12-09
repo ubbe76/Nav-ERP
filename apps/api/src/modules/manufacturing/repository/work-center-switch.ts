@@ -11,7 +11,8 @@
 // FOR SHARE, sorted, last. A type change of the target to lego
 // (updateWorkCenter, FOR NO KEY UPDATE) and the switch wait for each other.
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { articles, routingOperationAlternatives, routingOperations, workCenters, type Db } from "@navet/db";
+import { articles, manufacturingOrders, moOperations, routingOperationAlternatives, routingOperations, workCenters, type Db } from "@navet/db";
+import { openOrderOperationsOn } from "./work-center-operations.js";
 import {
   operationSwitchRole,
   supplierFollowsSwitch,
@@ -152,4 +153,31 @@ export async function switchWorkCenterOperations(
       skipped: problems,
     };
   });
+}
+
+// "Byt också på öppna tillverkningsordrar": the switched routing
+// operations' work still waiting on the resource (openOrderOperationsOn —
+// the list's Öppna TO), in order number and operation order. Read after
+// the beredning's commit; each one is then switched in its own transaction,
+// which checks again that it is still on the resource.
+export interface OpenOrderOperation {
+  manufacturingOrderId: string;
+  moOperationId: string;
+  orderNumber: string;
+  sequenceNo: number;
+}
+
+export async function listOpenOrderOperations(db: Db, routingOperationIds: string[], workCenterId: string): Promise<OpenOrderOperation[]> {
+  if (routingOperationIds.length === 0) return [];
+  return db
+    .select({
+      manufacturingOrderId: moOperations.manufacturingOrderId,
+      moOperationId: moOperations.id,
+      orderNumber: manufacturingOrders.orderNumber,
+      sequenceNo: moOperations.sequenceNo,
+    })
+    .from(moOperations)
+    .innerJoin(manufacturingOrders, eq(manufacturingOrders.id, moOperations.manufacturingOrderId))
+    .where(and(inArray(moOperations.routingOperationId, routingOperationIds), openOrderOperationsOn(workCenterId)))
+    .orderBy(asc(manufacturingOrders.orderNumber), asc(moOperations.sequenceNo), asc(moOperations.id));
 }

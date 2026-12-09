@@ -30,6 +30,7 @@ import {
   updateProductionGroupSchema,
   updateRoutingOperationSchema,
   updateWorkCenterSchema,
+  satisfiesRule,
 } from "@navet/shared";
 import type { ManufacturingService } from "../service/manufacturing.service.js";
 import {
@@ -90,6 +91,7 @@ import {
   WorkCenterNotFoundError,
   WorkCenterSwitchBlockedError,
   WorkCenterSwitchInvalidError,
+  WorkCenterSwitchOrdersForbiddenError,
 } from "../service/manufacturing.service.js";
 import { LocationUnderStockCountError, StockLocationBlockedError } from "../../stock/service/stock.service.js";
 import { materialShortageBody } from "../service/material-shortage.js";
@@ -154,15 +156,20 @@ export async function manufacturingRoutes(app: FastifyInstance, opts: { service:
 
   // Byt resurs i beredningen: the chosen operations move from this resource
   // to another. A change of the beredning, so the beredning's own write rule
-  // (the article card's, as PATCH /articles/:id/routing/:opId).
+  // (the article card's, as PATCH /articles/:id/routing/:opId); the open
+  // orders' part (includeOpenOrders) also needs Tillverkning, the TOs' write.
   app.post<{ Params: { id: string } }>(
     "/work-centers/:id/routing-operations/switch",
     { config: { access: articleCardWrite(["tillverkning"]) } },
     async (req, reply) => {
       const input = switchWorkCenterOperationsSchema.parse(req.body);
       try {
-        return await service.switchWorkCenterOperations(req.params.id, input, req.user!.id);
+        return await service.switchWorkCenterOperations(req.params.id, input, {
+          userId: req.user!.id,
+          canEditOrders: satisfiesRule(req.user!, ["tillverkning"]),
+        });
       } catch (err) {
+        if (err instanceof WorkCenterSwitchOrdersForbiddenError) return reply.code(403).send(errorBody(err));
         if (err instanceof WorkCenterNotFoundError) return reply.code(404).send(errorBody(err));
         if (err instanceof WorkCenterSwitchInvalidError) return reply.code(400).send(errorBody(err));
         if (err instanceof WorkCenterSwitchBlockedError) return reply.code(409).send({ ...errorBody(err), problems: err.problems });

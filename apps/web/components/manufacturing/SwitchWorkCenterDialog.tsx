@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "../ui/Button";
-import { Field, Select } from "../ui/Field";
+import { Field, Select, Toggle } from "../ui/Field";
 import { Form, FormActions, FormError, FormHint } from "../ui/Form";
 import { ApiError, apiFetch } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
@@ -16,7 +16,11 @@ import styles from "./WorkCenterOperationsPageClient.module.css";
 // decides everything: a 409 names each operation that cannot move and
 // nothing is written; **Byt de övriga** sends the same choice with
 // skipBlocked. Own resources are switched for own, lego for lego — the
-// list offers only those (the server refuses the rest anyway).
+// list offers only those (the server refuses the rest anyway). **Byt också
+// på öppna tillverkningsordrar** (Tillverkning only, and only when the
+// chosen operations have work waiting on the resource on open TOs — the
+// list's Öppna TO) sends includeOpenOrders: the server then switches each
+// such TO operation through the TO card's own path.
 
 function operationLabel(problem: WorkCenterSwitchProblem): string {
   return problem.articleNumber !== null ? `${problem.articleNumber} op ${problem.sequenceNo}` : "Okänd operation";
@@ -26,12 +30,17 @@ export function SwitchWorkCenterDialog({
   from,
   workCenters,
   operationIds,
+  openOrderOperations,
+  canEditOrders,
   onCancel,
   onDone,
 }: {
   from: WorkCenter;
   workCenters: WorkCenter[];
   operationIds: string[];
+  // Σ Öppna TO over the chosen operations.
+  openOrderOperations: number;
+  canEditOrders: boolean;
   onCancel: () => void;
   onDone: (result: WorkCenterSwitchResult, to: WorkCenter) => void;
 }) {
@@ -40,6 +49,8 @@ export function SwitchWorkCenterDialog({
     .filter((wc) => wc.active && wc.id !== from.id && (wc.type === "subcontract") === lego)
     .sort((a, b) => a.code.localeCompare(b.code, "sv", { numeric: true }));
   const [toId, setToId] = useState("");
+  const offerOrders = canEditOrders && openOrderOperations > 0;
+  const [includeOpenOrders, setIncludeOpenOrders] = useState(false);
   const [problems, setProblems] = useState<WorkCenterSwitchProblem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,7 +72,7 @@ export function SwitchWorkCenterDialog({
     try {
       const result = await apiFetch<WorkCenterSwitchResult>(`/api/v1/work-centers/${from.id}/routing-operations/switch`, {
         method: "POST",
-        body: JSON.stringify({ toWorkCenterId: to.id, operationIds, skipBlocked }),
+        body: JSON.stringify({ toWorkCenterId: to.id, operationIds, skipBlocked, includeOpenOrders: offerOrders && includeOpenOrders }),
       });
       onDone(result, to);
     } catch (err) {
@@ -112,7 +123,31 @@ export function SwitchWorkCenterDialog({
           kvar.
         </FormHint>
       )}
-      <FormHint>Tillverkningsordrar som redan finns behåller sina resurser — byt där på TO-kortet.</FormHint>
+      {offerOrders ? (
+        <>
+          <Field label="Byt också på öppna tillverkningsordrar" htmlFor="switchWorkCenterOrders">
+            <Toggle
+              id="switchWorkCenterOrders"
+              checked={includeOpenOrders}
+              disabled={saving}
+              onChange={(e) => setIncludeOpenOrders(e.target.checked)}
+            />
+          </Field>
+          <FormHint attached>
+            {openOrderOperations === 1
+              ? `1 operation på en frisläppt eller pågående tillverkningsorder ligger på ${from.code} och är inte klar.`
+              : `${openOrderOperations} operationer på frisläppta eller pågående tillverkningsordrar ligger på ${from.code} och är inte klara.`}{" "}
+            När den är på flyttas de också och ordrarna planeras om, precis som när resursen byts på TO-kortet. En operation
+            som någon är instämplad på, eller en legooperation med inköpsorder, byts inte.
+          </FormHint>
+        </>
+      ) : (
+        <FormHint>
+          {openOrderOperations > 0
+            ? `${openOrderOperations === 1 ? "1 operation" : `${openOrderOperations} operationer`} på öppna tillverkningsordrar ligger kvar på ${from.code} — att byta dem kräver behörigheten Tillverkning.`
+            : `Inga frisläppta eller pågående tillverkningsordrar har de här operationerna kvar att göra på ${from.code}.`}
+        </FormHint>
+      )}
 
       <FormError>{error}</FormError>
       {problems.length > 0 && (

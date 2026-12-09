@@ -101,7 +101,7 @@ export const listWorkCenterOperationsQuerySchema = listQuerySchema.extend({
     .enum(["true", "false"])
     .transform((value) => value === "true")
     .optional(),
-  sort: sortParam(["articleNumber", "articleName", "sequenceNo", "description", "role", "setupTime", "runTimePerUnit"]),
+  sort: sortParam(["articleNumber", "articleName", "sequenceNo", "description", "role", "setupTime", "runTimePerUnit", "openOrderOperations"]),
 });
 export type ListWorkCenterOperationsQuery = z.infer<typeof listWorkCenterOperationsQuerySchema>;
 
@@ -122,6 +122,11 @@ export const switchWorkCenterOperationsSchema = z
       .max(MAX_WORK_CENTER_SWITCH_OPERATIONS)
       .transform((ids) => [...new Set(ids)]),
     skipBlocked: z.boolean().default(false),
+    // Byt också på öppna tillverkningsordrar: the switched operations' work
+    // still waiting on the resource on open TOs moves too, one operation at
+    // a time through Ändra's own path (the TO card's rules, replanning and
+    // Historik). Needs Tillverkning, the TOs' write.
+    includeOpenOrders: z.boolean().default(false),
   })
   .strict();
 export type SwitchWorkCenterOperationsInput = z.infer<typeof switchWorkCenterOperationsSchema>;

@@ -63,11 +63,13 @@ import { extraDescriptionFor, formatBatchLabel, formatSerialInfo } from "../../m
 import { appendFilesToPdf, mergePdfs } from "../../mail/service/pdf-merge.js";
 import { isPrintableFile } from "../../article/repository/drawing-files.js";
 import { ArticleNotFoundError, assertOrderableArticle, type ArticleFileReader, type ArticleUnitReader } from "../../article/service/article.service.js";
-import type { MaterialRow, OperationRowView } from "../repository/order-edit.js";
+import type { MaterialRow, OperationEditResult, OperationRowView } from "../repository/order-edit.js";
 import { cancelOrderInTx, unlinkSalesRowsInTx } from "../repository/order-follow-up.js";
-import type { WorkCenterSwitchProblem } from "../repository/work-center-switch.js";
+import type { OpenOrderOperation, WorkCenterSwitchProblem } from "../repository/work-center-switch.js";
+import { supplierFollowsSwitch, workCenterSwitchProblem, type SwitchResource } from "./work-center-switch.js";
 import { revisionLine } from "../repository/drawing-snapshot.js";
 import { isForeignKeyViolation, isUniqueViolation } from "../../system/service/db-errors.js";
+import { errorBody } from "../../system/service/error-body.js";
 import type { Tx } from "@navet/db";
 // G1: append-only audit trail (see audit.repository.ts). Status transitions
 // and the header PATCH are logged; completeOperation/the stamp-terminal path
@@ -296,6 +298,22 @@ export class WorkCenterSwitchBlockedError extends Error {
     super(problems.length === 1 ? "En operation kan inte byta resurs" : `${problems.length} operationer kan inte byta resurs`);
     this.name = "WorkCenterSwitchBlockedError";
   }
+}
+
+// "Byt också på öppna tillverkningsordrar" without Tillverkning (403): the
+// beredning's write is Artiklar or Tillverkning, the TOs' only Tillverkning.
+export class WorkCenterSwitchOrdersForbiddenError extends Error {
+  constructor() {
+    super("Changing the open manufacturing orders needs the Tillverkning permission");
+    this.name = "WorkCenterSwitchOrdersForbiddenError";
+  }
+}
+
+// The open orders' part of Byt resurs i beredningen's answer. `code` is the
+// refusal's error code — the web shows it with its own Swedish text.
+export interface WorkCenterSwitchOrders {
+  switched: { manufacturingOrderId: string; orderNumber: string; sequenceNo: number; warnings: string[] }[];
+  skipped: { manufacturingOrderId: string; orderNumber: string; sequenceNo: number; code: string; error: string }[];
 }
 
 export class RoutingOperationNotFoundError extends Error {
@@ -558,6 +576,16 @@ export class MoOperationResourceChangedError extends Error {
   }
 }
 
+// Byt resurs i beredningen's open orders: the TO operation left the
+// resource between the list and the switch (someone used Byt till on the TO
+// card) — it is not moved. Reported per operation, never thrown to a route.
+export class MoOperationLeftResourceError extends Error {
+  constructor() {
+    super("The operation is no longer on the resource");
+    this.name = "MoOperationLeftResourceError";
+  }
+}
+
 export class MoOperationLinkedPurchaseError extends Error {
   constructor() {
     super("A purchase order or inquiry row points at the operation");
@@ -708,6 +736,29 @@ const CLEARED_LEGO_FIELDS = {
 // rather than being a hard requirement; app.ts always passes the real
 // auditRepository, and manufacturing.service.test.ts wires it for real too.
 const NOOP_AUDIT: AuditWriter = { async log() {} };
+
+// Byt resurs i beredningen's open orders: what one TO operation's switch
+// may refuse (the TO card's own refusals, the operation having left the
+// resource, the target no longer passing the rule). Reported per operation
+// with its code; anything else is thrown.
+const ORDER_SWITCH_REFUSALS: (new (...args: never[]) => Error)[] = [
+  ManufacturingOrderNotFoundError,
+  ManufacturingOrderNotEditableError,
+  MOOperationNotFoundError,
+  MoOperationDoneError,
+  MoOperationStampedError,
+  MoOperationLinkedPurchaseError,
+  MoOperationReportedError,
+  LastOperationLockedError,
+  MoOperationResourceChangedError,
+  MoOperationLeftResourceError,
+  NotSubcontractOperationError,
+  WorkCenterNotFoundError,
+  WorkCenterSupplierNotFoundError,
+  WorkCenterSwitchInvalidError,
+];
+
+type ChangedOperation = Extract<OperationEditResult, { ok: true }>;
 
 // Stämpelterminalens operationslista (GET /terminal/operations). No prices —
 // the terminal is a shop-floor profile.
@@ -1118,6 +1169,60 @@ export function createManufacturingService(
     throw materialEditError(result.reason, moId, status, moOperationId, rowId);
   }
 
+  // Ändra operationer's row in the TO's Historik (operation_changed, the
+  // fields that changed) — the TO card's edit and Byt resurs i beredningen's
+  // open orders write the same row.
+  async function logOperationChanged(result: ChangedOperation, userId: string | null) {
+    const diff = changedFields(operationAuditView(result.before!), operationAuditView(result.operation));
+    await audit.log({
+      entityType: "manufacturing_order",
+      entityId: result.order.orderNumber,
+      action: "operation_changed",
+      detail: {
+        sequenceNo: result.operation.sequenceNo,
+        workCenterCode: result.operation.workCenterCode,
+        ...diff,
+        ...auditWarnings(result.warnings),
+      },
+      userId,
+    });
+  }
+
+  // Byt resurs i beredningen, "Byt också på öppna tillverkningsordrar": one
+  // TO operation moves from `from` to `to` through Ändra's own transaction
+  // (updateOperationInTx — the plan lock, the order's operations, the TO
+  // card's refusals, the replanning) and logs the same Historik row. The
+  // operation must still be on `from` (the TO card's Byt till may have moved
+  // it); `to` is read again under the edit's lock and must still pass the
+  // switch's rule. Outside the operation's alternatives `to` takes `from`'s
+  // row (replaceResourceRow), so the alternatives stay. A lego operation's
+  // supplier follows as in the beredning; the prices stay.
+  async function switchOrderOperation(operation: OpenOrderOperation, from: SwitchResource, to: SwitchResource, userId: string | null) {
+    const result = await catchOperationWriteErrors({}, () =>
+      repo.updateOperation(
+        operation.manufacturingOrderId,
+        operation.moOperationId,
+        { workCenterId: to.id },
+        replanner(),
+        async (locked, findWorkCenter) => {
+          if (locked.workCenterId !== from.id) throw new MoOperationLeftResourceError();
+          const workCenter = await findWorkCenter(to.id);
+          if (!workCenter) throw new WorkCenterNotFoundError(to.id);
+          const problem = workCenterSwitchProblem(from, workCenter);
+          if (problem) throw new WorkCenterSwitchInvalidError(problem);
+          if (workCenter.type !== "subcontract") return { workCenterId: to.id, ...CLEARED_LEGO_FIELDS };
+          return supplierFollowsSwitch(locked.subcontractSupplierId, from, workCenter)
+            ? { workCenterId: to.id, subcontractSupplierId: workCenter.supplierId }
+            : { workCenterId: to.id };
+        },
+        { replaceResourceRow: true }
+      )
+    );
+    if (!result.ok) throw operationEditError(result.reason, operation.manufacturingOrderId, "", operation.sequenceNo, operation.moOperationId);
+    await logOperationChanged(result, userId);
+    return result.warnings;
+  }
+
   function operationEditError(
     reason:
       | "order_not_found"
@@ -1402,7 +1507,15 @@ export function createManufacturingService(
     // service/work-center-switch.ts. One row in Händelseloggen on the
     // resource that was left, after the commit. A TO already created keeps
     // its own resources (its snapshot).
-    async switchWorkCenterOperations(fromId: string, input: SwitchWorkCenterOperationsInput, userId: string | null) {
+    async switchWorkCenterOperations(
+      fromId: string,
+      input: SwitchWorkCenterOperationsInput,
+      opts: { userId: string | null; canEditOrders: boolean }
+    ) {
+      const { userId } = opts;
+      // The open orders are the TOs' own write (Tillverkning) — refused
+      // before anything is switched.
+      if (input.includeOpenOrders && !opts.canEditOrders) throw new WorkCenterSwitchOrdersForbiddenError();
       const outcome = await repo.switchWorkCenterOperations({
         fromWorkCenterId: fromId,
         toWorkCenterId: input.toWorkCenterId,
@@ -1429,7 +1542,29 @@ export function createManufacturingService(
           },
         });
       }
-      return { switched: outcome.switched, skipped: outcome.skipped };
+      if (!input.includeOpenOrders) return { switched: outcome.switched, skipped: outcome.skipped, orders: null };
+
+      // The open orders: after the beredning's commit, one TO operation at
+      // a time (each its own transaction, like the TO list's bulk actions) —
+      // a refusal (instämplad, inköpsrad, klar …) is reported with its code
+      // and the rest go on; anything else is thrown.
+      const candidates = await repo.listOpenOrderOperations(
+        outcome.switched.map((o) => o.operationId),
+        outcome.from.id
+      );
+      const orders: WorkCenterSwitchOrders = { switched: [], skipped: [] };
+      for (const candidate of candidates) {
+        const where = { manufacturingOrderId: candidate.manufacturingOrderId, orderNumber: candidate.orderNumber, sequenceNo: candidate.sequenceNo };
+        try {
+          const warnings = await switchOrderOperation(candidate, outcome.from, outcome.to, userId);
+          orders.switched.push({ ...where, warnings });
+        } catch (err) {
+          if (!ORDER_SWITCH_REFUSALS.some((refusal) => err instanceof refusal)) throw err;
+          const body = errorBody(err as Error);
+          orders.skipped.push({ ...where, code: body.code ?? "", error: body.error });
+        }
+      }
+      return { switched: outcome.switched, skipped: outcome.skipped, orders };
     },
 
     // Terminalens operationslista — see terminal-readiness.ts for the rule.
@@ -2603,19 +2738,7 @@ export function createManufacturingService(
         })
       );
       if (!result.ok) throw operationEditError(result.reason, moId, order.status, input.sequenceNo ?? existing.sequenceNo, opId);
-      const diff = changedFields(operationAuditView(result.before!), operationAuditView(result.operation));
-      await audit.log({
-        entityType: "manufacturing_order",
-        entityId: result.order.orderNumber,
-        action: "operation_changed",
-        detail: {
-          sequenceNo: result.operation.sequenceNo,
-          workCenterCode: result.operation.workCenterCode,
-          ...diff,
-          ...auditWarnings(result.warnings),
-        },
-        userId,
-      });
+      await logOperationChanged(result, userId);
       return { operation: result.operation, warnings: result.warnings };
     },
 
