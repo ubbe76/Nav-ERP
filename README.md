@@ -548,7 +548,7 @@ för detaljer, återställning och krav på förvaringsort.
 
 ## Status
 
-**Version 0.8.40 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
+**Version 0.8.41 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
 byggda och testade, men systemet har ännu inte använts i skarp drift.
 
 Backend (Fas 1–5 enligt byggordningen) är klart, testat och kör: Article/BOM,
@@ -632,7 +632,10 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   och antalsavvikelse, och underlaget kan hämtas direkt från en inlevererad
   inköpsorder; momsen förifylls ur nettot och fakturan kan betalas till en
   annan leverantör än inköpsorderns; leverantörens faktura laddas upp som **underlag** (PDF/bild)
-  redan vid registreringen och kan inte tas bort efter attest); leverantörernas
+  redan vid registreringen och kan inte tas bort efter attest; listan visar
+  var varje faktura står i betalningen — att betala, i betalfil, skickad
+  till banken eller betald — och fakturorna betalas direkt från listan eller
+  kortet); leverantörernas
   **e-fakturor via Peppol** hämtas färdigtolkade till Fakturainkorgen med
   originalet sparat; **avsändning till legoleverantör** med pallkort, en
   egen leveransadress på inköpsordern, **byt leverantör** på en
@@ -640,8 +643,11 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   inköpsordern och **ordererkännanden**: leverantörens orderbekräftelse som
   PDF eller foto, från inköpsordern, en egen inkorg eller en egen
   e-postlåda, tolkas med regler eller AI och bekräftar ordern med
-  leverantörens ordernummer och leveransdatum; inköpsordern visar vad varje
-  rad köps till och varnar när den kommer för sent för behovet
+  leverantörens ordernummer och leveransdatum, och kan per rad föra det nya
+  priset till leverantörskatalogen och artikelns standardpris; **påminnelser
+  till leverantören** om ordererkännande eller leverans, en eller flera
+  samtidigt; inköpsordern visar vad varje rad köps till och varnar när den
+  kommer för sent för behovet
 - **Försäljning** — kunder med kundkort (samma flikupplägg som
   leverantörskortet plus fliken **Adresser**: besöksadress på Allmänt,
   fakturaadress med **e-post för faktura**, en **fakturakund** när fakturan
@@ -828,8 +834,8 @@ Alla register och strukturer är fullt redigerbara i efterhand:
 - **Gränssnitt** — svenskt webbgränssnitt med färgtemana **Ljust**,
   **Mörkt** och **Dracula** och egna teman (all text klarar WCAG AA i
   alla teman — även egna teman kontrolleras); en egen **mobildel** för
-  telefon och surfplatta med inleverans, utleverans, inköps- och kundorder,
-  artikel och saldo, flytt, rapportering och **stämpling av arbeten** (närvaro
+  telefon och surfplatta med inleverans, utleverans, inköps-, kund- och
+  tillverkningsorder, artikel och saldo, flytt, rapportering och **stämpling av arbeten** (närvaro
   stämplas bara på terminalen; på surfplattan står listan bredvid ordern, och
   hela Nav öppnas per användare och enhet); ett **översiktsfönster** som följer
   klicken i Behovsberäkningen och Dagplan, och översikter för inköps-, kund-
