@@ -345,6 +345,18 @@ const MESSAGES: Record<string, MessageEntry> = {
   "order-confirmation-ai-not-configured":
     "AI-tolkning av ordererkännanden är inte inställd — välj läge och ange API-nyckel under System → Fakturaskanning.",
   "order-confirmation-busy": "En AI-tolkning av filen pågår redan — vänta tills den är klar och försök igen.",
+  "order-confirmation-supplier-price": (err) => {
+    const reason = (err.body as { reason?: string } | undefined)?.reason;
+    if (reason === "currency") return "Leverantörens pris står i en annan valuta i leverantörskatalogen — ändra det på artikelkortet.";
+    if (reason === "no_catalog") return "Leverantören finns inte i artikelns leverantörskatalog — lägg till den på artikelkortet.";
+    return "Priset på en legorad är operationens och förs inte till leverantörskatalogen.";
+  },
+  "order-confirmation-standard-cost": (err) => {
+    const reason = (err.body as { reason?: string } | undefined)?.reason;
+    if (reason === "manufactured") return "En tillverkad artikels standardpris kommer från kalkylen — använd Sätt standardpris på Kalkyl.";
+    return "Priset på en legorad är operationens och blir inte artikelns standardpris.";
+  },
+  "order-confirmation-standard-cost-not-allowed": "Du behöver behörigheten Artiklar för att ändra standardpriset.",
   // Reklamationer och avvikelser (Kvalitet)
   "deviation-not-found": "Avvikelsen finns inte längre — ladda om sidan.",
   // Meddelanden.

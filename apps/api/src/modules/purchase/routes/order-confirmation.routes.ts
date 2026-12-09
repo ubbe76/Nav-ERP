@@ -6,8 +6,10 @@ import {
   interpretOrderConfirmationSchema,
   listOrderConfirmationsQuerySchema,
   rejectOrderConfirmationSchema,
+  satisfiesRule,
   uploadOrderConfirmationQuerySchema,
 } from "@navet/shared";
+import { ForbiddenError } from "../../auth/middleware/permission.middleware.js";
 import { z } from "zod";
 import { errorBody } from "../../system/service/error-body.js";
 import { contentDisposition } from "../../system/service/content-disposition.js";
@@ -17,6 +19,9 @@ import {
   OrderConfirmationDuplicateError,
   OrderConfirmationNotFoundError,
   OrderConfirmationOrderClosedError,
+  OrderConfirmationStandardCostError,
+  OrderConfirmationStandardCostNotAllowedError,
+  OrderConfirmationSupplierPriceError,
   type OrderConfirmationService,
 } from "../service/order-confirmation.service.js";
 import type { UploadedFile } from "../service/invoice-scan.service.js";
@@ -31,6 +36,10 @@ function confirmationError(err: unknown, reply: FastifyReply) {
     return reply.code(404).send(errorBody(err));
   }
   if (err instanceof OrderConfirmationDuplicateError) return reply.code(409).send({ ...errorBody(err), existing: err.existing });
+  if (err instanceof OrderConfirmationSupplierPriceError || err instanceof OrderConfirmationStandardCostError) {
+    return reply.code(409).send({ ...errorBody(err), reason: err.reason, rowId: err.rowId });
+  }
+  if (err instanceof OrderConfirmationStandardCostNotAllowedError) return reply.code(403).send(errorBody(new ForbiddenError()));
   if (
     err instanceof OrderConfirmationOrderClosedError ||
     err instanceof OrderConfirmationAiNotConfiguredError ||
@@ -123,7 +132,9 @@ export async function orderConfirmationRoutes(app: FastifyInstance, opts: { serv
   // Bekräfta ordern: answers with the applied confirmation.
   app.post<{ Params: { id: string } }>("/order-confirmations/:id/apply", async (req, reply) => {
     const input = applyOrderConfirmationSchema.parse(req.body);
-    return run(reply, () => service.apply(req.params.id, input, req.user!.id));
+    // Uppdatera standardpris takes Artiklar, like the article card's price.
+    const mayWriteStandardCost = satisfiesRule(req.user!, ["artiklar"]);
+    return run(reply, () => service.apply(req.params.id, input, req.user!.id, { mayWriteStandardCost }));
   });
 
   app.post<{ Params: { id: string } }>("/order-confirmations/:id/reject", async (req, reply) => {

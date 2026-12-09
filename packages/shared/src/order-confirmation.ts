@@ -144,6 +144,12 @@ export const applyOrderConfirmationSchema = z
             confirmedDeliveryDate: businessDateSchema.nullable().optional(),
             quantity: blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(14, 4))).optional(),
             unitPrice: blankSafe(z.coerce.number().nonnegative().max(numericMax(14, 4))).optional(),
+            // The row's price after the confirmation, also into the order
+            // supplier's catalog (the price the row's quantity uses) and the
+            // article's standard price in SEK — chosen per row (the user
+            // 2026-12-09).
+            updateSupplierPrice: z.boolean().optional(),
+            updateStandardCost: z.boolean().optional(),
           })
           .strict()
       )

@@ -81,3 +81,21 @@
   color: var(--color-text-primary);
   margin-bottom: var(--space-3);
 }
+
+/* Uppdatera leverantörens pris / standardpris: a line under the row it
+   belongs to, without the border between them. */
+.withPrices td {
+  border-bottom: 0;
+}
+.pricesRow td {
+  padding-top: 0;
+}
+.priceChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: center;
+}
+.priceChoices .tick {
+  white-space: normal;
+}

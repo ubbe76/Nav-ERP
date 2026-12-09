@@ -295,6 +295,35 @@ async function lockDrawingForRevisions(tx: Tx, drawingId: string): Promise<boole
   return row !== undefined;
 }
 
+// Standardpris — the ONE writer, in the caller's transaction (the card's
+// PATCH, and Bekräfta ordern on an ordererkännande through the purchase
+// module). FOR NO KEY UPDATE (the UPDATE's own lock mode, so a TO or stock
+// row referencing the article is not held up): two concurrent changes
+// otherwise both compared against the value before either — with the cost
+// at 10, one setting 20 and one setting 10 left the latter deciding
+// "unchanged", and the history's latest row said 20 while the article said
+// 10. History and article.updated only when the cost really changed.
+export async function writeStandardCostInTx(tx: Tx, id: string, standardCost: number) {
+  const [current] = await tx
+    .select({ standardCost: articles.standardCost })
+    .from(articles)
+    .where(eq(articles.id, id))
+    .for("no key update");
+  const [row] = await tx
+    .update(articles)
+    .set({ standardCost: String(standardCost), updatedAt: new Date() })
+    .where(eq(articles.id, id))
+    .returning();
+  const before = current?.standardCost ?? null;
+  const changed = before === null || Number(before) !== standardCost;
+  if (row && changed) {
+    await recordStandardCostHistory(tx, [{ articleId: id, cost: standardCost }]);
+    // Tillägg: article.updated only when the cost really changed.
+    await pluginEvents.emit(tx, { type: "article.updated", entityId: row.id, entityNumber: row.articleNumber });
+  }
+  return { row: row ?? null, before: before === null ? null : Number(before), changed: Boolean(row) && changed };
+}
+
 export function createArticleRepository(db: Db) {
   // The register's where — the ONE implementation behind list (page +
   // count) and listIds (Kopierat's query). A new filter goes here and
@@ -430,32 +459,7 @@ export function createArticleRepository(db: Db) {
     // sales/purchase/manufacturing's writers, requireAuth's req.user is never
     // read here, and the task instructs not to add new plumbing for it.
     async updateStandardCost(id: string, standardCost: number) {
-      return db.transaction(async (tx) => {
-        // FOR NO KEY UPDATE (the UPDATE's own lock mode, so a TO or stock
-        // row referencing the article is not held up): two concurrent
-        // changes otherwise both compared against the value before either —
-        // with the cost at 10, one setting 20 and one setting 10 left the
-        // latter deciding "unchanged", and the history's latest row said 20
-        // while the article said 10.
-        const [current] = await tx
-          .select({ standardCost: articles.standardCost })
-          .from(articles)
-          .where(eq(articles.id, id))
-          .for("no key update");
-        const [row] = await tx
-          .update(articles)
-          .set({ standardCost: String(standardCost), updatedAt: new Date() })
-          .where(eq(articles.id, id))
-          .returning();
-        const previousCost = current?.standardCost ?? null;
-        const changed = previousCost === null || Number(previousCost) !== standardCost;
-        if (row && changed) {
-          await recordStandardCostHistory(tx, [{ articleId: id, cost: standardCost }]);
-          // Tillägg: article.updated only when the cost really changed.
-          await pluginEvents.emit(tx, { type: "article.updated", entityId: row.id, entityNumber: row.articleNumber });
-        }
-        return row ?? null;
-      });
+      return db.transaction(async (tx) => (await writeStandardCostInTx(tx, id, standardCost)).row);
     },
 
     // Produktkonfigurator: the template's mode, so updateArticle can refuse a

@@ -21,6 +21,13 @@ import type { Tx } from "@navet/db";
 import type { AuditWriter } from "../../system/repository/audit.repository.js";
 import { stockholmToday } from "../../system/service/delivery-days.js";
 import type { OrderConfirmationApplyPlan, OrderConfirmationApplyResult } from "../repository/purchase.repository.js";
+import {
+  catalogTierFor,
+  standardCostBlocker,
+  supplierPriceBlocker,
+  type StandardCostBlocker,
+  type SupplierPriceBlocker,
+} from "./order-confirmation/price-updates.js";
 import type { ExistingConfirmation, OrderConfirmationRepository } from "../repository/order-confirmation.repository.js";
 import { InvalidStatusTransitionError, PurchaseOrderNotFoundError, PurchaseOrderRowNotFoundError, OverReceiptError } from "./purchase.service.js";
 import { AI_AUTOMATIC_DAILY_MAX, AI_DAILY_CAP_TEXT, type InvoiceScanCompanyReader, type UploadedFile } from "./invoice-scan.service.js";
@@ -82,6 +89,40 @@ export class OrderConfirmationAiNotConfiguredError extends Error {
   }
 }
 
+// Uppdatera leverantörens pris on a row whose price cannot follow: a lego
+// row, no catalog row for the order's supplier, a catalog in another
+// currency (price-updates.ts). 409 with the reason.
+export class OrderConfirmationSupplierPriceError extends Error {
+  constructor(
+    readonly reason: SupplierPriceBlocker,
+    readonly rowId: string
+  ) {
+    super(`The supplier's catalog price cannot follow this row (${reason})`);
+    this.name = "OrderConfirmationSupplierPriceError";
+  }
+}
+
+// Uppdatera standardpris on a lego row or a manufactured article (its
+// standard price comes from its calculation). 409 with the reason.
+export class OrderConfirmationStandardCostError extends Error {
+  constructor(
+    readonly reason: StandardCostBlocker,
+    readonly rowId: string
+  ) {
+    super(`The article's standard price cannot follow this row (${reason})`);
+    this.name = "OrderConfirmationStandardCostError";
+  }
+}
+
+// Uppdatera standardpris needs Artiklar — the permission the article card's
+// own price needs (Inköp alone writes the order and the catalog). 403.
+export class OrderConfirmationStandardCostNotAllowedError extends Error {
+  constructor() {
+    super("Changing the standard price takes the permission Artiklar");
+    this.name = "OrderConfirmationStandardCostNotAllowedError";
+  }
+}
+
 // An AI interpretation of the file is already running. 409.
 export class OrderConfirmationBusyError extends Error {
   constructor() {
@@ -119,7 +160,16 @@ function parseResult(raw: unknown): OrderConfirmationResult | null {
 
 // The rows of an order for the review page, in the ROW's unit (as the card
 // shows them; Bekräfta ordern takes quantity and price in the row's unit).
-function displayRow(r: Awaited<ReturnType<OrderConfirmationRepository["purchaseOrderRows"]>>[number]) {
+function displayRow(r: Awaited<ReturnType<OrderConfirmationRepository["purchaseOrderRows"]>>[number], orderCurrency: string) {
+  const lego = r.moOperationId !== null;
+  const catalog = r.catalogId
+    ? {
+        currency: r.catalogCurrency!,
+        price: r.catalogPrice === null ? null : Number(r.catalogPrice),
+        priceBreaks: r.catalogBreaks.map((b) => ({ fromQuantity: b.fromQuantity, price: b.price })),
+      }
+    : null;
+  const tier = catalog ? catalogTierFor(catalog, Number(r.quantityOrdered)) : null;
   return {
     id: r.id,
     articleId: r.articleId,
@@ -132,6 +182,22 @@ function displayRow(r: Awaited<ReturnType<OrderConfirmationRepository["purchaseO
     unitPrice: toUnitPrice(Number(r.unitPrice), r.unitFactor),
     expectedDeliveryDate: r.expectedDeliveryDate,
     confirmedDeliveryDate: r.confirmedDeliveryDate,
+    unitFactor: r.unitFactor === null ? null : Number(r.unitFactor),
+    baseUnitCode: r.baseUnitCode,
+    // What Bekräfta ordern can also write (price-updates.ts): the catalog
+    // price the row's quantity uses, in the row's unit (fromQuantity = the
+    // staffel step in the base unit, null = grundpris), and the standard
+    // price in SEK per base unit — each with why it cannot follow.
+    supplierPrice: {
+      current: tier && tier.price !== null ? toUnitPrice(tier.price, r.unitFactor) : null,
+      fromQuantity: tier && tier.tier.kind === "break" ? tier.tier.fromQuantity : null,
+      currency: catalog?.currency ?? null,
+      blocker: supplierPriceBlocker(lego, catalog, orderCurrency),
+    },
+    standardCost: {
+      current: r.standardCost === null ? null : Number(r.standardCost),
+      blocker: standardCostBlocker(lego, r.articleType),
+    },
   };
 }
 
@@ -428,7 +494,7 @@ export function createOrderConfirmationService(deps: {
         result,
         resultOutdated: row.result !== null && result === null,
         purchaseOrder: order,
-        purchaseOrderRows: rows.map(displayRow),
+        purchaseOrderRows: rows.map((r) => displayRow(r, order!.currency)),
         candidates: candidates.map(({ fallbackEligible: _f, ...c }) => c),
       };
     },
@@ -551,10 +617,11 @@ export function createOrderConfirmationService(deps: {
     // transaction (applyOrderConfirmation), the confirmation marked applied
     // last in it. Quantity and price come in the row's unit and are converted
     // here as the card's Ändra (enteredBaseQuantity/-Price, Avrundning).
-    async apply(id: string, input: ApplyOrderConfirmationInput, userId: string | null) {
+    async apply(id: string, input: ApplyOrderConfirmationInput, userId: string | null, opts: { mayWriteStandardCost: boolean }) {
       const row = await repo.findById(id);
       if (!row) throw new OrderConfirmationNotFoundError(id);
       assertAllowed("apply", row.status);
+      if (!opts.mayWriteStandardCost && input.rows.some((r) => r.updateStandardCost)) throw new OrderConfirmationStandardCostNotAllowedError();
       const order = await repo.purchaseOrderBrief(input.purchaseOrderId);
       if (!order) throw new PurchaseOrderNotFoundError(input.purchaseOrderId);
       const orderRows = await repo.purchaseOrderRows(order.id, order.supplierId);
@@ -573,6 +640,8 @@ export function createOrderConfirmationService(deps: {
           ...(change.confirmedDeliveryDate !== undefined ? { confirmedDeliveryDate: change.confirmedDeliveryDate } : {}),
           ...(quantity !== undefined ? { quantity } : {}),
           ...(change.unitPrice !== undefined ? { unitPrice: enteredBasePrice(change.unitPrice, current.unitFactor, Number(current.unitPrice)) } : {}),
+          ...(change.updateSupplierPrice ? { updateSupplierPrice: true } : {}),
+          ...(change.updateStandardCost ? { updateStandardCost: true } : {}),
         });
       }
       const result = await deps.applyToOrder(
@@ -597,6 +666,10 @@ export function createOrderConfirmationService(deps: {
             throw new OverReceiptError();
           case "confirmation_not_open":
             throw new InvalidStatusTransitionError("The order confirmation was changed by someone else");
+          case "supplier_price_unavailable":
+            throw new OrderConfirmationSupplierPriceError(result.blocker, result.rowId);
+          case "standard_cost_unavailable":
+            throw new OrderConfirmationStandardCostError(result.blocker, result.rowId);
         }
       }
       await audit.log({
@@ -616,6 +689,8 @@ export function createOrderConfirmationService(deps: {
           ...(result.rows.length > 0 ? { rows: result.rows.map(({ rowId: _r, ...rest }) => rest) } : {}),
           ...(result.filled.rows.length > 0 ? { filledRows: result.filled.rows } : {}),
           ...(result.revisionBumped ? { revisionBumped: true } : {}),
+          ...(result.supplierPrices.length > 0 ? { supplierPrices: result.supplierPrices } : {}),
+          ...(result.standardCosts.length > 0 ? { standardCosts: result.standardCosts } : {}),
         },
         userId,
       });
