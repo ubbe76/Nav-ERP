@@ -47,6 +47,9 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
    - Den öppnar också mobildelen, i **större format**: rutinerna i fler kolumner och listan bredvid ordern (`MobileSplit`).
    - Egen kryssruta **Får öppna hela Nav på surfplattan**, `users.full_nav_on_tablet` (migration 0246). Kolumnen har false som förval, men migrationen kryssade i den för alla konton som fanns.
    - **Stämpelterminalen öppnas alltid på en surfplatta**, med närvaro. Ett terminalkonto hamnar direkt där.
+6. **Tillverkningsorder** (2026-12-09, "Man får ingen bra översikt som det är nu", två svar):
+   - **Översikt med Rapportera:** lista och kort, bara läsning och utan priser. Kortet har knapparna Rapportera och Stämpla; status, Förbruka och färdigdatum görs på datorn.
+   - **En skannad TO öppnar kortet**, inte längre Rapportera direkt.
 
 ## Ramen
 
@@ -73,7 +76,7 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
   - Innehållet är en kolumn på högst 760 px i mitten. Huvudet och bottenraden följer den.
   - Rutorna och faktarutorna använder bredden.
   - Vilken enhet det är spelar ingen roll, bara skärmens storlek (även en dator som öppnar `/mobil`).
-- **Listan bredvid ordern** (`MobileSplit`), i Inleverans, Utleverans, Inköpsorder, Kundorder och Artikel och saldo:
+- **Listan bredvid ordern** (`MobileSplit`), i Inleverans, Utleverans, Inköpsorder, Kundorder, Tillverkningsorder och Artikel och saldo:
   - Sektionens `layout.tsx` renderar listan **en gång** i vänster ruta. Sektionens `page.tsx` är bara högersidans `MobileSplitEmpty` och får aldrig rendera listan igen (`web-mobile.test.ts`).
   - På en telefon visar CSS listan på sektionens adress och ordern under den (`data-at-root`).
   - Regeln för den breda skärmen måste vara lika specifik som telefonens (`.split[data-at-root] > …`). Förut vann telefonens regel, och listan försvann bredvid ordern.
@@ -111,6 +114,11 @@ Användarens idé 2026-12-06: att hålla hela Nav mobilvänligt var begränsande
   - **Servern avgör närvaron:** varje instämpling skickar `requireAttendance: true` (`stampInSchema`). Utan öppen närvaro svarar `stampIn` 409 `not-present` i stället för att stämpla in närvaron (regel 5), och prövar igen under närvarons lås (`timereport.md`). Webbens varning (`presenceOf`: närvarande i dag, glömd sedan en tidigare dag, inte närvarande) är bara presentationen; en glömd närvaro rättas på terminalen. Stämpla ut kräver ingen flagga — utan närvaro visas inga arbeten att stämpla ut.
   - **Identifieringen är terminalens:** anställningsnummer (telefonen minns det i `localStorage`, aldrig koden) och terminalkoden med samma steg och bevistoken (`X-Terminal-Pin-Token`). Ett 403 `terminal-pin-required` (token ute efter 15 min, nollställd kod, inställningen påslagen sedan sidan laddades) visar kodsteget igen.
   - **Delat med terminalen** (ingen kopia): `findEmployeeByNumber`, `openedOnEarlierDay`, `splitSelection` och sorteringen i `lib/terminalOperations.ts`, `stampOutRequest` (Stämpla uts kontroll och kropp) i `lib/stampSessions.ts`, kodens texter och konstanter i `lib/terminalPin.ts`, restförslaget i `lib/restSuggestion.ts`. Materialbristens fråga är appens dialog (`runWithShortageConfirm`) — telefonen är personlig, terminalens skäl att fråga i steget gäller inte. Pallkortet blir en länk i beskedet (en telefons popup-spärr stoppar ett öppnat fönster).
+- **Tillverkningsorder** (`/mobil/tillverkningsorder`, sidregeln `tillverkningsorder_las` som TO-listan; rena `lib/mobileManufacturingOrder.ts`, `web-mobile-manufacturing-order.test.ts`):
+  - **Listan:** **Öppna** = planned/released/in_progress (Visa avslutade-regeln) sorterad på `dueDate`, **Alla** = API:ts egen ordning. Markeringarna Sen, Halvfabrikat sent, Material saknas/sent kommer med listraden.
+  - **Kortet bara läser, det skriver aldrig** (testet underkänner `apiFetch` i kortet). Det gör datorkortets läsningar utan priser: ordern, operationerna och materialet. Täckningen (`/coverage`), ritningarna (`/revisions`) och legoinköpen läses med `.catch`, så ett fel lämnar bara den delen. Täcks av följer skrivbordets `CoveredByCell` (`materialCoverageLines`), i radens enhet.
+  - **Rapportera och Stämpla** bara när `hasWorkableOperation`: frisläppt/pågår och en väntande operation som inte är lego (terminalens lista). Rapportera = `?to=` (en operation öppnas direkt), en operationsrad = `?to=&op=`. Stämpla = `/mobil/stampla?starta=1&to=`, som visar bara orderns operationer på alla resurser tills **Visa alla** (`StartScreen`s `orderId`). Ingen Stämpla på en surfplatta — där stämplar man på terminalen.
+  - **Länkar dit:** `mobilePathFor` (`/tillverkning/ordrar[/:id]`), `mobileScanHref`, kundorderns avsnitt **Tillverkningsordrar** och artikelns På väg in och ut. En kundorderrad är redan en länk till artikeln, så TO:erna får en egen lista: en länk i en länk går inte.
 - **En ändring i en av rutinerna görs i den delade koden**, inte i en av presentationerna, annars glider dator och mobil isär.
 - **Medvetet bara på datorn:**
   - frakt (Boka transport), Byt leverantör, Bekräfta rader…, ordererkännanden och Ändra status manuellt

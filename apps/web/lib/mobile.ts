@@ -153,6 +153,8 @@ const MOBILE_EQUIVALENTS: readonly [RegExp, (m: RegExpMatchArray) => string][] =
   [new RegExp(`^/forsaljning/ordrar/(${UUID})(/.*)?$`, "i"), (m) => `${MOBILE_ROOT}/kundorder/${m[1]}`],
   [/^\/forsaljning\/ordrar\/?$/, () => `${MOBILE_ROOT}/kundorder`],
   [/^\/forsaljning\/utleverans\/?$/, () => `${MOBILE_ROOT}/utleverans`],
+  [new RegExp(`^/tillverkning/ordrar/(${UUID})(/.*)?$`, "i"), (m) => `${MOBILE_ROOT}/tillverkningsorder/${m[1]}`],
+  [/^\/tillverkning\/ordrar\/?$/, () => `${MOBILE_ROOT}/tillverkningsorder`],
   [new RegExp(`^/artiklar/(?:register/)?(${UUID})(/.*)?$`, "i"), (m) => `${MOBILE_ROOT}/artikel/${m[1]}`],
   [/^\/lager\/flytta\/?$/, () => `${MOBILE_ROOT}/flytta`],
   [/^\/tillverkning\/rapportera\/?$/, () => `${MOBILE_ROOT}/rapportera`],
@@ -172,8 +174,10 @@ export function mobilePathFor(path: string): string {
 }
 
 // What a scan opens in the mobile part (GET /scan's match, narrowed). A batch
-// or serienummer opens its article; a manufacturing order opens Rapportera
-// for it. null = nothing to open (the start lists the match instead).
+// or serienummer opens its article; a manufacturing order opens its card,
+// with Rapportera one tap away (the user's choice 2026-12-09 — it opened
+// Rapportera before). null = nothing to open (the start lists the match
+// instead).
 export type MobileScanMatch =
   | { kind: "location"; id: string }
   | { kind: "article"; id: string }
@@ -193,7 +197,7 @@ export function mobileScanHref(match: MobileScanMatch): string | null {
     case "salesOrder":
       return `${MOBILE_ROOT}/kundorder/${match.id}`;
     case "manufacturingOrder":
-      return `${MOBILE_ROOT}/rapportera?to=${match.id}`;
+      return `${MOBILE_ROOT}/tillverkningsorder/${match.id}`;
     case "batch":
       return match.articleId ? `${MOBILE_ROOT}/artikel/${match.articleId}` : null;
   }

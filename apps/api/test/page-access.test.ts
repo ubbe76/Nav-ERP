@@ -59,6 +59,9 @@ describe("page access table", () => {
         "/mobil/installningar",
         // Stämpla: the stamp terminal's work on a phone (the terminal's rule).
         "/mobil/stampla",
+        // Tillverkningsorder in the mobile part: the TO list's rule (läsläge).
+        "/mobil/tillverkningsorder",
+        "/mobil/tillverkningsorder/x1",
         // Översiktsfönstret: its Artikelöversikt and TO overview (each gated inside).
         "/oversikt",
         "/tillverkning",

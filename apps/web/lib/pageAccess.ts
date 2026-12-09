@@ -33,6 +33,7 @@ const ENTRIES: readonly Entry[] = [
   { path: "/mobil/inleverans", rule: ["inkop"] },
   { path: "/mobil/inkopsorder", rule: ["inkop"] },
   { path: "/mobil/kundorder", rule: ["forsaljning"] },
+  { path: "/mobil/tillverkningsorder", rule: ["tillverkningsorder_las"] },
   { path: "/mobil/utleverans", rule: ["forsaljning"] },
   { path: "/mobil/flytta", rule: ["lager"] },
   { path: "/mobil/rapportera", rule: ["tillverkning"] },

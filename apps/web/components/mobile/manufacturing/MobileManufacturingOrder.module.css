@@ -1,0 +1,74 @@
+/* The mobile tillverkningsorder screens (/mobil/tillverkningsorder) — beside
+   the shared Mobile.module.css. Theme tokens only (web-theme.md). */
+
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* The TO number never breaks ("PO-" / "2046") — the marks beside it wrap instead. */
+.number {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.article {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.link {
+  color: var(--accent-fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.late {
+  color: var(--status-stopped-text);
+}
+
+.configuration {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fileLink {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--accent-fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

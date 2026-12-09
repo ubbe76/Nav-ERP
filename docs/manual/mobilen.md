@@ -16,7 +16,7 @@ Rutinerna visas efter din [behörighetsgrupp](/hjalp/system#behorighetsgrupper).
 
 Överst står dagens datum med veckonummer. Under det finns **Skanna eller sök**, rutan **I dag** och rutinerna.
 
-- **Skanna eller sök** tar emot en handskanner, telefonens kamera (**Kamera**) eller en kod du skriver. Nav slår upp koden som på [Lager → Skanna](/hjalp/lager#skanna) och öppnar rätt skärm: en inköpsorder, en kundorder, en artikel, en lagerplats eller, för en tillverkningsorder, Rapportera för ordern. Ett batch- eller serienummer öppnar sin artikel. Passar koden flera saker visas de i en lista.
+- **Skanna eller sök** tar emot en handskanner, telefonens kamera (**Kamera**) eller en kod du skriver. Nav slår upp koden som på [Lager → Skanna](/hjalp/lager#skanna) och öppnar rätt skärm: en inköpsorder, en kundorder, en tillverkningsorder, en artikel eller en lagerplats. Ett batch- eller serienummer öppnar sin artikel. Passar koden flera saker visas de i en lista.
 - **I dag** visar **Inleveranser som väntas** (inköpsordrar med leveransdatum i dag eller tidigare som inte är helt mottagna), **Kundorder att leverera** (kundordrar med leveransdatum i dag eller tidigare och rader kvar) och **Sena inköpsorder**. Varje rad öppnar sin lista.
 - Under **Rutiner** finns en ruta per rutin du har behörighet till.
 
@@ -80,9 +80,22 @@ Ordern visar huvudet, **Ring** och **E-post** till leverantören, och raderna me
 
 ## Kundorder
 
-**Kundorder** listar ordrarna med sökning och valen **Öppna** och **Alla**. Ordern visar kund, status, leveransdatum och **Er referens**, med **Ring** och **E-post** till kundens kontakt. Under **Leveransadress** (eller **Kundens adress** när ordern saknar leveransadress) öppnar **Kartor** adressen i telefonens kartapp. Raderna visar antal, levererat och kvar, och tillverkningsordern med dess status när raden har en. Priser visas inte.
+**Kundorder** listar ordrarna med sökning och valen **Öppna** och **Alla**. Ordern visar kund, status, leveransdatum och **Er referens**, med **Ring** och **E-post** till kundens kontakt. Under **Leveransadress** (eller **Kundens adress** när ordern saknar leveransadress) öppnar **Kartor** adressen i telefonens kartapp. Raderna visar antal, levererat och kvar, och tillverkningsordern med dess status när raden har en. Under **Tillverkningsordrar** öppnar du radernas tillverkningsordrar. Priser visas inte.
 
 **Leverera** öppnar utleveransen för ordern när den kan levereras.
+
+## Tillverkningsorder
+
+**Tillverkningsorder** listar ordrarna med sökning och valen **Öppna** och **Alla**. **Öppna** är det som ska tillverkas, med tidigast färdigdatum först. Varje order visar artikel, antal, färdigdatum och kundorder. Den har också sin status och markeringarna **Sen**, **Halvfabrikat sent**, **Material saknas** och **Material sent**, som på datorn.
+
+Ordern visar:
+
+- **Antal**, **Inlevererat**, **Färdigdatum**, **Planerad** (de planerade dagarna) och hur många operationer som är klara. Den visar också artikeln och kundordern.
+- **Operationer**, var och en med resurs, planerad dag och **OK** och **Kasserat** av orderns antal. En operation är märkt **Klar**, **Påbörjad** eller **Väntar**. En legooperation visar leverantören och inköpsordern.
+- **Material** med planerat och förbrukat antal och operationen som drar materialet. Den visar också vad som täcker materialet: lager eller en inköps- eller tillverkningsorder med datum. Täcks det inte står det **Saknas**.
+- **Ritningar**, alltså ritningarna och filerna som ordern byggs efter. Har en ny revision kommit sedan ordern frisläpptes står det här. Du uppdaterar ordern till den nya revisionen på datorn.
+
+**Rapportera** öppnar Rapportera för ordern. Trycker du på en operation öppnas rapporteringen för just den operationen. **Stämpla** öppnar Stämpla in på arbete med orderns operationer, och **Visa alla** visar resten. Knapparna visas när ordern är frisläppt eller pågår och har en operation kvar som inte är lego. På en surfplatta stämplar du på stämpelterminalen. Priser visas inte. Status, material och färdigdatum ändrar du på datorn.
 
 ## Artikel och saldo
 
@@ -108,7 +121,7 @@ En skannad lagerplatsetikett öppnar lagerplatsen med artiklarna som står där.
 2. Är du instämplad som närvarande står **Närvarande sedan** med klockslaget, och under det dina pågående arbeten.
 3. Är du inte instämplad som närvarande visas en varning i stället, och du kan inte stämpla arbeten förrän du har stämplat in närvaron på terminalen. Tryck **Uppdatera** när du har gjort det. Har du glömt att stämpla ut en tidigare dag rättar du det också på terminalen först.
 
-**Stämpla in på arbete** öppnar listan med operationer. Den visar dina resurser (**Mina resurser**) när du har förvalda resurser på personalkortet, annars alla. Sök, skanna TO-numret eller byt resurs, markera operationen och tryck **Starta**. Med **Tillåt flera samtidiga stämplingar** kan du markera flera på en gång, och med **Dela tid i ställ och produktion** startar du med **Starta ställ** eller **Starta produktion**.
+**Stämpla in på arbete** öppnar listan med operationer. Den visar dina resurser (**Mina resurser**) när du har förvalda resurser på personalkortet, annars alla. Kommer du från en [tillverkningsorder](#tillverkningsorder) visas bara den orderns operationer, på alla resurser, tills du trycker **Visa alla**. Sök, skanna TO-numret eller byt resurs, markera operationen och tryck **Starta**. Med **Tillåt flera samtidiga stämplingar** kan du markera flera på en gång, och med **Dela tid i ställ och produktion** startar du med **Starta ställ** eller **Starta produktion**.
 
 Tryck på ett pågående arbete för att stämpla ut. Fyll i **Antal OK**, **Kasserat** (med orsak) och **Operationen är klar** som på terminalen och tryck **Stämpla ut**. Har du rapporterat antal finns **Pallkort** i beskedet efteråt. En ställtid avslutas med **Ställ klart — fortsätt med produktion**.
 

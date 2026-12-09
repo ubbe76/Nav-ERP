@@ -180,6 +180,8 @@ describe("mobilePathFor", () => {
     expect(mobilePathFor("/inkop/inleverans")).toBe(`${MOBILE_ROOT}/inleverans`);
     expect(mobilePathFor(`/forsaljning/ordrar/${UUID}`)).toBe(`${MOBILE_ROOT}/kundorder/${UUID}`);
     expect(mobilePathFor("/forsaljning/utleverans")).toBe(`${MOBILE_ROOT}/utleverans`);
+    expect(mobilePathFor(`/tillverkning/ordrar/${UUID}`)).toBe(`${MOBILE_ROOT}/tillverkningsorder/${UUID}`);
+    expect(mobilePathFor("/tillverkning/ordrar")).toBe(`${MOBILE_ROOT}/tillverkningsorder`);
     expect(mobilePathFor(`/artiklar/${UUID}`)).toBe(`${MOBILE_ROOT}/artikel/${UUID}`);
     expect(mobilePathFor(`/artiklar/register/${UUID}`)).toBe(`${MOBILE_ROOT}/artikel/${UUID}`);
     expect(mobilePathFor("/lager/flytta")).toBe(`${MOBILE_ROOT}/flytta`);
@@ -202,6 +204,11 @@ describe("mobilePathFor", () => {
     const buyer = { role: "user" as const, permissions: ["inkop"] as const };
     expect(canOpen(buyer, mobilePathFor(`/inkop/ordrar/${UUID}`))).toBe(true);
     expect(canOpen(buyer, mobilePathFor(`/forsaljning/ordrar/${UUID}`))).toBe(false);
+    // The TO card follows the TO list's rule (Tillverkningsorder, läsläge).
+    expect(canOpen(buyer, mobilePathFor(`/tillverkning/ordrar/${UUID}`))).toBe(false);
+    const reader = { role: "user" as const, permissions: ["tillverkningsorder_las"] as const };
+    expect(canOpen(reader, mobilePathFor(`/tillverkning/ordrar/${UUID}`))).toBe(true);
+    expect(canOpen(reader, mobilePathFor("/tillverkning/ordrar"))).toBe(true);
     // Stämpla follows the stamp terminal's rule.
     const workshop = { role: "user" as const, permissions: ["terminal"] as const };
     expect(canOpen(workshop, mobilePathFor("/tillverkning/terminal"))).toBe(true);
@@ -215,7 +222,8 @@ describe("mobileScanHref", () => {
   it("opens a scanned code's screen", () => {
     expect(mobileScanHref({ kind: "purchaseOrder", id: UUID })).toBe(`/mobil/inkopsorder/${UUID}`);
     expect(mobileScanHref({ kind: "salesOrder", id: UUID })).toBe(`/mobil/kundorder/${UUID}`);
-    expect(mobileScanHref({ kind: "manufacturingOrder", id: UUID })).toBe(`/mobil/rapportera?to=${UUID}`);
+    // A scanned TO opens its card, Rapportera one tap away (the user's choice 2026-12-09).
+    expect(mobileScanHref({ kind: "manufacturingOrder", id: UUID })).toBe(`/mobil/tillverkningsorder/${UUID}`);
     expect(mobileScanHref({ kind: "article", id: UUID })).toBe(`/mobil/artikel/${UUID}`);
     expect(mobileScanHref({ kind: "location", id: UUID })).toBe(`/mobil/lagerplats/${UUID}`);
     expect(mobileScanHref({ kind: "batch", id: "b", articleId: UUID })).toBe(`/mobil/artikel/${UUID}`);
@@ -252,6 +260,7 @@ describe("the frame", () => {
       ["utleverans", "MobileDeliveryList"],
       ["inkopsorder", "MobilePurchaseOrders"],
       ["kundorder", "MobileSalesOrderList"],
+      ["tillverkningsorder", "MobileManufacturingOrderList"],
       ["artikel", "MobileArticleFind"],
     ] as const) {
       const layout = web(`app/mobil/${section}/layout.tsx`);

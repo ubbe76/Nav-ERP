@@ -55,7 +55,8 @@ import own from "./MobileStamp.module.css";
 // warning and nothing to stamp. The requests are the terminal's own, with
 // requireAttendance on every stamp-in.
 
-export type MobileStampView = { kind: "home" } | { kind: "start" } | { kind: "out"; sessionId: string };
+// start.to: only that tillverkningsorder's operations (the TO card's Stämpla).
+export type MobileStampView = { kind: "home" } | { kind: "start"; to?: string | null } | { kind: "out"; sessionId: string };
 
 const ROOT = "/mobil/stampla";
 const READINESS_TONE = { ready: "running", partial: "delayed", not_ready: "draft" } as const;
@@ -531,6 +532,7 @@ export function MobileStamp({
         error={error}
         onStart={(operations, kind) => void startWork(operations, kind)}
         onBack={goHome}
+        orderId={view.to ?? null}
       />
     );
   }
@@ -679,6 +681,7 @@ function StartScreen({
   error,
   onStart,
   onBack,
+  orderId,
 }: {
   employee: EmployeeDirectoryEntry;
   stations: TerminalStation[];
@@ -693,12 +696,16 @@ function StartScreen({
   error: string | null;
   onStart: (operations: TerminalOperation[], kind?: TimeKind) => void;
   onBack: () => void;
+  // Only this tillverkningsorder's operations (the TO card's Stämpla) —
+  // on every resource, until Visa alla.
+  orderId: string | null;
 }) {
   const myStationIds = useMemo(() => {
     const known = new Set(stations.map((s) => s.id));
     return employee.defaultWorkCenterIds.filter((id) => known.has(id));
   }, [employee, stations]);
-  const [station, setStation] = useState(() => (myStationIds.length > 0 ? MY_STATIONS : ""));
+  const [onlyOrder, setOnlyOrder] = useState(orderId);
+  const [station, setStation] = useState(() => (!orderId && myStationIds.length > 0 ? MY_STATIONS : ""));
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"planned" | "urgent">("planned");
   const [rows, setRows] = useState<TerminalOperation[] | null>(null);
@@ -725,9 +732,10 @@ function StartScreen({
       });
   }, [station, myStationIds, onSelected]);
 
+  const orderRows = useMemo(() => (rows && onlyOrder ? rows.filter((r) => r.manufacturingOrderId === onlyOrder) : rows), [rows, onlyOrder]);
   const shown = useMemo(
-    () => (rows ? sortTerminalOperations(filterTerminalOperations(rows, { onlyReady: false, search }), sort) : []),
-    [rows, search, sort],
+    () => (orderRows ? sortTerminalOperations(filterTerminalOperations(orderRows, { onlyReady: false, search }), sort) : []),
+    [orderRows, search, sort],
   );
   // Starta starts the checked rows the list shows (the terminal's rule).
   const selection = splitSelection(
@@ -741,8 +749,8 @@ function StartScreen({
 
   // A scanned TO number ends with Enter: a single match is checked.
   function pickSingle(text: string) {
-    if (!rows) return;
-    const one = singleMatch(filterTerminalOperations(rows, { onlyReady: false, search: text }));
+    if (!orderRows) return;
+    const one = singleMatch(filterTerminalOperations(orderRows, { onlyReady: false, search: text }));
     if (one && !selected.includes(one.operationId)) toggle(one.operationId);
   }
 
@@ -778,6 +786,18 @@ function StartScreen({
       }
     >
       {!canStart && <MobileNotice tone="warn">Stämpla ut innan du börjar på nästa arbete.</MobileNotice>}
+      {onlyOrder && orderRows !== null && (
+        <div className={own.orderFilter}>
+          <span>
+            {orderRows.length > 0
+              ? `Visar operationerna på ${orderRows[0]!.orderNumber}.`
+              : "Tillverkningsordern har inga operationer att stämpla in på."}
+          </span>
+          <button type="button" className={styles.textButton} onClick={() => setOnlyOrder(null)}>
+            Visa alla
+          </button>
+        </div>
+      )}
       {error && <MobileNotice tone="error">{error}</MobileNotice>}
       {loadError && <MobileNotice tone="error">{loadError}</MobileNotice>}
 
