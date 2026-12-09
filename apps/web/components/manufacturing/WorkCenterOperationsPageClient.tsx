@@ -19,12 +19,12 @@ import { useCan } from "../PermissionsProvider";
 import { SwitchWorkCenterDialog } from "./SwitchWorkCenterDialog";
 import shellStyles from "../../components/AppShell.module.css";
 import styles from "./WorkCenterOperationsPageClient.module.css";
-import { apiFetch } from "../../lib/api";
+import { ApiError, apiFetch } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatUnitPrice } from "../../lib/format";
 import { withRowWindow } from "../../lib/listTable";
 import { formatRunTime } from "../../lib/runTime";
-import type { Paged, WorkCenter, WorkCenterOperation, WorkCenterSwitchProblem } from "../../lib/types";
+import type { Paged, WorkCenter, WorkCenterOperation, WorkCenterSwitchProblem, WorkCenterSwitchResult } from "../../lib/types";
 
 // Tillverkning → Resurser → Operationer i beredningen (the user 2026-12-09:
 // "lista upp alla operationer som är kopplade till en resurs i
@@ -53,6 +53,9 @@ const NO_SELECTION: ReadonlySet<string> = new Set();
 interface SwitchOutcome {
   message: string;
   skipped: WorkCenterSwitchProblem[];
+  // The open orders' part: a line, the TO operations not switched (with the
+  // error dictionary's text) and the replanning's warnings.
+  orders: { message: string; skipped: string[]; warnings: string[] } | null;
 }
 
 export function WorkCenterOperationsPageClient({
@@ -73,7 +76,9 @@ export function WorkCenterOperationsPageClient({
   const list = useListRows(operations, source);
   const sort = useListSort();
   const lego = workCenter.type === "subcontract";
-  const canSwitch = useCan()(["artiklar", "tillverkning"]);
+  const can = useCan();
+  const canSwitch = can(["artiklar", "tillverkning"]);
+  const canEditOrders = can(["tillverkning"]);
   // The checked operations belong to the list they were checked in: a new
   // search, filter or sort starts with none, so Byt resurs never moves rows
   // the list no longer shows.
@@ -85,6 +90,9 @@ export function WorkCenterOperationsPageClient({
   const [outcome, setOutcome] = useState<SwitchOutcome | null>(null);
   const [selectError, setSelectError] = useState<string | null>(null);
   const [selectingAll, setSelectingAll] = useState(false);
+  // Välj alla's rows beyond those the list has fetched — for the dialog's
+  // count of their Öppna TO. Belongs to the source like the selection.
+  const [fetchedAll, setFetchedAll] = useState<{ source: string; rows: WorkCenterOperation[] }>({ source, rows: [] });
 
   const selectedOnPage = list.rows.filter((row) => selected.has(row.id)).length;
   const allSelectedOnPage = list.rows.length > 0 && selectedOnPage === list.rows.length;
@@ -110,6 +118,7 @@ export function WorkCenterOperationsPageClient({
     setSelectingAll(true);
     try {
       const all = await apiFetch<Paged<WorkCenterOperation>>(withRowWindow(source, 0, MAX_SWITCH));
+      setFetchedAll({ source, rows: all.rows });
       setSelected(new Set(all.rows.map((row) => row.id)));
     } catch (err) {
       setSelectError(apiErrorMessage(err, "Operationerna kunde inte hämtas"));
@@ -118,12 +127,32 @@ export function WorkCenterOperationsPageClient({
     }
   }
 
-  function switched(result: { switched: unknown[]; skipped: WorkCenterSwitchProblem[] }, to: WorkCenter) {
+  // Σ Öppna TO over the checked operations (the rows this list has read).
+  const knownRows = new Map<string, WorkCenterOperation>();
+  for (const row of fetchedAll.source === source ? fetchedAll.rows : []) knownRows.set(row.id, row);
+  for (const row of list.rows) knownRows.set(row.id, row);
+  const selectedOpenOrderOperations = [...selected].reduce((sum, id) => sum + (knownRows.get(id)?.openOrderOperations ?? 0), 0);
+
+  function switched(result: WorkCenterSwitchResult, to: WorkCenter) {
     setDialogOpen(false);
     const n = result.switched.length;
+    const orders = result.orders;
     setOutcome({
       message: `${n === 1 ? "1 operation flyttad" : `${n} operationer flyttade`} till ${to.code} ${to.name}.`,
       skipped: result.skipped,
+      orders: orders && {
+        message:
+          orders.switched.length === 0
+            ? "Ingen operation på öppna tillverkningsordrar flyttades."
+            : `På öppna tillverkningsordrar: ${orders.switched.length === 1 ? "1 operation flyttad" : `${orders.switched.length} operationer flyttade`}, och ordrarna har planerats om.`,
+        skipped: orders.skipped.map(
+          (p) => `${p.orderNumber} op ${p.sequenceNo} — ${apiErrorMessage(new ApiError(p.error, 409, p.code), p.error)}`
+        ),
+        // The replanning's warnings per order — named by the order when the
+        // text does not already, and once even when several of its
+        // operations moved.
+        warnings: [...new Set(orders.switched.flatMap((o) => o.warnings.map((w) => (w.includes(o.orderNumber) ? w : `${o.orderNumber}: ${w}`))))],
+      },
     });
     // The skipped ones stay checked — they are still this resource's.
     setSelected(new Set(result.skipped.map((p) => p.operationId)));
@@ -167,6 +196,7 @@ export function WorkCenterOperationsPageClient({
           { key: "supplier", label: "Leverantör", width: shareTrack(120, 2) },
           { key: "setupPrice", label: "Ställpris", width: "120px", align: "right" as const },
           { key: "unitPrice", label: "Styckpris", width: "100px", align: "right" as const },
+          { key: "openOrderOperations", label: "Öppna TO", width: "84px", align: "right" as const, sortKey: "openOrderOperations" },
         ]
       : [
           ...selectColumn,
@@ -176,6 +206,7 @@ export function WorkCenterOperationsPageClient({
           { key: "role", label: "Roll", width: shareTrack(120), sortKey: "role" },
           { key: "setupTime", label: "Ställtid", width: "96px", align: "right" as const, sortKey: "setupTime" },
           { key: "runTimePerUnit", label: "Tid/enhet", width: "120px", align: "right" as const, sortKey: "runTimePerUnit" },
+          { key: "openOrderOperations", label: "Öppna TO", width: "84px", align: "right" as const, sortKey: "openOrderOperations" },
         ]
   );
 
@@ -233,6 +264,33 @@ export function WorkCenterOperationsPageClient({
                 ))}
               </ul>
             </>
+          )}
+          {outcome.orders && (
+            <div className={styles.ordersOutcome}>
+              {outcome.orders.message}
+              {outcome.orders.skipped.length > 0 && (
+                <>
+                  {" "}
+                  {outcome.orders.skipped.length === 1 ? "En byttes inte:" : `${outcome.orders.skipped.length} byttes inte:`}
+                  <ul className={styles.problems}>
+                    {outcome.orders.skipped.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {outcome.orders.warnings.length > 0 && (
+                <>
+                  {" "}
+                  Varningar vid omplaneringen:
+                  <ul className={styles.problems}>
+                    {outcome.orders.warnings.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
           )}
         </FormNotice>
       )}
@@ -329,6 +387,8 @@ export function WorkCenterOperationsPageClient({
                   {row.transportPrice !== null && <div style={muted}>Transport {kronor(row.transportPrice)}</div>}
                 </span>
               );
+            case "openOrderOperations":
+              return row.openOrderOperations > 0 ? row.openOrderOperations : <span style={{ color: "var(--color-text-muted)" }}>–</span>;
             case "unitPrice":
               return row.unitPrice !== null ? `${formatUnitPrice(row.unitPrice)} kr` : "—";
             default:
@@ -353,6 +413,8 @@ export function WorkCenterOperationsPageClient({
               from={workCenter}
               workCenters={workCenters}
               operationIds={[...selected]}
+              openOrderOperations={selectedOpenOrderOperations}
+              canEditOrders={canEditOrders}
               onCancel={() => setDialogOpen(false)}
               onDone={switched}
             />

@@ -795,6 +795,8 @@ const MESSAGES: Record<string, MessageEntry> = {
   // Byt resurs i beredningen: the API's text names the resource and the rule.
   "work-center-switch-invalid": (err) => err.message || "Resursen kan inte väljas.",
   "work-center-switch-blocked": (err) => err.message || "Några operationer kan inte byta resurs.",
+  "work-center-switch-orders-forbidden": "Du saknar behörighet att ändra tillverkningsordrar — byt bara i beredningen.",
+  "mo-operation-left-resource": "Operationen ligger inte längre på resursen — den har bytts på tillverkningsordern.",
   "work-center-in-alternatives":
     "Resursen ingår i alternativa resurser — i en beredning eller på en öppen tillverkningsorder — och kan inte bli en legoresurs. Ta bort den som alternativ först.",
   // Ångra rapportering / Makulera order (TO)

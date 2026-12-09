@@ -6,11 +6,35 @@
 // alternative be the operation's ordinarie, and (operation, resource) is
 // unique among the alternatives. Read only; the beredning is edited on the
 // article card.
-import { and, count, eq, ilike, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, ilike, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { articles, routingOperationAlternatives, routingOperations, suppliers, workCenters, type Db } from "@navet/db";
+import {
+  articles,
+  manufacturingOrders,
+  moOperations,
+  routingOperationAlternatives,
+  routingOperations,
+  suppliers,
+  workCenters,
+  type Db,
+} from "@navet/db";
 import { ilikePattern, type ListWorkCenterOperationsQuery, type WorkCenterOperationRole } from "@navet/shared";
 import { listSortOrder } from "../../system/repository/list-sort.js";
+import { EDITABLE_ORDER_STATUSES } from "./order-edit.js";
+
+// The work still waiting on the resource: operations on open TOs (the ones
+// Ändra may change, EDITABLE_ORDER_STATUSES) that are on the resource now
+// and not done. The caller joins manufacturing_orders and ties the
+// operations to their routing operation (routing_operation_id). EN rule:
+// the list's Öppna TO below and Byt resurs's "Byt också på öppna
+// tillverkningsordrar" (work-center-switch.ts).
+export function openOrderOperationsOn(workCenterId: string): SQL {
+  return and(
+    eq(moOperations.workCenterId, workCenterId),
+    ne(moOperations.status, "done"),
+    inArray(manufacturingOrders.status, [...EDITABLE_ORDER_STATUSES])
+  )!;
+}
 
 export interface WorkCenterOperationRow {
   // The routing operation's id.
@@ -43,6 +67,9 @@ export interface WorkCenterOperationRow {
   setupPrice: string | null;
   transportPrice: string | null;
   unitPrice: string | null;
+  // Öppna TO: operations made from this one on open TOs, waiting on the
+  // resource (openOrderOperationsOn).
+  openOrderOperations: number;
 }
 
 export async function listWorkCenterOperations(
@@ -55,6 +82,9 @@ export async function listWorkCenterOperations(
   const roleSql = sql<WorkCenterOperationRole>`(case when ${routingOperations.workCenterId} = ${workCenterId} then 'ordinary' else 'alternative' end)`;
   const setupSql = sql<string>`coalesce(${alternative.setupTime}, ${routingOperations.setupTime})`;
   const runSql = sql<string>`coalesce(${alternative.runTimePerUnit}, ${routingOperations.runTimePerUnit})`;
+  const openOrderSql = sql<number>`(select count(*)::int from ${moOperations}
+    inner join ${manufacturingOrders} on ${manufacturingOrders.id} = ${moOperations.manufacturingOrderId}
+    where ${moOperations.routingOperationId} = ${routingOperations.id} and ${openOrderOperationsOn(workCenterId)})`;
 
   const conditions: SQL[] = [or(eq(routingOperations.workCenterId, workCenterId), isNotNull(alternative.id))!];
   if (query.search) {
@@ -92,6 +122,7 @@ export async function listWorkCenterOperations(
         setupPrice: routingOperations.setupPrice,
         transportPrice: routingOperations.transportPrice,
         unitPrice: routingOperations.unitPrice,
+        openOrderOperations: openOrderSql,
       })
       .from(routingOperations)
       .innerJoin(articles, eq(articles.id, routingOperations.articleId))
@@ -110,6 +141,7 @@ export async function listWorkCenterOperations(
             role: [roleSql, alternative.rank],
             setupTime: setupSql,
             runTimePerUnit: runSql,
+            openOrderOperations: openOrderSql,
           },
           // The beredning's own order: article, then the operation.
           [sql`${articles.articleNumber} asc`, sql`${routingOperations.sequenceNo} asc`],

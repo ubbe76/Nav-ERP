@@ -2793,6 +2793,9 @@ export interface WorkCenterOperation {
   setupPrice: string | null;
   transportPrice: string | null;
   unitPrice: string | null;
+  // Öppna TO: operations made from this one on open TOs (frisläppt, pågår),
+  // still waiting on the resource.
+  openOrderOperations: number;
 }
 
 // Byt resurs i beredningen — POST /work-centers/:id/routing-operations/switch
@@ -2805,9 +2808,18 @@ export interface WorkCenterSwitchProblem {
   sequenceNo: number | null;
   reason: string;
 }
+// "Byt också på öppna tillverkningsordrar" (includeOpenOrders): each TO
+// operation is switched on its own — `code` is the refusal's error code,
+// shown with the error dictionary's text.
+export interface WorkCenterSwitchOrders {
+  switched: { manufacturingOrderId: string; orderNumber: string; sequenceNo: number; warnings: string[] }[];
+  skipped: { manufacturingOrderId: string; orderNumber: string; sequenceNo: number; code: string; error: string }[];
+}
 export interface WorkCenterSwitchResult {
   switched: { operationId: string; articleNumber: string; sequenceNo: number; role: "ordinary" | "alternative" }[];
   skipped: WorkCenterSwitchProblem[];
+  // null when the open orders were not asked for.
+  orders: WorkCenterSwitchOrders | null;
 }
 
 export interface WorkCenter {

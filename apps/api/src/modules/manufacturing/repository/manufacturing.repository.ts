@@ -78,7 +78,7 @@ import { getNextOrderNumber } from "../../system/service/number-series.js";
 import { listLegoPurchases } from "./lego-purchases.js";
 import { listReportLog } from "./report-log.js";
 import { listWorkCenterOperations } from "./work-center-operations.js";
-import { switchWorkCenterOperations } from "./work-center-switch.js";
+import { listOpenOrderOperations, switchWorkCenterOperations } from "./work-center-switch.js";
 import { cancelOrderInTx, reduceQuantityInTx } from "./order-follow-up.js";
 import { legoOneOffSql } from "./lego-one-off.js";
 // Produktionsplanering: a leaf with only the lock SQL — no module cycle.
@@ -2442,6 +2442,9 @@ export function createManufacturingRepository(db: Db) {
     async switchWorkCenterOperations(input: { fromWorkCenterId: string; toWorkCenterId: string; operationIds: string[]; skipBlocked: boolean }) {
       return switchWorkCenterOperations(db, input);
     },
+    async listOpenOrderOperations(routingOperationIds: string[], workCenterId: string) {
+      return listOpenOrderOperations(db, routingOperationIds, workCenterId);
+    },
 
     // --- Ändra material och operationer (order-edit.ts) — each edit is one
     // transaction; the plan reader replans the order's operations inside it.
@@ -2462,9 +2465,10 @@ export function createManufacturingRepository(db: Db) {
       opId: string,
       input: UpdateMoOperationInput,
       replan?: OrderReplanner,
-      prepare?: PrepareOperationUpdate
+      prepare?: PrepareOperationUpdate,
+      options?: { replaceResourceRow?: boolean }
     ) {
-      return db.transaction((tx) => updateOperationInTx(tx, moId, opId, input, replan, prepare));
+      return db.transaction((tx) => updateOperationInTx(tx, moId, opId, input, replan, prepare, options));
     },
     async removeOperation(moId: string, opId: string, replan?: OrderReplanner) {
       return db.transaction((tx) => removeOperationInTx(tx, moId, opId, replan));

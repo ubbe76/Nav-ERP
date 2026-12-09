@@ -1,4 +1,4 @@
-import { eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { moOperationResources, type Tx } from "@navet/db";
 
 // Alternativa resurser (#15) — a TO operation's possible resources
@@ -142,6 +142,32 @@ export async function switchOperationResourcesInTx(tx: Tx, switches: ResourceSwi
     switched.push(...[...rows].map((r) => r.id));
   }
   return switched;
+}
+
+// Byt resurs i beredningen with "Byt också på öppna tillverkningsordrar"
+// (2026-12-09): the operation leaves `from` for `to`, which is NOT one of
+// its rows — `to` takes `from`'s row (its rank and times), so the operation
+// keeps its alternatives and the invariant holds (its resource is one of
+// the rows, the row has its times). The same switch as the beredning's,
+// where `to` takes `from`'s place as ordinarie or alternative. Called by
+// updateOperationInTx (`replaceResourceRow`) under the operation's row
+// lock; `to` is locked FOR SHARE here, after it, like the switch writer
+// above — a resource among an open TO's rows never becomes lego
+// (workCenterInAlternativesInTx). `to` is an own resource: Byt resurs only
+// switches own for own. Returns whether a row was replaced.
+export async function replaceOperationResourceInTx(
+  tx: Tx,
+  moOperationId: string,
+  fromWorkCenterId: string,
+  toWorkCenterId: string
+): Promise<boolean> {
+  await tx.execute(sql`SELECT id FROM work_centers WHERE id = ${toWorkCenterId} FOR SHARE`);
+  const rows = await tx
+    .update(moOperationResources)
+    .set({ workCenterId: toWorkCenterId })
+    .where(and(eq(moOperationResources.moOperationId, moOperationId), eq(moOperationResources.workCenterId, fromWorkCenterId)))
+    .returning({ rank: moOperationResources.rank });
+  return rows.length > 0;
 }
 
 // Ändra operationer that corrects the times also writes them on the current
