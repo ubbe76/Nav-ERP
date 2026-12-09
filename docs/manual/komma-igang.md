@@ -59,7 +59,7 @@ På en bred skärm öppnas varje funktion i en egen **flik** i raden ovanför si
   - **✕** döljer bara raden.
 
   Har du Nav öppet i två fönster samtidigt gäller det fönster där du senast ändrade flikarna.
-- **Flikar** i användarmenyn stänger av flikarna (**Av**), så att varje sida öppnas som en vanlig sida igen. Valet sparas på ditt konto.
+- **Flikar** i användarmenyn stänger av flikarna (**Av**), så att varje sida öppnas som en vanlig sida igen. Valet sparas på ditt konto. På en smal skärm, som en telefon eller en surfplatta, finns inga flikar, och där visas inte valet.
 - På **mobilen** och i smala fönster (under 1 100 pixlar) finns inga flikar; sidorna öppnas som vanligt. Har du öppnat flikar i ett brett fönster finns de kvar, och de visas igen när fönstret blir brett.
 - Mittenklick eller högerklick → **Öppna i ny flik** på en länk öppnar som vanligt en ny flik i webbläsaren.
 
