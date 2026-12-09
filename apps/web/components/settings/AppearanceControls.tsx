@@ -63,8 +63,9 @@ export function AppearanceControls({ classes }: { classes: { section?: string; l
           ))}
         </div>
       </div>
-      {/* Flikar (Programramen): a tab per function on a wide screen. */}
-      <div className={classes.section}>
+      {/* Flikar (Programramen): a tab per function on a wide screen. Hidden
+          below the tabs' width, where it changes nothing (the user, 2026-12-09). */}
+      <div className={[classes.section, own.tabsOnly].filter(Boolean).join(" ")}>
         <span className={classes.label}>Flikar</span>
         <div className={segmentedStyles.segmented} role="radiogroup" aria-label="Flikar">
           {[true, false].map((on) => (
