@@ -1,0 +1,10 @@
+/* Täthet does nothing at phone width: Kompakt's rules (globals.css,
+   Table.module.css) apply above 640 px only. The choice is hidden where it
+   has no effect — same breakpoint, so it shows again on a phone held
+   sideways or a tablet, where it does. The class is doubled so it beats the
+   caller's section class (display: flex), whichever stylesheet loads last. */
+@media (max-width: 640px) {
+  .wideOnly.wideOnly {
+    display: none;
+  }
+}

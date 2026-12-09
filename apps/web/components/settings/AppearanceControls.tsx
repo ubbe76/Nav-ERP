@@ -10,6 +10,7 @@ import { DENSITY_LABELS, TABLE_DENSITIES } from "../../lib/listColumns";
 import { NAV_LABEL_LABELS, NAV_LABEL_SIZES } from "../../lib/navLabels";
 import { FAVORITES_PLACEMENTS, FAVORITES_PLACEMENT_LABELS, favoritesPlacement, type FavoritesPlacement } from "../../lib/overviewCards";
 import segmentedStyles from "../ThemeToggle.module.css";
+import own from "./AppearanceControls.module.css";
 
 // Tema, Täthet, Flikar, Namn under ikonerna and Favoriter — the user menu's settings,
 // also shown on Mina inställningar (the user's choice 2026-11-13: copied to
@@ -43,8 +44,9 @@ export function AppearanceControls({ classes }: { classes: { section?: string; l
         </div>
       )}
       {/* Täthet (Nav som program, punkt 6; hela Nav sedan 2026-11-28): Kompakt
-          or Bekväm — type, air and table rows on a computer. */}
-      <div className={classes.section}>
+          or Bekväm — type, air and table rows on a computer. Hidden at phone
+          width, where it changes nothing (the user, 2026-12-09). */}
+      <div className={[classes.section, own.wideOnly].filter(Boolean).join(" ")}>
         <span className={classes.label}>Täthet</span>
         <div className={segmentedStyles.segmented} role="radiogroup" aria-label="Täthet">
           {TABLE_DENSITIES.map((d) => (
