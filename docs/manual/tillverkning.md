@@ -7,7 +7,7 @@ Tillverkningsmodulen i Nav|ERP driver tillverkningsordrar (TO) genom flödet fri
 Menyvalet **Tillverkning** öppnar modulens sida, där alla tillverkningsfunktioner ligger grupperade i ett rutnät:
 
 - **Ordrar** — **Tillverkningsordrar**.
-- **Verkstad** — **Stämpelterminal**, **Rapportera**, **Pågående arbete** och **Tidrapporter**.
+- **Verkstad** — **Stämpelterminal**, **Rapportera**, **Pågående arbete**, **Tidrapporter** och **Rapporteringslogg**.
 - **Planering** — **Behovsberäkning**, **Beläggning**, **Körplan** och **Scheman**.
 - **Resurser** — **Resurser** och **Produktionsgrupper**.
 
@@ -26,6 +26,14 @@ Timkostnaden ger den direkta lönekostnaden i för- och efterkalkylen, och **TO-
 För [beläggningen](#belaggning) och [Leveranstidskontrollen](/hjalp/forsaljning#leveranstidskontroll) har resursen även **Veckoschema (kapacitet)** — ett veckoschema ur schemaregistret som anger resursens tillgängliga tid — eller, enklare, **Kapacitet per dag (tt:mm)**: så lång tid måndag–fredag, t.ex. 7:30, där en röd dag i helgdagskalendern är ledig och en halvdag följer helgdagens dagschema. Har resursen båda gäller veckoschemat. **Kapacitetsfaktor** multiplicerar tiden (t.ex. 2 = två likadana maskiner eller två personer; 0,5 = halvtid). Utan veckoschema och timmar per dag visar beläggningen ingen kapacitet för resursen, bara dess last. I resurslistan heter kolumnen **Kapacitet** och visar veckoschemat eller t.ex. *7,5 h/dag*.
 
 Resursen kan också bära sex förvalsfält som ännu bara sparas — beredningen läser dem inte än: **Förvald ställtid (min)**, **Förvald operationsbenämning**, **Kalkylpris 1**, **Kalkylpris 2**, **Gäller ställ** och **Gäller styck**.
+
+### Operationer i beredningen
+
+Vill du se var en resurs används väljer du **Operationer i beredningen** i radens meny (**⋯**) i **Resurser** eller **Legoresurser**. Listan visar alla operationer i artiklarnas [beredning](/hjalp/artiklar#beredning) som ligger på resursen, sorterade på artikel och operation. Den visar också operationerna där resursen är en [alternativ resurs](/hjalp/artiklar#alternativa-resurser).
+
+Varje rad visar **Artikel** (med benämningen under och **Inaktiv** för en inaktiv artikel), **Op**, **Beskrivning** och **Roll**. Rollen är **Ordinarie** eller **Alternativ 1**–**5**, och för ett alternativ står operationens ordinarie resurs under. **Ställtid** och **Tid/enhet** är de tider resursen kör operationen med. Ett alternativ utan egna tider kör med den ordinarie resursens tider, och då står *som ordinarie* under värdet. **Tid/enhet** visas i operationens egen tidsenhet (min, sek eller st/h), med **Cykeltid** under när den är ifylld. En operation märkt **Kalkyl** räknas bara i förkalkylen. För en legoresurs visar listan i stället **Leverantör**, **Ställpris** (med transportkostnaden under) och **Styckpris**.
+
+Sök på artikelnummer, benämning eller operationens beskrivning. Filtrera med **Ordinarie och alternativ** och **Bara aktiva artiklar**. **Exportera** ger listan som CSV eller Excel, med tiderna i minuter. Klicka på en rad för att öppna artikeln på fliken **Beredning**, där operationen ändras.
 
 ## Legoresurser
 
@@ -298,6 +306,24 @@ Direkt efter **Slutför** på en operation i kortet **Rapportera** visar Nav en 
 - En **Klar** order öppnas igen (**Pågår**, eller **Frisläppt** om inget längre är rapporterat).
 
 En ångrad rad ligger kvar i listan, överstruken och märkt **Ångrad** med tid och vem som ångrade. **Ångra** kräver rollen admin eller arbetsledare. En **Inleverans IO-…** ångras inte här utan hör till inköpsordern (**Ångras på IO**) — ångra inleveransen på inköpsorderkortet, så backas rapporteringen samtidigt (se [Ångra inleverans](/hjalp/inkop#angra-inleverans)). Det som rapporterades innan loggen fanns (oktober 2026) visas som en samlad rad per operation, **Rapporterat före loggen**, och kan ångras på samma sätt.
+
+### Rapporteringslogg
+
+**Tillverkning → Rapporteringslogg** visar allt som har rapporterats på tillverkningsordrarna i en lista, senaste först. Det är samma rader som sektionen [Rapporteringar](#rapporteringar-och-angra) på varje orderkort, men för alla ordrar på en gång. Varje rad visar **Tid**, **Tillverkningsorder**, **Rapportering**, **Artikel**, **Operation**, **Resurs**, **OK**, **Kasserat**, **Inlevererat**, **Timmar** och **Av**. Rapporteringen är någon av **Utstämpling**, **Slutför operation**, **Manuell rapport**, **Rättad stämpling**, **Automatisk utstämpling**, **Inleverans IO-…**, **Materialuttag**, **Slutför order** och **Rapporterat före loggen**. Under den står materialet som drogs, med lagerplats, och var inlevererade varor lades.
+
+**Resurs** är resursen som rapporteringen gjordes på. För en stämpling är det resursen som tiden rapporterades på, även om operationen har bytt resurs efteråt. Annars är det operationens resurs. **Slutför order** och **Materialuttag** hör inte till någon operation och har ingen resurs.
+
+Filtrera listan med:
+
+- **Sök** — ordernummer, artikelnummer, benämning, anställd, användare eller inköpsorderns nummer.
+- **Alla rapporteringar** — en sorts rapportering.
+- **Alla resurser** och **Alla anställda**.
+- **Från** och **Till** — datum, båda dagarna inräknade.
+- **Dölj ångrade** — utan den ligger en ångrad rapportering kvar överstruken, med när den ångrades och av vem.
+
+Klicka på en rad för att öppna tillverkningsordern. Det är där en rapportering ångras. Kolumnerna går att sortera, och markerar du rader med Skift-klick summerar statusraden **OK**, **Kasserat**, **Inlevererat** och **Timmar**. **Exportera** ger den filtrerade listan som CSV eller Excel, med materialet som en text per rad.
+
+Den som får läsa tillverkningsordrar kan öppna rapporteringsloggen, även verkstadsprofilen med **Tillverkningsorder (läsläge)**. Resursfiltret och **Exportera** kräver en menyrättighet.
 
 ### Makulera order
 

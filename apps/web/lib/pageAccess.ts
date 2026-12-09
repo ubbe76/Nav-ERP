@@ -84,6 +84,9 @@ const ENTRIES: readonly Entry[] = [
   { path: "/tillverkning", exact: true, rule: ["tillverkning", "terminal", "tillverkningsorder_las"] },
   { path: "/tillverkning/terminal", rule: ["terminal"] },
   { path: "/tillverkning/ordrar", rule: ["tillverkningsorder_las"] },
+  // Rapporteringslogg: the TO card's Rapporteringar across orders — read
+  // like a TO (the API's MO_LOG_READ).
+  { path: "/tillverkning/rapporteringslogg", rule: ["tillverkningsorder_las"] },
   // Körplan reads like the TO list (office, terminal and TO read-only profiles).
   { path: "/tillverkning/korplan", rule: ["office", "terminal", "tillverkningsorder_las"] },
   // Dagplan (and its Mötesläge under /mote) reads like Körplan.

@@ -71,6 +71,8 @@ describe("page access table", () => {
         "/tillverkning/korplan",
         "/tillverkning/ordrar",
         "/tillverkning/ordrar/x1",
+        // Rapporteringslogg (2026-12-09) reads like a TO.
+        "/tillverkning/rapporteringslogg",
         "/tillverkning/struktur",
         "/tillverkning/terminal",
       ].sort()

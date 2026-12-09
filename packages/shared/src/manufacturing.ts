@@ -34,6 +34,77 @@ export const listManufacturingOrdersQuerySchema = listQuerySchema.extend({
 });
 export type ListManufacturingOrdersQuery = z.infer<typeof listManufacturingOrdersQuerySchema>;
 
+// Rapporteringslogg (Tillverkning → Rapporteringslogg, the user 2026-12-09:
+// "en egen rutin för att visa det samlat … filtrera på datum etc."): every
+// mo_reports row across all orders. The type is derived from (kind, source)
+// by ONE rule — moReportTypeSql in manufacturing/repository/report-log.ts,
+// in the TO card's order (ReportsSection's label) — and is what the list
+// filters and sorts on.
+export const MO_REPORT_TYPES = [
+  "stamp",
+  "operation",
+  "purchase_receipt",
+  "material",
+  "completion",
+  "auto_close",
+  "stamp_correction",
+  "manual_report",
+  "migration",
+] as const;
+export type MoReportType = (typeof MO_REPORT_TYPES)[number];
+
+export const listManufacturingReportsQuerySchema = listQuerySchema.extend({
+  // Stockholm days, both inclusive (the audit log's from/to).
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  type: statusListParam(MO_REPORT_TYPES),
+  // The resource the report was made on: the time report's own (0192 — a
+  // stamp keeps its resource after a switch), else the operation's.
+  workCenterId: z.string().uuid().optional(),
+  employeeId: z.string().uuid().optional(),
+  manufacturingOrderId: z.string().uuid().optional(),
+  articleId: z.string().uuid().optional(),
+  // Dölj ångrade: an undone report stays in the log as history otherwise.
+  hideUndone: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
+  sort: sortParam([
+    "createdAt",
+    "type",
+    "orderNumber",
+    "articleNumber",
+    "sequenceNo",
+    "workCenter",
+    "quantityOk",
+    "quantityScrapped",
+    "quantityReceived",
+    "hours",
+    "reportedBy",
+  ]),
+});
+export type ListManufacturingReportsQuery = z.infer<typeof listManufacturingReportsQuerySchema>;
+
+// Resursens operationer (the user 2026-12-09: "lista upp alla operationer
+// som är kopplade till en resurs i beredningen"): every routing operation
+// the resource is the ordinarie of, or one of the alternativa resurser of
+// (#15) — one row per operation, since an alternative is never the
+// ordinarie. Times are the ones the resource runs it with (an alternative's
+// own, else the ordinarie's).
+export const workCenterOperationRoles = ["ordinary", "alternative"] as const;
+export type WorkCenterOperationRole = (typeof workCenterOperationRoles)[number];
+
+export const listWorkCenterOperationsQuerySchema = listQuerySchema.extend({
+  role: z.enum(workCenterOperationRoles).optional(),
+  // Bara aktiva artiklar: an inactive article's beredning is listed otherwise.
+  activeOnly: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
+  sort: sortParam(["articleNumber", "articleName", "sequenceNo", "description", "role", "setupTime", "runTimePerUnit"]),
+});
+export type ListWorkCenterOperationsQuery = z.infer<typeof listWorkCenterOperationsQuerySchema>;
+
 // Terminalens operationslista: comma-separated station ids, optional material.
 export const terminalOperationsQuerySchema = z.object({
   workCenterIds: z

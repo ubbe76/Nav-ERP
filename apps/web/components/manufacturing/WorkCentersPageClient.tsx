@@ -20,6 +20,7 @@ import { HelpLink } from "../ui/HelpLink";
 import { useCan } from "../PermissionsProvider";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { TopbarLink } from "../ui/TopbarLink";
+import { RowMenu } from "../ui/RowMenu";
 
 // The row-edit draft (NOTES.md #5): the fields a planner tunes often —
 // cost rate, TO markup, group and capacity — editable straight in the list.
@@ -338,15 +339,19 @@ export function WorkCentersPageClient({
                   </Button>
                 </span>
               ) : (
-                <Button
-                  type="button"
-                  size="small"
-                  variant="ghost"
-                  disabled={editingId !== null}
-                  onClick={() => startEdit(workCenter)}
-                >
-                  Ändra
-                </Button>
+                <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                  <Button
+                    type="button"
+                    size="small"
+                    variant="ghost"
+                    disabled={editingId !== null}
+                    onClick={() => startEdit(workCenter)}
+                  >
+                    Ändra
+                  </Button>
+                  {/* Resursens operationer i beredningen (2026-12-09). */}
+                  <RowMenu items={[{ label: "Operationer i beredningen", href: `/tillverkning/resurser/${workCenter.id}` }]} />
+                </span>
               );
             default:
               return null;

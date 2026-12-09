@@ -45,6 +45,8 @@ import {
   type CreateRoutingOperationInput,
   type CreateWorkCenterInput,
   type ListManufacturingOrdersQuery,
+  type ListManufacturingReportsQuery,
+  type ListWorkCenterOperationsQuery,
   splitLateFilter,
   type ListWorkCentersQuery,
   type UpdateMoOperationInput,
@@ -74,6 +76,8 @@ import { expiryFromShelfLife, stockholmToday } from "../../system/service/delive
 import { batchCellQuantity } from "../../stock/repository/batch-balances.js";
 import { getNextOrderNumber } from "../../system/service/number-series.js";
 import { listLegoPurchases } from "./lego-purchases.js";
+import { listReportLog } from "./report-log.js";
+import { listWorkCenterOperations } from "./work-center-operations.js";
 import { cancelOrderInTx, reduceQuantityInTx } from "./order-follow-up.js";
 import { legoOneOffSql } from "./lego-one-off.js";
 // Produktionsplanering: a leaf with only the lock SQL — no module cycle.
@@ -2421,6 +2425,16 @@ export function createManufacturingRepository(db: Db) {
     // Legoinköp på TO-kortet — see lego-purchases.ts.
     async listLegoPurchases(manufacturingOrderId: string) {
       return listLegoPurchases(db, manufacturingOrderId);
+    },
+
+    // Rapporteringslogg — every order's reports, see report-log.ts.
+    async listReportLog(query: ListManufacturingReportsQuery) {
+      return listReportLog(db, query);
+    },
+
+    // Resursens operationer i beredningen — see work-center-operations.ts.
+    async listWorkCenterOperations(workCenterId: string, query: ListWorkCenterOperationsQuery) {
+      return listWorkCenterOperations(db, workCenterId, query);
     },
 
     // --- Ändra material och operationer (order-edit.ts) — each edit is one

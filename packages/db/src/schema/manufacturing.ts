@@ -642,6 +642,9 @@ export const moReports = pgTable(
   },
   (table) => [
     index("mo_reports_by_order").on(table.manufacturingOrderId, table.createdAt),
+    // Rapporteringslogg (0248): every order's reports, newest first and by
+    // date — report-log.ts.
+    index("mo_reports_by_created_at").on(table.createdAt),
     // Rörd (operationTouchedSql, migration 0193): any report-log row on the operation.
     index("mo_reports_by_operation").on(table.moOperationId),
   ]

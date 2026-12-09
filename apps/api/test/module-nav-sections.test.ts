@@ -67,12 +67,15 @@ describe("sectionsForUser", () => {
         href.startsWith("/tillverkning/terminal") ||
           href.startsWith("/tillverkning/ordrar") ||
           href.startsWith("/tillverkning/korplan") ||
-          href.startsWith("/tillverkning/dagplan")
+          href.startsWith("/tillverkning/dagplan") ||
+          href.startsWith("/tillverkning/rapporteringslogg")
       ).toBe(true);
     }
     // Körplan (2026-11-12): the workshop sees its own resource's coming work.
     expect(visible).toContain("/tillverkning/korplan");
     // Dagplan reads like Körplan.
     expect(visible).toContain("/tillverkning/dagplan");
+    // Rapporteringslogg (2026-12-09) reads like a TO.
+    expect(visible).toContain("/tillverkning/rapporteringslogg");
   });
 });

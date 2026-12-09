@@ -337,6 +337,11 @@ export const TILLVERKNING_SECTIONS: ModuleNavSection[] = [
         title: "Tidrapporter",
         description: "Rapportera och följ upp arbetad tid per operation.",
       },
+      {
+        href: "/tillverkning/rapporteringslogg",
+        title: "Rapporteringslogg",
+        description: "Allt som rapporterats på tillverkningsordrarna — utstämplingar, slutförda operationer, materialuttag och inleveranser — per datum, resurs och anställd.",
+      },
     ],
   },
   {
