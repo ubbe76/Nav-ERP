@@ -49,7 +49,10 @@ if [ "$IS_MAC" = 1 ]; then
   NAV_CMD="nav"
   WHERE="den här datorn"
 else
+  # Without sudo (a minimal Debian used as root, the Proxmox container) the
+  # command is typed as root, plainly.
   NAV_CMD="sudo nav"
+  command -v sudo > /dev/null 2>&1 || NAV_CMD="nav"
   WHERE="den här servern"
 fi
 
@@ -337,6 +340,40 @@ cmd_borja_om() {
   echo "Vill du prova med exempeldata igen: $NAV_CMD exempeldata"
 }
 
+# Without an argument the address users open; with one, a new address —
+# the server got another one (DHCP), a name instead of the IP address, or
+# https behind a proxy. The API reads WEB_ORIGIN when it starts, so the
+# services are recreated.
+cmd_adress() {
+  local new=${1:-} origin host port
+  if [ -z "$new" ]; then
+    env_value WEB_ORIGIN
+    return 0
+  fi
+  case "$new" in
+    http://* | https://*) origin=${new%/} ;;
+    *)
+      host=${new%%/*}
+      host=${host%%:*}
+      port=$(env_value WEB_PORT)
+      origin="http://$host:${port:-3000}"
+      ;;
+  esac
+  case "$origin" in
+    *[[:space:]]* | http:// | https:// | http://:* | https://:*) die "Ogiltig adress: $new (t.ex. 192.168.1.50 eller nav.lokal)" ;;
+  esac
+  if [ "$origin" = "$(env_value WEB_ORIGIN)" ]; then
+    ok "Nav öppnas redan på $origin"
+    return 0
+  fi
+  need_docker
+  set_env_value WEB_ORIGIN "$origin"
+  docker compose up -d --no-build
+  echo "Väntar på att Nav ska svara…"
+  wait_healthy || die "Nav svarar inte efter bytet. Se: $NAV_CMD loggar api"
+  ok "Nav öppnas nu på $origin"
+}
+
 cmd_kod() {
   local code
   code=$(env_value SETUP_CODE)
@@ -363,6 +400,7 @@ ${BOLD}nav${RESET} — sköt Nav|ERP på $WHERE
   $NAV_CMD omstart             starta om Nav
   $NAV_CMD kod                 engångskoden för den första användaren
   $NAV_CMD adress              adressen Nav öppnas på
+  $NAV_CMD adress <adress>     byt adressen (t.ex. när serverns adress har ändrats)
   $NAV_CMD version             versionen som körs
   $NAV_CMD exempeldata         skapa ett påhittat företag att prova med (bara på en tom installation)
   $NAV_CMD börja-om            töm databasen och börja om från början (säkerhetskopierar först)
@@ -381,7 +419,7 @@ case "${1:-hjälp}" in
   stoppa | stop) need_docker; docker compose stop && ok "Nav är stoppat. Starta igen med: $NAV_CMD starta" ;;
   omstart | restart) need_docker; docker compose restart && ok "Nav startar om" ;;
   kod) cmd_kod ;;
-  adress) env_value WEB_ORIGIN ;;
+  adress) shift; cmd_adress "${1:-}" ;;
   version) current_version ;;
   exempeldata) cmd_exempeldata ;;
   börja-om | borja-om) cmd_borja_om ;;

@@ -70,9 +70,37 @@ Bra att veta om en Mac som server:
 - Bokföringslagen kräver en säkerhetskopia på en annan plats än datorn. Skriptet för [krypterad extern backup](#krypterad-extern-backup-bokforingslagen) finns ännu bara för Linux; på en Mac tar Time Machine med `~/backups/nav-erp` till en disk som kan förvaras någon annanstans.
 - Allt som händer under installationen skrivs i `~/Library/Logs/nav-installera.log`.
 
+## Installera på Proxmox VE
+
+Har ni en server med **Proxmox VE** (version 8 eller senare) installeras Nav i en egen LXC (en container i Proxmox) med ett kommando. Öppna serverns skal i Proxmox webbgränssnitt (servern under **Datacenter**, sedan **Shell**) och kör:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-proxmox.sh | bash
+```
+
+Skriptet frågar om LXC:n ska ha en fast adress, till exempel `192.168.1.50/24` (förvalet är en adress från routern, DHCP), visar inställningarna och skapar LXC:n först efter ett ja:
+
+- en Debian-LXC utan privilegier, med **nesting** och **keyctl** påslagna — det Docker behöver i en LXC,
+- 2 kärnor, 2 GB minne och 20 GB disk på lagringen för containrar i Proxmox (`local-lvm`, `local-zfs` eller den med mest ledigt utrymme),
+- nätverkskort på bryggan `vmbr0`,
+- startar när Proxmox-servern startar och har serverns tidszon.
+
+Sedan uppdaterar skriptet Debian i LXC:n och kör installationsskriptet för servrar där, precis som under [Installera på en server](#installera-pa-en-server): Docker, servicekontot, `.env`, programmet, säkerhetskopian och kommandot `nav`. Till sist visar det adressen, engångskoden och krypteringsnyckeln.
+
+Förvalen ändras med `--id`, `--namn`, `--lagring`, `--disk` (GB), `--minne` (MB), `--karnor`, `--brygga`, `--vlan`, `--ip`, `--gateway`, `--version` och `--port`, och `--ja` kör utan frågor. Valen skrivs efter `bash -s --`, till exempel `… | bash -s -- --ip 192.168.1.50/24`.
+
+Bra att veta:
+
+- **Kommandot `nav`** körs i LXC:n, utan `sudo`. Öppna LXC:ns **Console** i Proxmox (den öppnar ett skal som root i LXC:n), eller skriv `pct enter <id>` i serverns skal och sedan `nav status`. Direkt från serverns skal går också `pct exec <id> -- nav status`.
+- **Adressen:** får LXC:n sin adress från routern, reservera den i routern så att den inte byts — Nav behöver samma adress hela tiden. Byts den ändå ändrar du den med `nav adress <ny adress>` i LXC:n.
+- **Säkerhetskopior:** säkerhetskopian varje natt hamnar inne i LXC:n. Säkerhetskopiera också hela LXC:n med Proxmox (**Datacenter → Backup**, läget *Snapshot* går medan Nav körs) till en annan disk eller en Proxmox Backup Server. Programmet följer med, så en sådan kopia blir 2–3 GB även med en liten databas.
+- **Lagringen:** på en tunt allokerad lagring (`local-lvm`, ZFS) tar LXC:ns disk bara det som skrivs. Har lagringen mindre ledigt än diskens storlek varnar skriptet och frågar; under 6 GB avbryter det.
+- LXC:ns anteckningar (**Notes**) i Proxmox har adressen och de vanligaste kommandona.
+- Allt som händer skrivs i `/var/log/nav-proxmox.log` på Proxmox-servern och i `/var/log/nav-installera.log` i LXC:n.
+
 ## Kommandot nav
 
-En installation som gjorts med skriptet sköts med kommandot `nav`, som körs med `sudo` på en server och utan `sudo` på en Mac:
+En installation som gjorts med skriptet sköts med kommandot `nav`, som körs med `sudo` på en server och utan `sudo` på en Mac och i Proxmox LXC:
 
 | Kommando | Gör |
 |---|---|
@@ -83,7 +111,7 @@ En installation som gjorts med skriptet sköts med kommandot `nav`, som körs me
 | `sudo nav loggar` | Visar loggarna (`sudo nav loggar api` bara API:ts); Ctrl+C avslutar |
 | `sudo nav starta`, `stoppa`, `omstart` | Startar, stoppar eller startar om Nav — datan finns kvar |
 | `sudo nav kod` | Engångskoden för den första användaren |
-| `sudo nav adress` | Adressen Nav öppnas på |
+| `sudo nav adress` | Adressen Nav öppnas på — `sudo nav adress 192.168.1.60` (eller ett namn) byter den och startar om Nav |
 | `sudo nav exempeldata` | Skapar ett påhittat företag att prova med — bara på en tom installation, se [Exempeldata](/hjalp/system#exempeldata) |
 | `sudo nav börja-om` | Tömmer databasen och startar Nav som en ny installation — säkerhetskopierar först och kräver att du skriver RADERA |
 | `sudo nav hjälp` | Alla kommandon |

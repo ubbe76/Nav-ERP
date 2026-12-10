@@ -56,6 +56,15 @@ LOG=/var/log/nav-installera.log
 MIN_MEMORY_MB=1500     # running Nav: ~350 MB idle, ~800 MB under load
 BUILD_MEMORY_MB=3800   # building on the server, one image at a time
 MIN_DISK_GB=10
+# What users type afterwards: `sudo nav …`, or `nav …` where there is no
+# sudo — a minimal Debian used as root, the Proxmox container
+# (installera-proxmox.sh).
+NAV_CMD="sudo nav"
+AS_NAV_LOGIN="sudo -iu $NAV_USER"
+if ! command -v sudo > /dev/null 2>&1; then
+  NAV_CMD="nav"
+  AS_NAV_LOGIN="su - $NAV_USER -c"
+fi
 
 NAV_REF=""
 ADDRESS=""
@@ -248,8 +257,8 @@ fi
 if [ -f "$NAV_DIR/.env" ]; then
   installed=$(sed -n 's/^NAV_VERSION=//p' "$NAV_DIR/.env" | head -1)
   printf '\nNav är redan installerat i %s%s.\n' "$NAV_DIR" "${installed:+ (version $installed)}"
-  printf 'Inget har ändrats. Uppdatera med:  sudo nav uppdatera\n'
-  printf 'Se läget med:                       sudo nav status\n'
+  printf 'Inget har ändrats. Uppdatera med:  %s uppdatera\n' "$NAV_CMD"
+  printf 'Se läget med:                       %s status\n' "$NAV_CMD"
   exit 0
 fi
 
@@ -511,7 +520,7 @@ done
 if [ "$healthy" != 1 ]; then
   as_nav docker compose ps >> "$LOG" 2>&1 || true
   as_nav docker compose logs --tail 50 api web >> "$LOG" 2>&1 || true
-  die "Nav svarade inte inom sex minuter. Se loggarna med: sudo nav loggar"
+  die "Nav svarade inte inom sex minuter. Se loggarna med: $NAV_CMD loggar"
 fi
 ok "Nav svarar"
 
@@ -526,7 +535,7 @@ if ! grep -qF "scripts/backup-db.sh" <<< "$existing_cron"; then
 fi
 ok "Databasen säkerhetskopieras varje natt kl. 02.30 till $NAV_HOME/backups/nav-erp (30 dagar sparas)"
 ln -sf "$NAV_DIR/scripts/nav.sh" /usr/local/bin/nav
-ok "Kommandot nav finns (sudo nav hjälp)"
+ok "Kommandot nav finns ($NAV_CMD hjälp)"
 
 # --- 8. Done ----------------------------------------------------------------
 
@@ -537,7 +546,7 @@ ${GREEN}${BOLD}Nav är installerat — version ${NAV_REF#v}${RESET}
   Öppna Nav:     ${BOLD}$WEB_ORIGIN/register${RESET}
                  och skapa den första användaren, som blir administratör.
   Engångskod:    ${BOLD}$SETUP_CODE${RESET}
-                 Sidan frågar efter den. Visas igen med: sudo nav kod
+                 Sidan frågar efter den. Visas igen med: $NAV_CMD kod
 
   Krypteringsnyckeln (SECRETS_KEY):
                  ${BOLD}$SECRETS_KEY${RESET}
@@ -545,15 +554,15 @@ ${GREEN}${BOLD}Nav är installerat — version ${NAV_REF#v}${RESET}
                  upp API-nycklar och lösenord som sparas i Nav, och en
                  återställning på en ny server behöver den.
 
-  Varje dag:     sudo nav status       läget
-                 sudo nav uppdatera    ny version (säkerhetskopierar först)
-                 sudo nav hjälp        alla kommandon
+  Varje dag:     $NAV_CMD status       läget
+                 $NAV_CMD uppdatera    ny version (säkerhetskopierar först)
+                 $NAV_CMD hjälp        alla kommandon
 
   Nästa steg:
-  - Vill ni prova med ett påhittat företag först: sudo nav exempeldata
-    (och sudo nav börja-om när ni vill börja på riktigt)
+  - Vill ni prova med ett påhittat företag först: $NAV_CMD exempeldata
+    (och $NAV_CMD börja-om när ni vill börja på riktigt)
   - Bokföringslagen kräver en säkerhetskopia på en annan plats än servern:
-      sudo -iu $NAV_USER $NAV_DIR/scripts/offsite-backup-setup.sh
+      $AS_NAV_LOGIN $NAV_DIR/scripts/offsite-backup-setup.sh
   - Nå Nav hemifrån eller på resa utan att öppna servern mot internet:
       se guiderna på https://naverp.se/guider/
   - Komma igång i Nav: Hjälp i menyn, eller https://naverp.se/kom-igang/
