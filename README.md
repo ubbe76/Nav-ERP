@@ -219,9 +219,11 @@ skriptad installation), sätt `SETUP_CODE` i `.env`. `/register` stänger sig
 själv så fort en användare finns, och fler användare skapas därefter av en
 inloggad admin via `POST /api/v1/auth/users`.
 
-Vill du prova systemet utan egna register: **System → Exempeldata** skapar ett
-påhittat företag med artiklar, struktur och operationer, kunder, leverantörer
-och lagersaldon. Det går bara på en tom installation.
+Vill du prova systemet utan egna register skapar `sudo nav exempeldata` (en
+installation gjord med skriptet) eller `docker compose exec api node
+apps/api/dist/exempeldata.js` ett påhittat företag med artiklar, struktur och
+operationer, kunder, leverantörer och lagersaldon. Det går bara på en tom
+installation; `sudo nav börja-om` tömmer databasen när du vill börja på riktigt.
 
 Föredrar du curl framför webbgränssnittet fungerar samma engångsanrop
 direkt mot API:et:

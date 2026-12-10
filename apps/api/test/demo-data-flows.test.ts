@@ -6,6 +6,7 @@ import { createCostingRepository } from "../src/modules/costing/repository/costi
 import { createCostingService } from "../src/modules/costing/service/costing.service.js";
 import { manufacturingCost } from "../src/modules/costing/service/cost-figures.js";
 import { DEMO_DATA, DEMO_LOCATIONS } from "../src/modules/demo/service/demo-data.js";
+import { createDemoDataService } from "../src/modules/demo/service/demo-data.service.js";
 
 // The demo company is only useful if the ordinary routines accept it: an
 // order, a manufacturing order with the phantom dissolved, the costing and
@@ -40,7 +41,8 @@ beforeAll(async () => {
   });
   const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { email: "admin@example.com", password: PASSWORD } });
   cookie = login.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
-  expect((await app.inject({ method: "POST", url: "/api/v1/demo-data", headers: { cookie } })).statusCode).toBe(201);
+  // `nav exempeldata` on the server: the service itself.
+  await createDemoDataService(db).create(null);
   for (const a of await db.select({ id: articles.id, n: articles.articleNumber }).from(articles)) ids.set(a.n, a.id);
 });
 

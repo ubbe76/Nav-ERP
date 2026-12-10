@@ -129,10 +129,47 @@ describe("installationsskriptet", () => {
 
   it("nav answers every command its help names", () => {
     const help = body(nav, "cmd_hjalp");
-    const commands = [...help.matchAll(/\$NAV_CMD ([a-zäö]+)/g)].map((m) => m[1]!);
-    expect(new Set(commands)).toEqual(new Set(["status", "uppdatera", "säkerhetskopia", "loggar", "starta", "stoppa", "omstart", "kod", "adress", "version"]));
+    const commands = [...help.matchAll(/\$NAV_CMD ([a-zäö-]+)/g)].map((m) => m[1]!);
+    expect(new Set(commands)).toEqual(
+      new Set(["status", "uppdatera", "säkerhetskopia", "loggar", "starta", "stoppa", "omstart", "kod", "adress", "version", "exempeldata", "börja-om"])
+    );
     const dispatch = nav.slice(nav.lastIndexOf('case "${1:-hjälp}" in'));
     for (const command of commands) expect(dispatch).toMatch(new RegExp(`(^|\\n)\\s+(\\S+ \\| )*${command}( \\||\\))`));
+  });
+});
+
+describe("exempeldata och börja om (nav)", () => {
+  // The user 2026-12-10: exempeldata out of the web app, into a command.
+  const build = read("apps/api/build.mjs");
+  const dockerfile = read("apps/api/Dockerfile");
+
+  it("runs the api image's own command, which build.mjs bundles next to the server", () => {
+    expect(build).toContain('entryPoints: { server: "src/server.ts", exempeldata: "src/cli/exempeldata.ts" }');
+    expect(build).toContain('outdir: "dist"');
+    expect(existsSync(new URL("apps/api/src/cli/exempeldata.ts", root))).toBe(true);
+    expect(dockerfile).toContain("COPY --from=build /app/apps/api/dist ./apps/api/dist");
+    expect(dockerfile).toContain("node apps/api/dist/server.js");
+    expect(body(nav, "cmd_exempeldata")).toContain("docker compose exec -T api node apps/api/dist/exempeldata.js");
+  });
+
+  it("empties the database only after RADERA on the terminal and a backup", () => {
+    const reset = body(nav, "cmd_borja_om");
+    const typed = reset.indexOf('[ "$answer" = RADERA ] || die');
+    const backedUp = reset.indexOf('"$NAV_DIR/scripts/backup-db.sh" || die');
+    const emptied = reset.indexOf("docker compose down -v");
+    expect(reset).toContain("IFS= read -r answer < /dev/tty");
+    expect(typed).toBeGreaterThan(0);
+    expect(backedUp).toBeGreaterThan(typed);
+    expect(emptied).toBeGreaterThan(backedUp);
+    // The only `down -v` in the scripts.
+    for (const script of [installer, macInstaller, nav.replace(reset, ""), backup]) expect(script).not.toContain("down -v");
+  });
+
+  it("removes the previous versions' images after an update, never the running ones", () => {
+    expect(body(nav, "cmd_uppdatera")).toContain("prune_old_images");
+    const prune = body(nav, "prune_old_images");
+    expect(prune).toContain('keep=" $(docker compose config --images api web');
+    expect(prune).toContain(`*" $image "*) ;;`);
   });
 });
 

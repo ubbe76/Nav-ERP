@@ -11,19 +11,6 @@
 import { ApiError } from "./api";
 import { formatStockholmDateTime } from "./date";
 
-// Which registers keep System → Exempeldata from running, in prose.
-export const DEMO_BLOCKER_LABELS: Record<string, string> = {
-  articles: "artiklar",
-  customers: "kunder",
-  suppliers: "leverantörer",
-  workCenters: "resurser",
-};
-
-export function demoBlockersText(blockers: string[]): string {
-  const words = blockers.map((b) => DEMO_BLOCKER_LABELS[b] ?? b);
-  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} och ${words.at(-1)}`;
-}
-
 // The anläggningsgrupp's account roles, in prose (the form's labels are
 // Tillgångskonto, Ack. avskrivningar, Avskrivningskostnad, Vinst/Förlust vid avyttring).
 const FIXED_ASSET_ROLE_LABELS: Record<string, string> = {
@@ -653,12 +640,9 @@ const MESSAGES: Record<string, MessageEntry> = {
   "plugin-user-managed": "Tilläggets användare hanteras under System → Tillägg.",
   "cross-site-request": "Anropet kom från en annan webbplats och vägrades. Öppna Nav direkt och försök igen.",
   "permission-group-owned-by-plugin": "Behörighetsgruppen hör till ett tillägg och ändras under System → Tillägg.",
-  "demo-data-not-available": (err) => {
-    const blockers = (err.body as { blockers?: string[] } | undefined)?.blockers ?? [];
-    return blockers.length
-      ? `Exempeldata kan bara skapas på en tom installation — det finns redan ${demoBlockersText(blockers)}.`
-      : "Exempeldata kan bara skapas på en tom installation.";
-  },
+  // Only `nav exempeldata` on the server meets it since 2026-12-10; kept
+  // because every API error class has an entry (error-dictionary.test.ts).
+  "demo-data-not-available": "Exempeldata kan bara skapas på en tom installation.",
   // auth
   forbidden: "Du saknar behörighet för den här åtgärden.",
   "invalid-credentials": "Fel e-postadress eller lösenord.",

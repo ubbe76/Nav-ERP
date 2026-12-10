@@ -202,8 +202,6 @@ import { createTerminalPinRepository } from "./modules/timereport/repository/ter
 import { createTerminalPinService } from "./modules/timereport/service/terminal-pin.service.js";
 import { terminalPinRoutes } from "./modules/timereport/routes/terminal-pin.routes.js";
 import { enforceTerminalPin } from "./modules/timereport/middleware/terminal-pin.middleware.js";
-import { createDemoDataService } from "./modules/demo/service/demo-data.service.js";
-import { demoDataRoutes } from "./modules/demo/routes/demo-data.routes.js";
 import { createOnboardingService } from "./modules/system/service/onboarding.service.js";
 import { onboardingRoutes } from "./modules/system/routes/onboarding.routes.js";
 import { createThemesRepository } from "./modules/system/repository/themes.repository.js";
@@ -1351,8 +1349,6 @@ export function buildApp(database: Db = db, options: BuildAppOptions = {}) {
         await registerModule(protectedRoutes, exchangeRateRoutes, { service: exchangeRateService }, { read: office, write: ["ekonomi"] });
         await registerModule(protectedRoutes, permissionGroupRoutes, { service: permissionGroupService }, adminOnly);
         await registerModule(protectedRoutes, auditLogRoutes, { repo: auditRepository }, adminOnly);
-        // System → Exempeldata: the made-up demo company, admin only.
-        await registerModule(protectedRoutes, demoDataRoutes, { service: createDemoDataService(database) }, adminOnly);
         // System → Kom igång: the setup checklist on Översikten, admin only.
         await registerModule(protectedRoutes, onboardingRoutes, { service: createOnboardingService(database) }, adminOnly);
         // System → Teman: install, edit and export colour themes, admin only.

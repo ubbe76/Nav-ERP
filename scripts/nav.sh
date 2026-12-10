@@ -6,6 +6,7 @@
 #
 #   sudo nav status | uppdatera [version] | säkerhetskopia | loggar [tjänst]
 #   sudo nav starta | stoppa | omstart | kod | adress | version | hjälp
+#   sudo nav exempeldata | börja-om
 #
 # (On a Mac without sudo: Nav belongs to the logged-in user there.)
 #
@@ -262,7 +263,21 @@ cmd_uppdatera() {
   else
     die "Nav svarar inte efter uppdateringen. Se: $NAV_CMD loggar api — säkerhetskopian före uppdateringen ligger i $HOME/backups/nav-erp."
   fi
-  # Old images and build cache take room; the running ones are kept.
+  prune_old_images
+}
+
+# The previous versions' images (about 1 GB a version): every Nav image but
+# the ones this version runs. `docker image prune` alone removes only images
+# without a name, and every version's images keep theirs.
+prune_old_images() {
+  local keep image
+  keep=" $(docker compose config --images api web | tr '\n' ' ') "
+  for image in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep '^ghcr.io/ubbe76/nav-erp-' || true); do
+    case "$keep" in
+      *" $image "*) ;;
+      *) docker image rm "$image" > /dev/null 2>&1 || true ;;
+    esac
+  done
   docker image prune -f > /dev/null 2>&1 || true
 }
 
@@ -281,6 +296,45 @@ cmd_loggar() {
   else
     docker compose logs --tail 100 -f api web
   fi
+}
+
+# The made-up company to try Nav with (src/cli/exempeldata.ts in the api
+# image; the user 2026-12-10 moved it out of the web app). Only on an
+# installation without articles, customers, suppliers and resources — the
+# command says what is in the way and changes nothing then.
+cmd_exempeldata() {
+  need_docker
+  docker compose exec -T api test -f apps/api/dist/exempeldata.js 2> /dev/null ||
+    die "Den här versionen av Nav saknar exempeldata-kommandot — uppdatera först: $NAV_CMD uppdatera"
+  echo "Skapar exempeldata — ett påhittat företag att prova Nav med…"
+  docker compose exec -T api node apps/api/dist/exempeldata.js
+  ok "Klart. Logga in på $(env_value WEB_ORIGIN) och titta runt."
+}
+
+# Empties the database and starts Nav as a new installation: after trying
+# it with exempeldata, real use can start on the same installation. A
+# backup first, and the user must type RADERA on the terminal.
+cmd_borja_om() {
+  local answer=""
+  need_docker
+  { : < /dev/tty; } 2> /dev/null || die "$NAV_CMD börja-om frågar innan den tömmer databasen — kör kommandot i en terminal."
+  printf '%sDet här tömmer databasen helt.%s Alla artiklar, ordrar, kunder, leverantörer,\n' "$RED" "$RESET"
+  echo "bokföring, användare och filer i Nav tas bort, och Nav startar som en ny installation."
+  echo "En säkerhetskopia tas först och ligger kvar i $HOME/backups/nav-erp."
+  printf 'Skriv RADERA för att fortsätta: ' > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=""
+  [ "$answer" = RADERA ] || die "Avbrutet — ingenting har ändrats."
+
+  echo "Säkerhetskopierar databasen först…"
+  "$NAV_DIR/scripts/backup-db.sh" || die "Säkerhetskopian misslyckades — ingenting har ändrats."
+  # -v: the compose file's named volume, the database (erp_postgres_data).
+  docker compose down -v
+  docker compose up -d --no-build
+  echo "Väntar på att Nav ska svara (databasen skapas på nytt)…"
+  wait_healthy || die "Nav svarar inte efter omstarten. Se: $NAV_CMD loggar api"
+  ok "Databasen är tömd och Nav har startat som en ny installation."
+  echo "Skapa den första användaren på $(env_value WEB_ORIGIN)/register — engångskoden visas med: $NAV_CMD kod"
+  echo "Vill du prova med exempeldata igen: $NAV_CMD exempeldata"
 }
 
 cmd_kod() {
@@ -310,6 +364,8 @@ ${BOLD}nav${RESET} — sköt Nav|ERP på $WHERE
   $NAV_CMD kod                 engångskoden för den första användaren
   $NAV_CMD adress              adressen Nav öppnas på
   $NAV_CMD version             versionen som körs
+  $NAV_CMD exempeldata         skapa ett påhittat företag att prova med (bara på en tom installation)
+  $NAV_CMD börja-om            töm databasen och börja om från början (säkerhetskopierar först)
 
 Programmet ligger i $NAV_DIR och ägs av kontot $NAV_USER.
 Manualen: Hjälp i Nav. Fler versioner: https://naverp.se/versioner/
@@ -327,6 +383,8 @@ case "${1:-hjälp}" in
   kod) cmd_kod ;;
   adress) env_value WEB_ORIGIN ;;
   version) current_version ;;
+  exempeldata) cmd_exempeldata ;;
+  börja-om | borja-om) cmd_borja_om ;;
   hjälp | hjalp | help | -h | --help) cmd_hjalp ;;
   *)
     echo "Okänt kommando: $1" >&2
