@@ -84,6 +84,8 @@ En installation som gjorts med skriptet sköts med kommandot `nav`, som körs me
 | `sudo nav starta`, `stoppa`, `omstart` | Startar, stoppar eller startar om Nav — datan finns kvar |
 | `sudo nav kod` | Engångskoden för den första användaren |
 | `sudo nav adress` | Adressen Nav öppnas på |
+| `sudo nav exempeldata` | Skapar ett påhittat företag att prova med — bara på en tom installation, se [Exempeldata](/hjalp/system#exempeldata) |
+| `sudo nav börja-om` | Tömmer databasen och startar Nav som en ny installation — säkerhetskopierar först och kräver att du skriver RADERA |
 | `sudo nav hjälp` | Alla kommandon |
 
 Vid en uppdatering körs databasens ändringar automatiskt när Nav startar. Gick något fel ligger säkerhetskopian från före uppdateringen i `/home/naverp/backups/nav-erp` (på en Mac `~/backups/nav-erp`). På en Mac ligger dessutom den förra versionens filer kvar i `~/Nav-ERP.forra` till nästa uppdatering.

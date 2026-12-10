@@ -8,7 +8,7 @@
 
 - **Företagsinformation** — när företagets namn och organisationsnummer är ifyllda.
 - **Användare** — när det finns minst en aktiv användare till.
-- **Artiklar**, **Kunder och leverantörer** och **Resurser** — när registren har innehåll. Till dess finns en länk till **Skapa exempeldata** för den som vill prova med ett påhittat företag.
+- **Artiklar**, **Kunder och leverantörer** och **Resurser** — när registren har innehåll. Till dess finns en länk till **Prova med exempeldata**, som visar hur du skapar ett påhittat företag att prova med (se [Exempeldata](#exempeldata)).
 - **Betalnings- och leveransvillkor** — när det finns minst ett av varje (leveransvillkoren kan förifyllas med Combiterms under Grunddata).
 - **Nummerserier** — det enda steget du bockar av själv, med **Markera som granskade** när du har kontrollerat prefix och nästa nummer.
 - **Räkenskapsår och kontoplan** — när det finns ett räkenskapsår och konton (kontoplanen kan förifyllas med BAS).
@@ -271,7 +271,19 @@ Serien **Kundnummer** (startar på 1001, utan prefix) används av kundregistret:
 
 ## Exempeldata
 
-**System → Exempeldata** skapar ett påhittat företag att prova systemet med: en tillverkare av rostfri storköksinredning. Knappen **Skapa exempeldata** lägger in
+Exempeldata är ett påhittat företag att prova systemet med: en tillverkare av rostfri storköksinredning. Den skapas på servern, inte i webbläsaren, med kommandot
+
+```bash
+sudo nav exempeldata
+```
+
+(på en Mac `nav exempeldata`, utan sudo). Är Nav installerat för hand kör du samma sak i katalogen med `docker-compose.yml`:
+
+```bash
+docker compose exec api node apps/api/dist/exempeldata.js
+```
+
+Kommandot lägger in
 
 - fem resurser (Laserskärning, Kantpressning, Svetsning, Slipning, Montering) i produktionsgrupperna Plåtverkstad och Montering,
 - tre leverantörer med leverantörskatalog och ett staffelpris, och fyra kunder — en med leveransadress och en med kontaktperson,
@@ -280,7 +292,9 @@ Serien **Kundnummer** (startar på 1001, utan prefix) används av kundregistret:
 
 Alla artiklar har standardpris, så kalkylen och marginalen ger rimliga siffror direkt. Inga ordrar skapas — lägg en kundorder på ett arbetsbord, skapa en tillverkningsorder eller kör behovsberäkningen för att prova flödena.
 
-Exempeldata kan bara skapas på en tom installation: så fort det finns artiklar, kunder, leverantörer eller resurser är knappen avstängd och sidan säger vilket register som inte är tomt. Betalningsvillkor, varugrupper och enheter som redan finns med samma kod eller samma namn återanvänds, liksom produktionsgrupper med samma kod och lagerplatser med samma namn. Exempeldatan kan inte tas bort automatiskt — vill du börja om från en tom databas installerar du om.
+Exempeldata kan bara skapas på en tom installation: så fort det finns artiklar, kunder, leverantörer eller resurser vägrar kommandot och säger vilket register som inte är tomt — ingenting ändras då. Betalningsvillkor, varugrupper och enheter som redan finns med samma kod eller samma namn återanvänds, liksom produktionsgrupper med samma kod och lagerplatser med samma namn.
+
+Exempeldatan kan inte tas bort post för post. När du har provat färdigt och vill börja på riktigt tömmer `sudo nav börja-om` hela databasen och startar Nav som en ny installation — kommandot tar en säkerhetskopia först och kräver att du skriver RADERA. Därefter skapar du den första användaren igen med engångskoden (`sudo nav kod`). Se [Kommandot nav](/hjalp/drift-utveckling#kommandot-nav).
 
 ## Integrationer
 

@@ -6960,18 +6960,6 @@ export interface IncomingEntryView {
   ignoreReason: string | null;
 }
 
-// System → Exempeldata (GET/POST /api/v1/demo-data).
-export type DemoDataBlocker = "articles" | "customers" | "suppliers" | "workCenters";
-
-export interface DemoDataStatus {
-  available: boolean;
-  blockers: DemoDataBlocker[];
-}
-
-export interface DemoDataCreated {
-  created: { articles: number; workCenters: number; customers: number; suppliers: number; stockTransactions: number };
-}
-
 // System → Kom igång (GET /api/v1/onboarding).
 export interface OnboardingStepView {
   key: string;

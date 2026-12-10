@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOnboarding, EMPTY_ONBOARDING_FACTS, type OnboardingFacts } from "../src/modules/system/service/onboarding.js";
+import { buildOnboarding, DEMO_HELP_HREF, EMPTY_ONBOARDING_FACTS, type OnboardingFacts } from "../src/modules/system/service/onboarding.js";
 
 const ALL: OnboardingFacts = {
   companyName: "Exempel AB",
@@ -64,21 +64,21 @@ describe("Kom igång — buildOnboarding", () => {
     expect(done({ ...EMPTY_ONBOARDING_FACTS, smtpHost: " " })).toEqual([]);
   });
 
-  it("offers Skapa exempeldata only on register steps that are not done", () => {
+  it("points to exempeldata only on register steps that are not done", () => {
     const linksOf = (facts: OnboardingFacts, key: string) =>
       buildOnboarding(facts).groups.flatMap((g) => g.steps).find((s) => s.key === key)!.links.map((l) => l.href);
-    expect(linksOf(EMPTY_ONBOARDING_FACTS, "articles")).toContain("/system/exempeldata");
-    expect(linksOf({ ...EMPTY_ONBOARDING_FACTS, hasArticles: true }, "articles")).not.toContain("/system/exempeldata");
-    expect(linksOf(EMPTY_ONBOARDING_FACTS, "company")).not.toContain("/system/exempeldata");
+    expect(linksOf(EMPTY_ONBOARDING_FACTS, "articles")).toContain(DEMO_HELP_HREF);
+    expect(linksOf({ ...EMPTY_ONBOARDING_FACTS, hasArticles: true }, "articles")).not.toContain(DEMO_HELP_HREF);
+    expect(linksOf(EMPTY_ONBOARDING_FACTS, "company")).not.toContain(DEMO_HELP_HREF);
   });
 
-  it("offers Skapa exempeldata only while all four registers are empty, since it refuses otherwise", () => {
+  it("points to exempeldata only while all four registers are empty, since it is refused otherwise", () => {
     const linksOf = (facts: OnboardingFacts, key: string) =>
       buildOnboarding(facts).groups.flatMap((g) => g.steps).find((s) => s.key === key)!.links.map((l) => l.href);
     for (const filledRegister of [{ hasCustomers: true }, { hasSuppliers: true }, { hasWorkCenters: true }]) {
       const facts = { ...EMPTY_ONBOARDING_FACTS, ...filledRegister };
-      expect(linksOf(facts, "articles")).not.toContain("/system/exempeldata");
+      expect(linksOf(facts, "articles")).not.toContain(DEMO_HELP_HREF);
     }
-    expect(linksOf({ ...EMPTY_ONBOARDING_FACTS, hasArticles: true }, "partners")).not.toContain("/system/exempeldata");
+    expect(linksOf({ ...EMPTY_ONBOARDING_FACTS, hasArticles: true }, "partners")).not.toContain(DEMO_HELP_HREF);
   });
 });

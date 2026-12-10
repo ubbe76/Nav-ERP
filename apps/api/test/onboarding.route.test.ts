@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, auditLog, companyInfo, stockLocations, systemSettings } from "@navet/db";
 import { buildApp } from "../src/app.js";
 import { DEMO_LOCATIONS } from "../src/modules/demo/service/demo-data.js";
+import { createDemoDataService } from "../src/modules/demo/service/demo-data.service.js";
 
 // System → Kom igång through the real app: each step is derived from the
 // data, the number-series review is the one stored flag, admin only.
@@ -64,15 +65,18 @@ describe("Kom igång — rutterna", () => {
     expect(await view()).toMatchObject({ done: 0, total: 9, complete: false });
   });
 
-  it("ticks the register steps after Skapa exempeldata, but not the terms", async () => {
-    expect((await app.inject({ method: "POST", url: "/api/v1/demo-data", headers: { cookie } })).statusCode).toBe(201);
+  // Exempeldata comes from `nav exempeldata` on the server — the service.
+  const createDemoData = () => createDemoDataService(db).create(null);
+
+  it("ticks the register steps after exempeldata, but not the terms", async () => {
+    await createDemoData();
     // The demo company has a payment term but no delivery term.
     expect(await doneKeys()).toEqual(["articles", "partners", "workCenters"]);
   });
 
   it("ticks company, terms, accounting and e-mail from their data", async () => {
     await db.update(companyInfo).set({ name: "Exempel AB", orgNumber: "556677-8899" });
-    await app.inject({ method: "POST", url: "/api/v1/demo-data", headers: { cookie } });
+    await createDemoData();
     await app.inject({ method: "POST", url: "/api/v1/delivery-terms/generate-combiterms", headers: { cookie } });
     // Through the real writers: Räkenskapsår and Förifyll BAS.
     expect((await app.inject({ method: "POST", url: "/api/v1/fiscal-years", headers: { cookie }, payload: { label: "2026", startDate: "2026-01-01", endDate: "2026-12-31" } })).statusCode).toBe(201);

@@ -550,6 +550,8 @@ ${GREEN}${BOLD}Nav är installerat — version ${NAV_REF#v}${RESET}
                  sudo nav hjälp        alla kommandon
 
   Nästa steg:
+  - Vill ni prova med ett påhittat företag först: sudo nav exempeldata
+    (och sudo nav börja-om när ni vill börja på riktigt)
   - Bokföringslagen kräver en säkerhetskopia på en annan plats än servern:
       sudo -iu $NAV_USER $NAV_DIR/scripts/offsite-backup-setup.sh
   - Nå Nav hemifrån eller på resa utan att öppna servern mot internet:

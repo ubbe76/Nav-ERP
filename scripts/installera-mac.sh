@@ -622,6 +622,9 @@ cat << EOF
                  $NAV uppdatera    ny version (säkerhetskopierar först)
                  $NAV hjälp        alla kommandon
 
+  Prova först:   $NAV exempeldata   ett påhittat företag att prova med
+                 $NAV börja-om      töm databasen när ni vill börja på riktigt
+
   Bra att veta:
   - Nav körs så länge du är inloggad på Macen och Docker Desktop är igång.
     Efter en omstart startar det när du loggar in. Ska Macen klara sig själv,

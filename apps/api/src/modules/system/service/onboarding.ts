@@ -70,8 +70,11 @@ export interface OnboardingView {
 const filled = (value: string | null) => (value ?? "").trim() !== "";
 
 // Shown on an unfinished register step while every register is empty — the
-// quick way to try the system without one's own registers.
-const DEMO_LINK: OnboardingLink = { href: "/system/exempeldata", label: "Skapa exempeldata" };
+// quick way to try the system without one's own registers. Exempeldata is
+// created on the server (`nav exempeldata`, since 2026-12-10), so the link
+// is the manual's section on how.
+export const DEMO_HELP_HREF = "/hjalp/system#exempeldata";
+const DEMO_LINK: OnboardingLink = { href: DEMO_HELP_HREF, label: "Prova med exempeldata" };
 
 interface StepDefinition {
   group: string;
@@ -168,7 +171,7 @@ const STEPS: StepDefinition[] = [
 ];
 
 export function buildOnboarding(facts: OnboardingFacts): OnboardingView {
-  // Skapa exempeldata refuses as soon as any of the four registers has data,
+  // Exempeldata is refused as soon as any of the four registers has data,
   // so the link is only offered on a completely empty installation.
   const demoAvailable = !facts.hasArticles && !facts.hasCustomers && !facts.hasSuppliers && !facts.hasWorkCenters;
   const groups: OnboardingView["groups"] = [];

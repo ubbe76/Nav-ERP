@@ -10,16 +10,13 @@ export class DemoDataNotAvailableError extends Error {
   }
 }
 
-// System → Exempeldata: creates the made-up company of demo-data.ts on an
-// installation whose article, customer, supplier and work-center registers
-// are all empty. One transaction; the advisory lock queues a double click.
+// Exempeldata (`nav exempeldata`, demo-data-cli.ts — no longer a web page
+// or route since 2026-12-10): creates the made-up company of demo-data.ts on
+// an installation whose article, customer, supplier and work-center
+// registers are all empty. One transaction; the advisory lock queues a
+// second run started at the same time.
 export function createDemoDataService(db: Db) {
   return {
-    async status() {
-      const blockers = await findDemoBlockers(db);
-      return { available: blockers.length === 0, blockers };
-    },
-
     async create(userId: string | null) {
       return db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext('demo_data'))`);

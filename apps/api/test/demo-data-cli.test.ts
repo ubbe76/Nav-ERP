@@ -1,19 +1,19 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
-import { db, articleGroups, customers, numberSeries, paymentTerms, stockCountSessions, stockLocations, stockTransactions, units, users, warehouses, deviationReasons } from "@navet/db";
+import { db, articleGroups, customers, numberSeries, paymentTerms, stockCountSessions, stockLocations, stockTransactions, units, warehouses, deviationReasons } from "@navet/db";
 import { getOrCreateFallbackLocation } from "../src/modules/stock/service/location-resolver.js";
-import bcrypt from "bcryptjs";
 import { buildApp } from "../src/app.js";
 import { DEMO_DATA, DEMO_LOCATIONS } from "../src/modules/demo/service/demo-data.js";
+import { createDemoDataService } from "../src/modules/demo/service/demo-data.service.js";
+import { DEMO_DATA_NOT_AVAILABLE_EXIT, listInProse, runDemoDataCli } from "../src/modules/demo/service/demo-data-cli.js";
+import { findDemoBlockers } from "../src/modules/demo/repository/demo-data.repository.js";
 
-// System → Exempeldata through the real app: the empty-register guard, the
-// one-transaction write and the admin-only access.
+// Exempeldata through `nav exempeldata` (src/cli/exempeldata.ts →
+// runDemoDataCli; the user 2026-12-10 moved it out of the web app): the
+// empty-register guard, the one-transaction write, the exit codes and the
+// Swedish lines the terminal shows — and no web route left.
 
 const TRUNCATE = sql`TRUNCATE articles, customers, suppliers, work_centers, production_groups, article_groups, payment_terms, deviation_reasons, audit_log, user_settings, users CASCADE`;
-const PASSWORD = "ett-tillräckligt-långt-lösenord";
-
-let app: ReturnType<typeof buildApp>;
-let cookie: string;
 
 // Warehouses and stock counts are not truncated by TRUNCATE above, so the
 // tests' own ones are removed here — before every test, so a test that failed
@@ -26,28 +26,16 @@ async function cleanLocations() {
   await db.delete(warehouses).where(inArray(warehouses.name, TEST_WAREHOUSES));
 }
 
-async function loginAdmin() {
-  await app.inject({
-    method: "POST",
-    url: "/api/v1/auth/register",
-    payload: { email: "admin@example.com", password: PASSWORD, name: "Admin", setupCode: app.setup.code.code },
-  });
-  const res = await app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { email: "admin@example.com", password: PASSWORD } });
-  cookie = res.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+// One run of `nav exempeldata`: the exit code and what it printed.
+async function run() {
+  const lines: string[] = [];
+  const code = await runDemoDataCli(createDemoDataService(db), (line) => lines.push(line));
+  return { code, lines };
 }
-
-const post = () => app.inject({ method: "POST", url: "/api/v1/demo-data", headers: { cookie } });
-const get = () => app.inject({ method: "GET", url: "/api/v1/demo-data", headers: { cookie } });
 
 beforeEach(async () => {
   await db.execute(TRUNCATE);
   await cleanLocations();
-  app = buildApp();
-  await loginAdmin();
-});
-
-afterEach(async () => {
-  await app.close();
 });
 
 afterAll(async () => {
@@ -55,14 +43,13 @@ afterAll(async () => {
   await cleanLocations();
 });
 
-describe("exempeldata — rutterna", () => {
+describe("exempeldata — nav exempeldata", () => {
   it("is available on empty registers and creates the whole company in one go", async () => {
-    expect((await get()).json()).toEqual({ available: true, blockers: [] });
+    expect(await findDemoBlockers(db)).toEqual([]);
     const [before] = await db.select().from(numberSeries).where(eq(numberSeries.key, "customer"));
 
-    const res = await post();
-    expect(res.statusCode).toBe(201);
-    expect(res.json().created).toEqual({
+    const created = await createDemoDataService(db).create(null);
+    expect(created).toEqual({
       articles: DEMO_DATA.articles.length,
       workCenters: DEMO_DATA.workCenters.length,
       customers: DEMO_DATA.customers.length,
@@ -78,7 +65,7 @@ describe("exempeldata — rutterna", () => {
     const plateRow = rows.find((r) => r.note?.includes("Exempeldata") && Number(r.quantityDelta) === plate.openingStock);
     expect(plateRow?.transactionType).toBe("inventory_adjustment");
     expect(Number(plateRow?.unitCost)).toBe(780);
-    expect((await get()).json()).toEqual({ available: false, blockers: ["articles", "customers", "suppliers", "workCenters"] });
+    expect(await findDemoBlockers(db)).toEqual(["articles", "customers", "suppliers", "workCenters"]);
 
     // Kvalitet: the Avvikelseorsaker with their flags.
     const reasons = await db.select().from(deviationReasons);
@@ -89,32 +76,49 @@ describe("exempeldata — rutterna", () => {
   it("keeps an Avvikelseorsak that already exists under the same code or name", async () => {
     await db.insert(deviationReasons).values({ code: "TRANSP", name: "Skadad i transport", appliesSupplier: true });
     await db.insert(deviationReasons).values({ code: "MF", name: "Maskinfel", appliesInternal: true });
-    expect((await post()).statusCode).toBe(201);
+    expect((await run()).code).toBe(0);
     const reasons = await db.select().from(deviationReasons);
     expect(reasons).toHaveLength(DEMO_DATA.deviationReasons.length);
     expect(reasons.find((r) => r.code === "TRANSP")!.name).toBe("Skadad i transport");
     expect(reasons.find((r) => r.name === "Maskinfel")!.code).toBe("MF");
   });
 
-  it("refuses a second run with 409 and the blockers", async () => {
-    await post();
-    const res = await post();
-    expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({ code: "demo-data-not-available", blockers: ["articles", "customers", "suppliers", "workCenters"] });
+  it("says what it created and exits 0", async () => {
+    expect(await run()).toEqual({
+      code: 0,
+      lines: [
+        `Exempeldata skapad: ${DEMO_DATA.articles.length} artiklar, ${DEMO_DATA.customers.length} kunder, ` +
+          `${DEMO_DATA.suppliers.length} leverantörer, ${DEMO_DATA.workCenters.length} resurser och ingående lagersaldon.`,
+      ],
+    });
+  });
+
+  it("refuses a second run with exit code 3 and says what is already there", async () => {
+    await run();
+    expect(await run()).toEqual({
+      code: DEMO_DATA_NOT_AVAILABLE_EXIT,
+      lines: ["Exempeldata kan bara skapas på en tom installation — det finns redan artiklar, kunder, leverantörer och resurser. Ingenting har ändrats."],
+    });
   });
 
   it("refuses an installation with a single customer and writes nothing", async () => {
     await db.insert(customers).values({ customerNumber: "K-1", name: "Befintlig kund" });
-    const res = await post();
-    expect(res.statusCode).toBe(409);
-    expect(res.json().blockers).toEqual(["customers"]);
+    const result = await run();
+    expect(result.code).toBe(DEMO_DATA_NOT_AVAILABLE_EXIT);
+    expect(result.lines[0]).toContain("det finns redan kunder.");
     expect(await db.select().from(stockTransactions)).toHaveLength(0);
+  });
+
+  it("lists the registers in prose", () => {
+    expect(listInProse(["kunder"])).toBe("kunder");
+    expect(listInProse(["kunder", "resurser"])).toBe("kunder och resurser");
+    expect(listInProse(["artiklar", "kunder", "resurser"])).toBe("artiklar, kunder och resurser");
   });
 
   it("reuses base data that already exists instead of failing on it", async () => {
     await db.insert(paymentTerms).values({ code: "30", name: "30 dagar netto" });
     await db.insert(articleGroups).values({ code: "100", name: "Råvaror" });
-    expect((await post()).statusCode).toBe(201);
+    expect((await run()).code).toBe(0);
     expect(await db.select().from(paymentTerms)).toHaveLength(1);
     expect(await db.select().from(articleGroups)).toHaveLength(DEMO_DATA.articleGroups.length);
   });
@@ -122,7 +126,7 @@ describe("exempeldata — rutterna", () => {
   it("reuses base data that has the same name under another code", async () => {
     await db.insert(paymentTerms).values({ code: "N30", name: "30 dagar netto" });
     await db.insert(articleGroups).values({ code: "110", name: "Råvaror" });
-    expect((await post()).statusCode).toBe(201);
+    expect((await run()).code).toBe(0);
     expect(await db.select().from(paymentTerms)).toHaveLength(1);
     const groups = await db.select().from(articleGroups);
     expect(groups.filter((g) => g.name === "Råvaror").map((g) => g.code)).toEqual(["110"]);
@@ -131,7 +135,7 @@ describe("exempeldata — rutterna", () => {
   it("never puts its locations under the *** fallback warehouse", async () => {
     // A fresh installation's only warehouse is the fallback one.
     await getOrCreateFallbackLocation(db);
-    expect((await post()).statusCode).toBe(201);
+    expect((await run()).code).toBe(0);
     const rows = await db
       .select({ warehouse: warehouses.name })
       .from(stockLocations)
@@ -142,7 +146,7 @@ describe("exempeldata — rutterna", () => {
 
   it("puts its locations under the first warehouse by name when there are several", async () => {
     await db.insert(warehouses).values([{ name: "A-lager 2" }, { name: "A-lager 1" }]);
-    expect((await post()).statusCode).toBe(201);
+    expect((await run()).code).toBe(0);
     const rows = await db
       .select({ warehouse: warehouses.name })
       .from(stockLocations)
@@ -156,30 +160,36 @@ describe("exempeldata — rutterna", () => {
     const [warehouse] = await db.insert(warehouses).values({ name: "Aaa-lager" }).returning({ id: warehouses.id });
     const [location] = await db.insert(stockLocations).values({ warehouseId: warehouse!.id, name: DEMO_LOCATIONS.raw }).returning({ id: stockLocations.id });
     await db.insert(stockCountSessions).values({ countNumber: "INV-DEMO", locationId: location!.id, status: "open", blocksTransactions: true });
-    const res = await post();
-    expect(res.statusCode).toBe(409);
-    expect(res.json().code).toBe("location-under-stock-count");
+    const result = await run();
+    expect(result.code).toBe(DEMO_DATA_NOT_AVAILABLE_EXIT);
+    expect(result.lines[0]).toMatch(/^Lagerplatsen .* är under inventering \(INV-DEMO\).*Exempeldata har inte skapats\.$/);
     expect(await db.select().from(stockTransactions)).toHaveLength(0);
   });
 
   it("creates the unit m when it is missing", async () => {
     await db.delete(units).where(eq(units.code, "m"));
-    expect((await post()).statusCode).toBe(201);
+    expect((await run()).code).toBe(0);
     expect(await db.select().from(units).where(eq(units.code, "m"))).toHaveLength(1);
   });
 
   it("lets exactly one of two simultaneous runs through", async () => {
-    const results = await Promise.all([post(), post()]);
-    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    const results = await Promise.all([run(), run()]);
+    expect(results.map((r) => r.code).sort()).toEqual([0, DEMO_DATA_NOT_AVAILABLE_EXIT]);
   });
 
-  it("is admin only", async () => {
-    const hash = await bcrypt.hash(PASSWORD, 4);
-    await db.insert(users).values({ email: "user@example.com", passwordHash: hash, name: "Användare", role: "user" });
-    const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { email: "user@example.com", password: PASSWORD } });
-    const userCookie = login.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
-    const res = await app.inject({ method: "POST", url: "/api/v1/demo-data", headers: { cookie: userCookie } });
-    expect(res.statusCode).toBe(403);
+  it("is no longer anything the web can call", async () => {
+    const app = buildApp();
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/register",
+      payload: { email: "admin@example.com", password: "ett-tillräckligt-långt-lösenord", name: "Admin", setupCode: app.setup.code.code },
+    });
+    const login = await app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { email: "admin@example.com", password: "ett-tillräckligt-långt-lösenord" } });
+    const cookie = login.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+    for (const method of ["GET", "POST"] as const) {
+      expect((await app.inject({ method, url: "/api/v1/demo-data", headers: { cookie } })).statusCode).toBe(404);
+    }
     expect(await db.select().from(stockTransactions)).toHaveLength(0);
+    await app.close();
   });
 });
