@@ -27,7 +27,7 @@ import { customers, deliveries } from "./sales";
 // Same local bytea helper as the other schema files (no built-in in drizzle).
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
-// Frakt (Sendify) — PLANER punkt 1. See
+// Frakt (Sendify). See
 // docs/superpowers/specs/2026-10-07-frakt-sendify-design.md.
 
 // Transportörsprodukter: upserted from every rates answer and from
