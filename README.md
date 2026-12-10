@@ -27,6 +27,19 @@ kalkyl**.
 Webbplats, funktionsöversikt och användarmanual: **[naverp.se](https://naverp.se)**.
 Prova utan att installera: [demon med ett besökskonto som bara kan läsa](https://naverp.se/kom-igang/#demo).
 
+**Installera på en egen server** (Ubuntu eller Debian, x86 eller ARM) med ett
+kommando. Skriptet installerar Docker, hämtar det färdigbyggda programmet,
+skriver inställningarna, lägger upp en säkerhetskopia varje natt och
+kommandot `nav` för uppdateringar:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera.sh | sudo bash
+```
+
+Mer om skriptet, andra system och installation för hand:
+[Driftsätta på en annan server](#driftsätta-på-en-annan-server-tex-en-vps)
+och [Kom igång på naverp.se](https://naverp.se/kom-igang/).
+
 Se [`docs/architecture.md`](docs/architecture.md) för full kravspecifikation,
 datamodell och statusflöden, och [`CLAUDE.md`](CLAUDE.md) för
 utvecklingskonventioner.
@@ -111,10 +124,12 @@ Källan till sanning för databasschemat är Drizzle-migrationerna i
 Det finns två sätt att köra projektet på, beroende på om du utvecklar eller
 bara vill driftsätta/testa det:
 
-- **Bara Docker** (t.ex. en VPS): du behöver **inte** installera Node.js
-  eller PostgreSQL på maskinen alls — allt körs i containrar, inklusive
-  databasen. Se [Driftsätta på en annan server](#driftsätta-på-en-annan-server-tex-en-vps)
-  nedan.
+- **Installera och använda** (en server, t.ex. en VPS eller en dator i ert
+  nätverk): installationsskriptet gör allt med ett kommando — se
+  [Snabbast: installationsskriptet](#snabbast-installationsskriptet-ubuntu-och-debian).
+  Du behöver **inte** installera Node.js eller PostgreSQL; allt körs i
+  containrar, inklusive databasen, och programmet hämtas färdigbyggt. Andra
+  system och installation för hand: [Driftsätta på en annan server](#driftsätta-på-en-annan-server-tex-en-vps).
 - **Lokal utveckling**: Node.js ≥ 24 på värdmaskinen + Docker (för att köra
   Postgres i en container medan `api`/`web` körs direkt med `npm run dev:*`
   för snabbare omstart/felsökning). Det är detta avsnittet nedan beskriver.
@@ -123,7 +138,7 @@ bara vill driftsätta/testa det:
 - Node.js ≥ 24
 - Docker + Docker Compose
 
-### Installation
+### Installation för utveckling
 
 ```bash
 cp .env.example .env
