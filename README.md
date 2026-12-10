@@ -584,7 +584,7 @@ för detaljer, återställning och krav på förvaringsort.
 
 ## Status
 
-**Version 0.8.41 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
+**Version 0.8.42 — inte redo för produktion**, se varningen överst. En tidig version (0.x) är till för den som vill prova systemet och ge återkoppling. Funktionerna nedan är
 byggda och testade, men systemet har ännu inte använts i skarp drift.
 
 Backend (Fas 1–5 enligt byggordningen) är klart, testat och kör: Article/BOM,
@@ -736,6 +736,10 @@ Alla register och strukturer är fullt redigerbara i efterhand:
 - **Tillverkning** — resurser (maskiner/personal med timkostnad) och
   **alternativa resurser** per operation (beläggningen och
   Leveranstidskontrollen föreslår ett alternativ när ordinarie är full),
+  **resursens operationer** — alla artiklars operationer på en resurs, där
+  **Byt resurs** flyttar valda operationer till en annan resurs, också på
+  öppna tillverkningsordrar —, en **rapporteringslogg** med alla
+  tillverkningsordrars rapporteringar att filtrera och exportera,
   tillverkningsorder med fullt statusflöde (planerad → frisläppt → pågår →
   klar → stängd), **strukturkomponenter kopplade till operationer** som
   dras automatiskt från lagret när operationen avrapporteras — för
