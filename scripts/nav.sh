@@ -1,25 +1,69 @@
 #!/usr/bin/env bash
 # Nav|ERP — the `nav` command for an installation made by
-# scripts/installera.sh (linked as /usr/local/bin/nav). Everyday tasks
-# without Docker knowledge: status, update, backup, logs, start/stop.
+# scripts/installera.sh (a Linux server) or scripts/installera-mac.sh (a
+# Mac), linked as /usr/local/bin/nav. Everyday tasks without Docker
+# knowledge: status, update, backup, logs, start/stop.
 #
 #   sudo nav status | uppdatera [version] | säkerhetskopia | loggar [tjänst]
 #   sudo nav starta | stoppa | omstart | kod | adress | version | hjälp
 #
-# Runs as the service account that owns the checkout (naverp): started by
-# root or with sudo it switches to it, so files and the docker group are
-# always the service account's.
+# (On a Mac without sudo: Nav belongs to the logged-in user there.)
+#
+# Runs as the account that owns the installation (naverp on Linux): started
+# by root or with sudo it switches to it, so files and the docker group are
+# always the owner's.
+#
+# Written for bash 3.2 and the BSD tools as well as GNU (a Mac): no sed -i,
+# stat, readlink -f, getent or sort -V outside the Linux-only paths, no
+# associative arrays or ${x,,} — install-script.test.ts checks.
+#
+# A Linux installation is a git checkout at a tag; a Mac installation is a
+# release archive (a Mac without Xcode's tools has no git), updated by
+# unpacking the new version next to it. Environment (tests): NAV_IMAGE_TAG
+# overrides the image version, NAV_ARCHIVE_URL the archive ({ref} = the
+# version) and NAV_RELEASES_API the latest-release lookup.
 set -euo pipefail
 
-SCRIPT=$(readlink -f "${BASH_SOURCE[0]}")
-NAV_DIR=$(cd "$(dirname "$SCRIPT")/.." && pwd)
-NAV_USER=$(stat -c %U "$NAV_DIR")
+# The script's own path through the `nav` link.
+resolve() {
+  local path=$1 dir
+  while [ -L "$path" ]; do
+    dir=$(cd "$(dirname "$path")" && pwd -P)
+    path=$(readlink "$path")
+    case "$path" in /*) ;; *) path=$dir/$path ;; esac
+  done
+  echo "$(cd "$(dirname "$path")" && pwd -P)/$(basename "$path")"
+}
+SCRIPT=$(resolve "${BASH_SOURCE[0]}")
+NAV_DIR=$(cd "$(dirname "$SCRIPT")/.." && pwd -P)
+# The owner of the installation (ls rather than stat, which differs).
+NAV_USER=$(ls -ld "$NAV_DIR" | awk '{ print $3 }')
+
+IS_MAC=0
+[ "$(uname -s)" = Darwin ] && IS_MAC=1
+if [ "$IS_MAC" = 1 ]; then
+  # Docker Desktop's command line, also when its link in /usr/local/bin is
+  # missing.
+  PATH="$PATH:/usr/local/bin:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin"
+  NAV_CMD="nav"
+  WHERE="den här datorn"
+else
+  NAV_CMD="sudo nav"
+  WHERE="den här servern"
+fi
 
 if [ "$(id -un)" != "$NAV_USER" ]; then
   if [ "$(id -u)" = 0 ]; then
-    exec runuser -u "$NAV_USER" -- env HOME="$(getent passwd "$NAV_USER" | cut -d: -f6)" "$SCRIPT" "$@"
+    if command -v runuser > /dev/null 2>&1; then
+      exec runuser -u "$NAV_USER" -- env HOME="$(getent passwd "$NAV_USER" | cut -d: -f6)" "$SCRIPT" "$@"
+    fi
+    exec sudo -u "$NAV_USER" -H "$SCRIPT" "$@"
   fi
-  echo "Kör kommandot med sudo (sudo nav $*) eller som $NAV_USER." >&2
+  if [ "$IS_MAC" = 1 ]; then
+    echo "Nav är installerat för kontot $NAV_USER — kör kommandot när du är inloggad som $NAV_USER." >&2
+  else
+    echo "Kör kommandot med sudo (sudo nav $*) eller som $NAV_USER." >&2
+  fi
   exit 1
 fi
 cd "$NAV_DIR"
@@ -38,10 +82,47 @@ die() {
 
 env_value() { sed -n "s/^$1=//p" .env | head -1; }
 
+# KEY=value in .env in place (or appended). Written back into the same file,
+# so it keeps its owner and mode 600 — no sed -i, which differs between GNU
+# and BSD.
+set_env_value() {
+  local key=$1 value=$2
+  if grep -q "^$key=" .env; then
+    (umask 077 && awk -v key="$key" -v value="$value" 'BEGIN { FS = OFS = "=" } $1 == key { print key "=" value; next } { print }' .env > .env.ny)
+    cat .env.ny > .env
+    rm -f .env.ny
+  else
+    printf '%s=%s\n' "$key" "$value" >> .env
+  fi
+}
+
 current_version() {
   local tag
   tag=$(env_value NAV_VERSION)
-  echo "${tag:-$(git describe --tags --always 2> /dev/null || echo okänd)}"
+  # git only in a checkout: on a Mac without Xcode's tools the git command
+  # opens an installation dialog.
+  if [ -z "$tag" ] && [ -d .git ]; then
+    tag=$(git describe --tags --always 2> /dev/null || true)
+  fi
+  echo "${tag:-okänd}"
+}
+
+# Docker Desktop on a Mac is an app: after a restart it runs only when its
+# login item has started it, and it can be quit. The commands that need
+# Docker start it.
+need_docker() {
+  docker info > /dev/null 2>&1 && return 0
+  if [ "$IS_MAC" = 1 ]; then
+    echo "Startar Docker Desktop…"
+    open -g -a Docker 2> /dev/null || die "Hittar inte Docker Desktop. Installera det igen från https://www.docker.com/products/docker-desktop/"
+    local _
+    for _ in $(seq 1 60); do
+      docker info > /dev/null 2>&1 && return 0
+      sleep 3
+    done
+    die "Docker Desktop svarar inte. Öppna Docker i Program och försök igen."
+  fi
+  die "Docker svarar inte (docker info). Starta det med: sudo systemctl start docker"
 }
 
 wait_healthy() {
@@ -64,40 +145,87 @@ images_present() {
 
 latest_release() {
   local tags latest
-  tags=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##')
-  latest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -1 || true)
-  echo "${latest:-$(sort -V <<< "$tags" | tail -1)}"
+  if [ -d .git ]; then
+    tags=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##')
+    latest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -1 || true)
+    echo "${latest:-$(sort -V <<< "$tags" | tail -1)}"
+  else
+    # A release archive (a Mac): GitHub's latest release.
+    curl -fsSL "${NAV_RELEASES_API:-https://api.github.com/repos/ubbe76/Nav-ERP/releases/latest}" 2> /dev/null |
+      sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -1 || true
+  fi
 }
 
 cmd_status() {
   printf '%sNav|ERP%s version %s\n' "$BOLD" "$RESET" "$(current_version)"
   printf 'Adress:  %s\n' "$(env_value WEB_ORIGIN)"
   printf 'Katalog: %s\n\n' "$NAV_DIR"
+  need_docker
   docker compose ps --format 'table {{.Service}}\t{{.Status}}'
   echo
-  if wait_healthy_once; then ok "Nav svarar"; else warn "Nav svarar inte just nu — se: sudo nav loggar"; fi
+  if wait_healthy_once; then ok "Nav svarar"; else warn "Nav svarar inte just nu — se: $NAV_CMD loggar"; fi
   local last
   last=$(ls -1t "$HOME"/backups/nav-erp/erp-*.sql.gz 2> /dev/null | head -1 || true)
   if [ -n "$last" ]; then
     ok "Senaste säkerhetskopia: $(basename "$last") ($(du -h "$last" | cut -f1))"
   else
-    warn "Ingen säkerhetskopia än — ta en med: sudo nav säkerhetskopia"
+    warn "Ingen säkerhetskopia än — ta en med: $NAV_CMD säkerhetskopia"
   fi
 }
 
 wait_healthy_once() { [ "$(docker compose ps --format '{{.Health}}' web 2> /dev/null)" = healthy ]; }
 
+# Linux: the git checkout moves to the tag.
+update_checkout() {
+  local target=$1
+  git fetch --quiet --depth 1 origin "refs/tags/$target:refs/tags/$target" || die "Hittar inte version $target."
+  # A version before the installer has no nav command to come back with.
+  git cat-file -e "$target:scripts/nav.sh" 2> /dev/null ||
+    die "Version ${target#v} är äldre än installationsskriptet — nav kan inte gå tillbaka dit."
+  git checkout --quiet "$target"
+}
+
+# A release archive (a Mac): the new version is unpacked next to this one
+# and takes its place; .env moves over, and the previous version stays as
+# <katalog>.forra until the next update. The directory keeps its name, so
+# Docker Compose's project (and its database volume) stays the same.
+update_archive() {
+  local target=$1 url new=$NAV_DIR.ny old=$NAV_DIR.forra
+  # A separate default: "{ref}" inside ${…:-…} would close the expansion.
+  local default_url='https://github.com/ubbe76/Nav-ERP/archive/{ref}.tar.gz'
+  url=${NAV_ARCHIVE_URL:-$default_url}
+  url=$(printf '%s' "$url" | sed "s#{ref}#$target#g")
+  rm -rf "$new"
+  mkdir -p "$new"
+  if ! curl -fsSL "$url" | tar -xzf - -C "$new" --strip-components 1; then
+    rm -rf "$new"
+    die "Hittar inte version $target."
+  fi
+  # A version before the Mac installer has no nav command for a Mac.
+  if [ ! -f "$new/scripts/installera-mac.sh" ]; then
+    rm -rf "$new"
+    die "Version ${target#v} är äldre än Mac-installationen — nav kan inte gå dit."
+  fi
+  (umask 077 && cp .env "$new/.env")
+  rm -rf "$old"
+  mv "$NAV_DIR" "$old"
+  mv "$new" "$NAV_DIR"
+  # This shell stood in the directory that moved.
+  cd "$NAV_DIR"
+}
+
 cmd_uppdatera() {
   local target=${1:-} current
+  need_docker
   current=$(current_version)
   [ -n "$target" ] || target=$(latest_release)
-  [ -n "$target" ] || die "Hittar ingen version att uppdatera till — har servern kontakt med internet?"
-  [[ "$target" == v* ]] || target="v$target"
+  [ -n "$target" ] || die "Hittar ingen version att uppdatera till — har datorn kontakt med internet?"
+  case "$target" in v*) ;; *) target="v$target" ;; esac
   if [ "${target#v}" = "$current" ]; then
     ok "Nav har redan version ${target#v} — inget att uppdatera."
     return 0
   fi
-  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  if [ -d .git ] && [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     git status --short --untracked-files=no
     die "Filerna ovan är ändrade i $NAV_DIR — uppdateringen skulle skriva över dem. Ta bort ändringarna (git checkout -- <fil>) och försök igen."
   fi
@@ -107,27 +235,23 @@ cmd_uppdatera() {
   echo "Säkerhetskopierar databasen först…"
   "$NAV_DIR/scripts/backup-db.sh" || die "Säkerhetskopian misslyckades — ingenting är uppdaterat."
 
-  git fetch --quiet --depth 1 origin "refs/tags/$target:refs/tags/$target" || die "Hittar inte version $target."
-  # A version before the installer has no nav command to come back with.
-  git cat-file -e "$target:scripts/nav.sh" 2> /dev/null ||
-    die "Version ${target#v} är äldre än installationsskriptet — nav kan inte gå tillbaka dit."
-  git checkout --quiet "$target"
+  if [ -d .git ]; then
+    update_checkout "$target"
+  else
+    update_archive "$target"
+  fi
   # A key that a new version's .env.example has and this .env lacks is
   # added empty (its default) — never overwriting an existing value.
   local key
   while IFS= read -r key; do
     grep -q "^$key=" .env || printf '%s=\n' "$key" >> .env
   done < <(sed -n 's/^\([A-Z_][A-Z0-9_]*\)=.*/\1/p' .env.example)
-  if grep -q '^NAV_VERSION=' .env; then
-    sed -i "s/^NAV_VERSION=.*/NAV_VERSION=${target#v}/" .env
-  else
-    printf 'NAV_VERSION=%s\n' "${target#v}" >> .env
-  fi
+  set_env_value NAV_VERSION "${NAV_IMAGE_TAG:-${target#v}}"
 
   echo "Hämtar version ${target#v}…"
   docker compose pull --quiet postgres api web || true
   if ! images_present; then
-    warn "Det finns inga färdigbyggda images för $target — bygger på servern (10–15 minuter)."
+    warn "Det finns inga färdigbyggda images för $target — bygger här i stället (10–15 minuter)."
     docker compose build api
     docker compose build web
   fi
@@ -136,19 +260,21 @@ cmd_uppdatera() {
   if wait_healthy; then
     ok "Nav är uppdaterat till version ${target#v}."
   else
-    die "Nav svarar inte efter uppdateringen. Se: sudo nav loggar api — säkerhetskopian före uppdateringen ligger i $HOME/backups/nav-erp."
+    die "Nav svarar inte efter uppdateringen. Se: $NAV_CMD loggar api — säkerhetskopian före uppdateringen ligger i $HOME/backups/nav-erp."
   fi
   # Old images and build cache take room; the running ones are kept.
   docker image prune -f > /dev/null 2>&1 || true
 }
 
 cmd_sakerhetskopia() {
+  need_docker
   "$NAV_DIR/scripts/backup-db.sh"
   ok "Säkerhetskopian ligger i $HOME/backups/nav-erp"
 }
 
 cmd_loggar() {
   local service=${1:-}
+  need_docker
   echo "Visar loggarna — avsluta med Ctrl+C."
   if [ -n "$service" ]; then
     docker compose logs --tail 100 -f "$service"
@@ -164,25 +290,26 @@ cmd_kod() {
     echo "Engångskoden för den första användaren: $code"
     echo "(Den behövs bara på $(env_value WEB_ORIGIN)/register så länge ingen användare finns.)"
   else
+    need_docker
     docker compose logs api | grep -i "engångskod" | tail -1 || echo "Ingen engångskod hittades."
   fi
 }
 
 cmd_hjalp() {
   cat << EOF
-${BOLD}nav${RESET} — sköt Nav|ERP på den här servern (kör med sudo)
+${BOLD}nav${RESET} — sköt Nav|ERP på $WHERE
 
-  sudo nav status              läget: version, adress, tjänsterna, senaste säkerhetskopia
-  sudo nav uppdatera           uppdatera till senaste versionen (säkerhetskopierar först)
-  sudo nav uppdatera 0.8.42    uppdatera (eller gå tillbaka) till en viss version
-  sudo nav säkerhetskopia      ta en säkerhetskopia av databasen nu
-  sudo nav loggar [api|web]    visa loggarna (Ctrl+C avslutar)
-  sudo nav starta              starta Nav
-  sudo nav stoppa              stoppa Nav (datan finns kvar)
-  sudo nav omstart             starta om Nav
-  sudo nav kod                 engångskoden för den första användaren
-  sudo nav adress              adressen Nav öppnas på
-  sudo nav version             versionen som körs
+  $NAV_CMD status              läget: version, adress, tjänsterna, senaste säkerhetskopia
+  $NAV_CMD uppdatera           uppdatera till senaste versionen (säkerhetskopierar först)
+  $NAV_CMD uppdatera 0.8.43    uppdatera (eller gå tillbaka) till en viss version
+  $NAV_CMD säkerhetskopia      ta en säkerhetskopia av databasen nu
+  $NAV_CMD loggar [api|web]    visa loggarna (Ctrl+C avslutar)
+  $NAV_CMD starta              starta Nav
+  $NAV_CMD stoppa              stoppa Nav (datan finns kvar)
+  $NAV_CMD omstart             starta om Nav
+  $NAV_CMD kod                 engångskoden för den första användaren
+  $NAV_CMD adress              adressen Nav öppnas på
+  $NAV_CMD version             versionen som körs
 
 Programmet ligger i $NAV_DIR och ägs av kontot $NAV_USER.
 Manualen: Hjälp i Nav. Fler versioner: https://naverp.se/versioner/
@@ -194,9 +321,9 @@ case "${1:-hjälp}" in
   uppdatera | update) shift; cmd_uppdatera "${1:-}" ;;
   säkerhetskopia | sakerhetskopia | backup) cmd_sakerhetskopia ;;
   loggar | logs) shift; cmd_loggar "${1:-}" ;;
-  starta | start) docker compose up -d --no-build && ok "Nav startar — se läget med: sudo nav status" ;;
-  stoppa | stop) docker compose stop && ok "Nav är stoppat. Starta igen med: sudo nav starta" ;;
-  omstart | restart) docker compose restart && ok "Nav startar om" ;;
+  starta | start) need_docker; docker compose up -d --no-build && ok "Nav startar — se läget med: $NAV_CMD status" ;;
+  stoppa | stop) need_docker; docker compose stop && ok "Nav är stoppat. Starta igen med: $NAV_CMD starta" ;;
+  omstart | restart) need_docker; docker compose restart && ok "Nav startar om" ;;
   kod) cmd_kod ;;
   adress) env_value WEB_ORIGIN ;;
   version) current_version ;;

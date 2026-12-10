@@ -7,6 +7,8 @@
 #
 # Install with cron, e.g. nightly at 02:30:
 #   30 2 * * * /path/to/Nav-ERP/scripts/backup-db.sh >> "$HOME/backups/nav-erp/backup.log" 2>&1
+# (scripts/installera.sh does; on a Mac scripts/installera-mac.sh runs it
+# from launchd instead.) Portable to macOS: bash 3.2, BSD date and find.
 #
 # Restore a dump into the running container:
 #   gunzip -c erp-2026-07-20.sql.gz | docker compose exec -T postgres psql -U erp -d erp
@@ -33,22 +35,33 @@ else
 fi
 
 timestamp="$(date +%F_%H%M)"
+# The time in the log, in a format BSD date (macOS) also has.
+now() { date '+%Y-%m-%dT%H:%M:%S%z'; }
 target="${BACKUP_DIR}/${DB_NAME}-${timestamp}.sql.gz"
 
 mkdir -p "$BACKUP_DIR"
 
-# `sg docker` because cron shells don't pick up the docker group membership.
+# `sg docker` because cron shells don't pick up the docker group membership
+# (Linux). A Mac has no sg — Docker Desktop's socket is the user's own.
+dump() {
+  if command -v sg > /dev/null 2>&1; then
+    sg docker -c "${DUMP_CMD}"
+  else
+    bash -c "${DUMP_CMD}"
+  fi
+}
+
 # Write to a .part file first so a crashed run never leaves a truncated dump
 # that looks like a valid backup.
-if ! sg docker -c "${DUMP_CMD}" | gzip > "${target}.part"; then
-  echo "$(date -Is) FEL: pg_dump misslyckades — ingen backup skriven"
+if ! dump | gzip > "${target}.part"; then
+  echo "$(now) FEL: pg_dump misslyckades — ingen backup skriven"
   rm -f "${target}.part"
   exit 1
 fi
 
 mv "${target}.part" "$target"
-echo "$(date -Is) OK: $target ($(du -h "$target" | cut -f1))"
+echo "$(now) OK: $target ($(du -h "$target" | cut -f1))"
 
 # Prune old dumps.
 find "$BACKUP_DIR" -name "${DB_NAME}-*.sql.gz" -type f -mtime "+${RETENTION_DAYS}" -print -delete |
-  while read -r old; do echo "$(date -Is) rensade $old"; done
+  while read -r old; do echo "$(now) rensade $old"; done

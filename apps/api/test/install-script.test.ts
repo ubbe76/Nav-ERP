@@ -8,14 +8,29 @@ import { describe, expect, it } from "vitest";
 // install Nav with one command. The scripts were run end to end on a clean
 // Ubuntu 24.04 and Debian 12 (systemd containers, see
 // .claude/rules/system.md); this guards what ties them together.
+//
+// The Mac installer (scripts/installera-mac.sh, the user 2026-12-10) runs on
+// the Mac's own bash 3.2 and BSD tools, and so do nav.sh and backup-db.sh
+// there — the portability guard below keeps GNU-only and bash 4 constructs
+// out of them. It was run end to end in a bash 3.2 container with Mac
+// command stubs (.claude/rules/system.md).
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const installer = read("scripts/installera.sh");
+const macInstaller = read("scripts/installera-mac.sh");
 const nav = read("scripts/nav.sh");
+const backup = read("scripts/backup-db.sh");
 const compose = read("docker-compose.yml");
 const workflow = read(".github/workflows/images.yml");
 const envExample = read(".env.example");
+
+// A function's body, from "name() {" to its closing brace at column 0.
+const body = (script: string, name: string) => {
+  const start = script.indexOf(`${name}() {`);
+  expect(start, name).toBeGreaterThanOrEqual(0);
+  return script.slice(start, script.indexOf("\n}\n", start));
+};
 
 describe("installationsskriptet", () => {
   it("names the images the workflow publishes, at the version in .env", () => {
@@ -38,27 +53,57 @@ describe("installationsskriptet", () => {
     expect(api).toMatch(/healthcheck:[\s\S]*start_period: 10m/);
   });
 
-  it("writes only keys .env.example documents", () => {
-    const written = [...installer.matchAll(/^set_env ([A-Z_]+) /gm)].map((m) => m[1]!);
+  it("writes only keys .env.example documents — the same on Linux and the Mac", () => {
+    const keys = (script: string) => [...script.matchAll(/^set_env ([A-Z_]+) /gm)].map((m) => m[1]!);
+    const written = keys(installer);
     expect(written).toEqual(
-      expect.arrayContaining(["POSTGRES_PASSWORD", "JWT_SECRET", "SECRETS_KEY", "SETUP_CODE", "WEB_ORIGIN", "COOKIE_SECURE", "WEB_PORT", "NAV_VERSION"])
+      expect.arrayContaining([
+        "POSTGRES_PASSWORD",
+        "JWT_SECRET",
+        "SECRETS_KEY",
+        "SETUP_CODE",
+        "WEB_ORIGIN",
+        "COOKIE_SECURE",
+        "WEB_PORT",
+        "API_PORT",
+        "POSTGRES_PORT",
+        "NAV_VERSION",
+      ])
     );
+    expect(new Set(keys(macInstaller))).toEqual(new Set(written));
     for (const key of written) expect(envExample).toMatch(new RegExp(`^${key}=`, "m"));
   });
 
-  it("never touches an existing installation's .env", () => {
-    const check = installer.indexOf('if [ -f "$NAV_DIR/.env" ]; then');
-    const copy = installer.indexOf('cp "$NAV_DIR/.env.example" "$NAV_DIR/.env"');
-    expect(check).toBeGreaterThan(0);
-    expect(copy).toBeGreaterThan(check);
-    expect(installer.slice(check, installer.indexOf("fi", check))).toContain("exit 0");
+  it("publishes the database and the API on the loopback at the ports .env names", () => {
+    // Another PostgreSQL (Homebrew on a Mac) on 5432 would stop the start —
+    // the installers pick free ports and write them.
+    expect(compose).toContain('"127.0.0.1:${POSTGRES_PORT:-5432}:5432"');
+    expect(compose).toContain('"127.0.0.1:${API_PORT:-4000}:4000"');
+    for (const script of [installer, macInstaller]) {
+      expect(script).toContain("POSTGRES_PORT=$(free_port 5432)");
+      expect(script).toContain("API_PORT=$(free_port 4000)");
+    }
   });
 
-  it("asks on the terminal, not on stdin (curl … | sudo bash), and gives commands no input", () => {
-    const reads = installer.split("\n").filter((line) => /\bread\b/.test(line) && !line.trim().startsWith("#"));
+  it.each([
+    ["installera.sh", installer],
+    ["installera-mac.sh", macInstaller],
+  ])("%s never touches an existing installation's .env", (_name, script) => {
+    const check = script.indexOf('if [ -f "$NAV_DIR/.env" ]; then');
+    const copy = script.indexOf('cp "$NAV_DIR/.env.example" "$NAV_DIR/.env"');
+    expect(check).toBeGreaterThan(0);
+    expect(copy).toBeGreaterThan(check);
+    expect(script.slice(check, script.indexOf("\nfi\n", check))).toContain("exit 0");
+  });
+
+  it.each([
+    ["installera.sh", installer],
+    ["installera-mac.sh", macInstaller],
+  ])("%s asks on the terminal, not on stdin (curl … | bash), and gives commands no input", (_name, script) => {
+    const reads = script.split("\n").filter((line) => /\bread\b/.test(line) && !line.trim().startsWith("#"));
     expect(reads.length).toBeGreaterThan(0);
     for (const line of reads) expect(line).toContain("< /dev/tty");
-    expect(installer).toContain('if ! "$@" < /dev/null >> "$LOG" 2>&1; then');
+    expect(script).toContain('if ! "$@" < /dev/null >> "$LOG" 2>&1; then');
   });
 
   it("reads os-release in a subshell — it defines VERSION", () => {
@@ -67,13 +112,13 @@ describe("installationsskriptet", () => {
   });
 
   it("checks for the images rather than trusting docker compose pull", () => {
-    for (const script of [installer, nav]) {
+    for (const script of [installer, macInstaller, nav]) {
       expect(script).toContain("docker compose config --images api web");
       expect(script).toContain("up -d --no-build");
     }
   });
 
-  it.each(["scripts/installera.sh", "scripts/nav.sh"])("%s is executable bash that parses", (path) => {
+  it.each(["scripts/installera.sh", "scripts/installera-mac.sh", "scripts/nav.sh"])("%s is executable bash that parses", (path) => {
     const text = read(path);
     expect(text.startsWith("#!/usr/bin/env bash\n")).toBe(true);
     expect(text).toContain("set -euo pipefail");
@@ -83,10 +128,100 @@ describe("installationsskriptet", () => {
   });
 
   it("nav answers every command its help names", () => {
-    const help = nav.slice(nav.indexOf("cmd_hjalp() {"), nav.indexOf("\n}\n", nav.indexOf("cmd_hjalp() {")));
-    const commands = [...help.matchAll(/sudo nav ([a-zäö]+)/g)].map((m) => m[1]!);
+    const help = body(nav, "cmd_hjalp");
+    const commands = [...help.matchAll(/\$NAV_CMD ([a-zäö]+)/g)].map((m) => m[1]!);
     expect(new Set(commands)).toEqual(new Set(["status", "uppdatera", "säkerhetskopia", "loggar", "starta", "stoppa", "omstart", "kod", "adress", "version"]));
     const dispatch = nav.slice(nav.lastIndexOf('case "${1:-hjälp}" in'));
     for (const command of commands) expect(dispatch).toMatch(new RegExp(`(^|\\n)\\s+(\\S+ \\| )*${command}( \\||\\))`));
+  });
+});
+
+describe("installationen på Mac", () => {
+  // The scripts a Mac runs: its own bash 3.2 and BSD userland. Comment lines
+  // are skipped; nav.sh's Linux-only lines are allowed below.
+  const code = (script: string) =>
+    script
+      .split("\n")
+      .map((line, index) => ({ line, number: index + 1 }))
+      .filter(({ line }) => !line.trim().startsWith("#"));
+  const FORBIDDEN: Array<[RegExp, string]> = [
+    [/declare -A|local -A|typeset -A/, "associative array (bash 4)"],
+    [/\$\{[A-Za-z_][A-Za-z0-9_]*(,,|\^\^|,|\^)\}/, "case modification ${x,,} (bash 4)"],
+    [/\b(mapfile|readarray|coproc)\b/, "bash 4 builtin"],
+    [/\|&/, "|& (bash 4)"],
+    [/;;&|;&\s*$/, "case fall-through (bash 4)"],
+    [/\blocal -n\b|declare -n/, "nameref (bash 4.3)"],
+    [/\bsed -i\b/, "sed -i (GNU and BSD differ)"],
+    [/\bstat -c\b/, "stat -c (GNU)"],
+    [/\bdate -I/, "date -I (GNU)"],
+    [/\breadlink -f\b/, "readlink -f (GNU, old macOS)"],
+    [/\bsort -V\b/, "sort -V"],
+    [/\b(getent|runuser|useradd|apt-get|systemctl)\b/, "Linux only"],
+  ];
+  // nav.sh's Linux-only lines: switching to the owner with runuser (behind
+  // its check), the git checkout's release lookup and Linux's advice when
+  // Docker does not answer.
+  const LINUX_ONLY_IN_NAV = [/^\s+if command -v runuser > \/dev\/null 2>&1; then$/, /^\s+exec runuser /, /sort -V/, /Starta det med: sudo systemctl start docker"$/];
+
+  it.each([
+    ["scripts/installera-mac.sh", macInstaller],
+    ["scripts/nav.sh", nav],
+    ["scripts/backup-db.sh", backup],
+  ])("%s uses only what macOS's bash 3.2 and BSD tools have", (path, script) => {
+    const found: string[] = [];
+    for (const { line, number } of code(script)) {
+      if (path === "scripts/nav.sh" && LINUX_ONLY_IN_NAV.some((allowed) => allowed.test(line))) continue;
+      for (const [pattern, what] of FORBIDDEN) if (pattern.test(line)) found.push(`${path}:${number} ${what}: ${line.trim()}`);
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("keeps nav.sh's Linux-only lines behind their checks", () => {
+    expect(nav).toMatch(/if command -v runuser > \/dev\/null 2>&1; then\n\s+exec runuser /);
+    const latest = body(nav, "latest_release");
+    expect(latest.indexOf("if [ -d .git ]; then")).toBeGreaterThanOrEqual(0);
+    expect(latest.indexOf("if [ -d .git ]; then")).toBeLessThan(latest.indexOf("sort -V"));
+    expect(latest.indexOf("sort -V")).toBeLessThan(latest.indexOf("else"));
+  });
+
+  it("never runs git on a Mac — without Xcode's tools the git command opens an installation dialog", () => {
+    const gitLines = (script: string) => code(script).filter(({ line }) => /(^|[\s;&|(])git\s/.test(line));
+    expect(gitLines(macInstaller)).toEqual([]);
+    // nav.sh: git only in the checkout's function and behind [ -d .git ].
+    const checkout = body(nav, "update_checkout");
+    const latest = body(nav, "latest_release");
+    const gitPart = latest.slice(latest.indexOf("if [ -d .git ]; then"), latest.indexOf("else"));
+    const lines = nav.split("\n");
+    for (const { line, number } of gitLines(nav)) {
+      // The line itself or one of the two before it tests [ -d .git ].
+      const behindCheck = lines.slice(Math.max(0, number - 3), number).some((near) => near.includes("-d .git"));
+      expect(checkout.includes(line) || gitPart.includes(line) || behindCheck, line).toBe(true);
+    }
+    expect(nav).toMatch(/if \[ -d \.git \]; then\n\s+update_checkout "\$target"\n\s+else\n\s+update_archive "\$target"/);
+    expect(nav).toMatch(/if \[ -z "\$tag" \] && \[ -d \.git \]; then\n\s+tag=\$\(git describe/);
+  });
+
+  it("updates only to a version that has the Mac installer, keeping the directory's name", () => {
+    expect(macInstaller).toContain('[ -f "$NAV_DIR/scripts/installera-mac.sh" ] ||');
+    expect(body(nav, "update_archive")).toContain('if [ ! -f "$new/scripts/installera-mac.sh" ]; then');
+    // The compose project — and its database volume — follow the
+    // directory's name; the shell must leave the directory that moved.
+    expect(nav).toContain('mv "$NAV_DIR" "$old"\n  mv "$new" "$NAV_DIR"\n  # This shell stood in the directory that moved.\n  cd "$NAV_DIR"');
+  });
+
+  it("starts Docker Desktop at login and backs up nightly with launchd, Docker on its PATH", () => {
+    expect(macInstaller).toContain("<string>/usr/bin/open</string>");
+    expect(macInstaller).toContain("<string>$NAV_DIR/scripts/backup-db.sh</string>");
+    expect(macInstaller).toMatch(/<key>PATH<\/key>\n\s+<string>\/usr\/local\/bin:\$HOME\/\.docker\/bin:/);
+    expect(macInstaller).toMatch(/<key>Hour<\/key>\n\s+<integer>2<\/integer>\n\s+<key>Minute<\/key>\n\s+<integer>30<\/integer>/);
+    // A Mac has no sg; Docker Desktop's socket is the user's own.
+    expect(backup).toContain("if command -v sg > /dev/null 2>&1; then");
+  });
+
+  it("refuses root and accepts Docker's terms only with the user's own yes", () => {
+    expect(macInstaller).toMatch(/\[ "\$\(id -u\)" != 0 \] \|\| \{/);
+    const install = macInstaller.slice(macInstaller.indexOf('step "Docker Desktop"'), macInstaller.indexOf("--accept-license"));
+    expect(install).toContain("have_tty || die");
+    expect(install).toContain('confirm "Godkänner du villkoren och vill installera Docker Desktop nu?" ja ||');
   });
 });

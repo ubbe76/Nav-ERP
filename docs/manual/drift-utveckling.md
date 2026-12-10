@@ -42,9 +42,37 @@ Nav installeras för det lokala nätverket, över vanlig HTTP. Skriptet öppnar 
 
 Skriptet går att köra igen: finns Nav redan installerat ändras ingenting, och skriptet hänvisar till `sudo nav uppdatera`. Allt som händer skrivs i `/var/log/nav-installera.log`. Andra system och en installation för hand beskrivs i README:n under *Driftsätta på en annan server*.
 
+Databasen och API:t lyssnar bara på serverns egen adress, normalt på port 5432 och 4000. Är någon av dem upptagen, till exempel av en annan PostgreSQL, väljer skriptet nästa lediga och skriver den i `.env` (`POSTGRES_PORT`, `API_PORT`).
+
+## Installera på en Mac
+
+På en Mac med Apple-processor eller Intel installeras Nav med ett kommando i **Terminal**. Kör det som det konto Nav ska höra till, utan `sudo`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-mac.sh | bash
+```
+
+Nav körs i **Docker Desktop**. Saknas det erbjuder skriptet att hämta och installera det från docker.com. Docker Desktop är gratis för privatpersoner, utbildning och företag med färre än 250 anställda och under 10 miljoner USD i årsomsättning; svarar du ja godkänner du Dockers villkor, och installationen frågar efter lösenordet till ditt konto på Macen. Startar Docker Desktop med ett välkomstfönster kan du hoppa över inloggningen — Nav behöver inget Docker-konto.
+
+Skriptet gör sedan samma sak som på en server: kontrollerar Macen och portarna, hämtar den senaste versionen till `~/Nav-ERP` (en annan mapp med `--katalog`), skriver `.env`, hämtar det färdigbyggda programmet och startar Nav. Därefter:
+
+- **Start vid inloggning:** Docker Desktop, och med det Nav, startar när du loggar in på Macen.
+- **Säkerhetskopia:** databasen säkerhetskopieras varje natt kl. 02.30 till `~/backups/nav-erp`. Sov Macen då görs kopian när den vaknar.
+- **Vaken på ström:** skriptet frågar om Macen ska hållas vaken när den är ansluten till ström (skärmen släcks ändå) och starta igen efter ett strömavbrott. En Mac som sover svarar inte.
+- **Kommandot `nav`** körs utan `sudo` på en Mac: `nav status`, `nav uppdatera` och de andra i tabellen nedan.
+
+Till sist visar skriptet adressen, engångskoden och krypteringsnyckeln, som på en server. På Macar, iPhone och iPad fungerar också Macens namn, till exempel `http://macmini.local:3000`.
+
+Bra att veta om en Mac som server:
+
+- Nav körs så länge någon är inloggad på Macen och Docker Desktop är igång. Ska Macen starta Nav själv efter en omstart behövs **automatisk inloggning** (Systeminställningar → Användare och grupper), som inte går att kombinera med FileVault.
+- Frågar Macen om Docker får ta emot inkommande anslutningar, svara **Tillåt** — annars når de andra datorerna inte Nav.
+- Bokföringslagen kräver en säkerhetskopia på en annan plats än datorn. Skriptet för [krypterad extern backup](#krypterad-extern-backup-bokforingslagen) finns ännu bara för Linux; på en Mac tar Time Machine med `~/backups/nav-erp` till en disk som kan förvaras någon annanstans.
+- Allt som händer under installationen skrivs i `~/Library/Logs/nav-installera.log`.
+
 ## Kommandot nav
 
-En installation som gjorts med skriptet sköts med kommandot `nav`, som körs med `sudo`:
+En installation som gjorts med skriptet sköts med kommandot `nav`, som körs med `sudo` på en server och utan `sudo` på en Mac:
 
 | Kommando | Gör |
 |---|---|
@@ -58,7 +86,7 @@ En installation som gjorts med skriptet sköts med kommandot `nav`, som körs me
 | `sudo nav adress` | Adressen Nav öppnas på |
 | `sudo nav hjälp` | Alla kommandon |
 
-Vid en uppdatering körs databasens ändringar automatiskt när Nav startar. Gick något fel ligger säkerhetskopian från före uppdateringen i `/home/naverp/backups/nav-erp`.
+Vid en uppdatering körs databasens ändringar automatiskt när Nav startar. Gick något fel ligger säkerhetskopian från före uppdateringen i `/home/naverp/backups/nav-erp` (på en Mac `~/backups/nav-erp`). På en Mac ligger dessutom den förra versionens filer kvar i `~/Nav-ERP.forra` till nästa uppdatering.
 
 ## Tester
 

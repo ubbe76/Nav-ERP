@@ -36,7 +36,14 @@ kommandot `nav` för uppdateringar:
 curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera.sh | sudo bash
 ```
 
-Mer om skriptet, andra system och installation för hand:
+**På en Mac** (Apple-processor eller Intel, med Docker Desktop, som skriptet
+kan installera) i Terminal, utan sudo:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-mac.sh | bash
+```
+
+Mer om skripten, andra system och installation för hand:
 [Driftsätta på en annan server](#driftsätta-på-en-annan-server-tex-en-vps)
 och [Kom igång på naverp.se](https://naverp.se/kom-igang/).
 
@@ -125,7 +132,7 @@ Det finns två sätt att köra projektet på, beroende på om du utvecklar eller
 bara vill driftsätta/testa det:
 
 - **Installera och använda** (en server, t.ex. en VPS eller en dator i ert
-  nätverk): installationsskriptet gör allt med ett kommando — se
+  nätverk, eller en Mac): installationsskriptet gör allt med ett kommando — se
   [Snabbast: installationsskriptet](#snabbast-installationsskriptet-ubuntu-och-debian).
   Du behöver **inte** installera Node.js eller PostgreSQL; allt körs i
   containrar, inklusive databasen, och programmet hämtas färdigbyggt. Andra
@@ -276,6 +283,22 @@ det lokala nätverket (`COOKIE_SECURE=false`, vanlig HTTP) och varnar för en
 server med publik adress. Uppdateringar görs sedan med `sudo nav uppdatera`.
 Se [scripts/installera.sh](scripts/installera.sh) och manualens kapitel
 [Drift & utveckling](docs/manual/drift-utveckling.md#installera-på-en-server).
+
+**På en Mac** (Apple-processor eller Intel) gör
+[scripts/installera-mac.sh](scripts/installera-mac.sh) samma sak med Docker
+Desktop: installerar det om det saknas (villkoren godkänns med ett ja), hämtar
+versionen som arkiv till `~/Nav-ERP` (ingen git behövs), skriver `.env`,
+startar Nav och lägger upp två launchd-jobb — Docker Desktop vid inloggningen
+och säkerhetskopian kl. 02.30 — och kommandot `nav` (utan sudo). Kör det i
+Terminal som kontot Nav ska höra till:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-mac.sh | bash
+```
+
+Nav körs då så länge någon är inloggad på Macen och Docker Desktop är igång;
+skriptet erbjuder att hålla Macen vaken på ström. Se manualens
+[Installera på en Mac](docs/manual/drift-utveckling.md#installera-på-en-mac).
 
 **Färdigbyggda images:** vid varje versionstagg bygger
 [`.github/workflows/images.yml`](.github/workflows/images.yml) `api` och `web`
