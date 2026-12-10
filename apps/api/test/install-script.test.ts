@@ -19,12 +19,19 @@ import { describe, expect, it } from "vitest";
 // 2026-12-10) runs on the Proxmox host, creates an LXC container and runs
 // installera.sh in it. It was run end to end on Proxmox VE 9.3 installed
 // unattended in a KVM machine (.claude/rules/system.md).
+//
+// The Synology installer (scripts/installera-synology.sh, the user
+// 2026-12-10, a DS723+) runs as root over SSH on DSM, with Container
+// Manager's Docker, and installs a release archive like the Mac one. DSM
+// mixes BusyBox and GNU tools. It was run end to end in a container playing
+// a Synology (Docker 24.0.2, BusyBox, DSM's files; .claude/rules/system.md).
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const installer = read("scripts/installera.sh");
 const macInstaller = read("scripts/installera-mac.sh");
 const proxmoxInstaller = read("scripts/installera-proxmox.sh");
+const synologyInstaller = read("scripts/installera-synology.sh");
 const nav = read("scripts/nav.sh");
 const backup = read("scripts/backup-db.sh");
 const compose = read("docker-compose.yml");
@@ -36,6 +43,37 @@ const body = (script: string, name: string) => {
   const start = script.indexOf(`${name}() {`);
   expect(start, name).toBeGreaterThanOrEqual(0);
   return script.slice(start, script.indexOf("\n}\n", start));
+};
+
+// A script's lines without the comment lines, numbered.
+const code = (script: string) =>
+  script
+    .split("\n")
+    .map((line, index) => ({ line, number: index + 1 }))
+    .filter(({ line }) => !line.trim().startsWith("#"));
+// What macOS's bash 3.2 and BSD tools lack — and the tools where GNU and
+// BSD (or BusyBox) differ.
+const FORBIDDEN: Array<[RegExp, string]> = [
+  [/declare -A|local -A|typeset -A/, "associative array (bash 4)"],
+  [/\$\{[A-Za-z_][A-Za-z0-9_]*(,,|\^\^|,|\^)\}/, "case modification ${x,,} (bash 4)"],
+  [/\b(mapfile|readarray|coproc)\b/, "bash 4 builtin"],
+  [/\|&/, "|& (bash 4)"],
+  [/;;&|;&\s*$/, "case fall-through (bash 4)"],
+  [/\blocal -n\b|declare -n/, "nameref (bash 4.3)"],
+  [/\bsed -i\b/, "sed -i (GNU and BSD differ)"],
+  [/\bstat -c\b/, "stat -c (GNU)"],
+  [/\bdate -I/, "date -I (GNU)"],
+  [/\breadlink -f\b/, "readlink -f (GNU, old macOS)"],
+  [/\bsort -V\b/, "sort -V"],
+  [/\b(getent|runuser|useradd|apt-get|systemctl)\b/, "Linux only"],
+];
+const forbiddenIn = (path: string, script: string, allowed: RegExp[] = []) => {
+  const found: string[] = [];
+  for (const { line, number } of code(script)) {
+    if (allowed.some((pattern) => pattern.test(line))) continue;
+    for (const [pattern, what] of FORBIDDEN) if (pattern.test(line)) found.push(`${path}:${number} ${what}: ${line.trim()}`);
+  }
+  return found;
 };
 
 describe("installationsskriptet", () => {
@@ -77,7 +115,9 @@ describe("installationsskriptet", () => {
       ])
     );
     expect(new Set(keys(macInstaller))).toEqual(new Set(written));
-    for (const key of written) expect(envExample).toMatch(new RegExp(`^${key}=`, "m"));
+    // The Synology's backups go beside the installation, on the volume.
+    expect(new Set(keys(synologyInstaller))).toEqual(new Set([...written, "NAV_BACKUP_DIR"]));
+    for (const key of [...written, "NAV_BACKUP_DIR"]) expect(envExample).toMatch(new RegExp(`^${key}=`, "m"));
   });
 
   it("publishes the database and the API on the loopback at the ports .env names", () => {
@@ -85,7 +125,7 @@ describe("installationsskriptet", () => {
     // the installers pick free ports and write them.
     expect(compose).toContain('"127.0.0.1:${POSTGRES_PORT:-5432}:5432"');
     expect(compose).toContain('"127.0.0.1:${API_PORT:-4000}:4000"');
-    for (const script of [installer, macInstaller]) {
+    for (const script of [installer, macInstaller, synologyInstaller]) {
       expect(script).toContain("POSTGRES_PORT=$(free_port 5432)");
       expect(script).toContain("API_PORT=$(free_port 4000)");
     }
@@ -94,6 +134,7 @@ describe("installationsskriptet", () => {
   it.each([
     ["installera.sh", installer],
     ["installera-mac.sh", macInstaller],
+    ["installera-synology.sh", synologyInstaller],
   ])("%s never touches an existing installation's .env", (_name, script) => {
     const check = script.indexOf('if [ -f "$NAV_DIR/.env" ]; then');
     const copy = script.indexOf('cp "$NAV_DIR/.env.example" "$NAV_DIR/.env"');
@@ -106,6 +147,7 @@ describe("installationsskriptet", () => {
     ["installera.sh", installer],
     ["installera-mac.sh", macInstaller],
     ["installera-proxmox.sh", proxmoxInstaller],
+    ["installera-synology.sh", synologyInstaller],
   ])("%s asks on the terminal, not on stdin (curl … | bash), and gives commands no input", (_name, script) => {
     const reads = script.split("\n").filter((line) => /\bread\b/.test(line) && !line.trim().startsWith("#"));
     expect(reads.length).toBeGreaterThan(0);
@@ -119,20 +161,23 @@ describe("installationsskriptet", () => {
   });
 
   it("checks for the images rather than trusting docker compose pull", () => {
-    for (const script of [installer, macInstaller, nav]) {
+    for (const script of [installer, macInstaller, synologyInstaller, nav]) {
       expect(script).toContain("docker compose config --images api web");
       expect(script).toContain("up -d --no-build");
     }
   });
 
-  it.each(["scripts/installera.sh", "scripts/installera-mac.sh", "scripts/installera-proxmox.sh", "scripts/nav.sh"])("%s is executable bash that parses", (path) => {
+  it.each(["scripts/installera.sh", "scripts/installera-mac.sh", "scripts/installera-proxmox.sh", "scripts/installera-synology.sh", "scripts/nav.sh"])(
+    "%s is executable bash that parses",
+    (path) => {
     const text = read(path);
     expect(text.startsWith("#!/usr/bin/env bash\n")).toBe(true);
     expect(text).toContain("set -euo pipefail");
     expect(statSync(new URL(path, root)).mode & 0o111).not.toBe(0);
     const syntax = spawnSync("bash", ["-n", new URL(path, root).pathname], { encoding: "utf8" });
     expect(syntax.status, syntax.stderr).toBe(0);
-  });
+    }
+  );
 
   it("nav answers every command its help names", () => {
     const help = body(nav, "cmd_hjalp");
@@ -169,7 +214,7 @@ describe("exempeldata och börja om (nav)", () => {
     expect(backedUp).toBeGreaterThan(typed);
     expect(emptied).toBeGreaterThan(backedUp);
     // The only `down -v` in the scripts.
-    for (const script of [installer, macInstaller, nav.replace(reset, ""), backup]) expect(script).not.toContain("down -v");
+    for (const script of [installer, macInstaller, synologyInstaller, nav.replace(reset, ""), backup]) expect(script).not.toContain("down -v");
   });
 
   it("removes the previous versions' images after an update, never the running ones", () => {
@@ -182,27 +227,7 @@ describe("exempeldata och börja om (nav)", () => {
 
 describe("installationen på Mac", () => {
   // The scripts a Mac runs: its own bash 3.2 and BSD userland. Comment lines
-  // are skipped; nav.sh's Linux-only lines are allowed below.
-  const code = (script: string) =>
-    script
-      .split("\n")
-      .map((line, index) => ({ line, number: index + 1 }))
-      .filter(({ line }) => !line.trim().startsWith("#"));
-  const FORBIDDEN: Array<[RegExp, string]> = [
-    [/declare -A|local -A|typeset -A/, "associative array (bash 4)"],
-    [/\$\{[A-Za-z_][A-Za-z0-9_]*(,,|\^\^|,|\^)\}/, "case modification ${x,,} (bash 4)"],
-    [/\b(mapfile|readarray|coproc)\b/, "bash 4 builtin"],
-    [/\|&/, "|& (bash 4)"],
-    [/;;&|;&\s*$/, "case fall-through (bash 4)"],
-    [/\blocal -n\b|declare -n/, "nameref (bash 4.3)"],
-    [/\bsed -i\b/, "sed -i (GNU and BSD differ)"],
-    [/\bstat -c\b/, "stat -c (GNU)"],
-    [/\bdate -I/, "date -I (GNU)"],
-    [/\breadlink -f\b/, "readlink -f (GNU, old macOS)"],
-    [/\bsort -V\b/, "sort -V"],
-    [/\b(getent|runuser|useradd|apt-get|systemctl)\b/, "Linux only"],
-  ];
-  // nav.sh's Linux-only lines: switching to the owner with runuser (behind
+  // are skipped; nav.sh's Linux-only lines: switching to the owner with runuser (behind
   // its check), the git checkout's release lookup and Linux's advice when
   // Docker does not answer.
   const LINUX_ONLY_IN_NAV = [/^\s+if command -v runuser > \/dev\/null 2>&1; then$/, /^\s+exec runuser /, /sort -V/, /Starta det med: sudo systemctl start docker"$/];
@@ -212,12 +237,7 @@ describe("installationen på Mac", () => {
     ["scripts/nav.sh", nav],
     ["scripts/backup-db.sh", backup],
   ])("%s uses only what macOS's bash 3.2 and BSD tools have", (path, script) => {
-    const found: string[] = [];
-    for (const { line, number } of code(script)) {
-      if (path === "scripts/nav.sh" && LINUX_ONLY_IN_NAV.some((allowed) => allowed.test(line))) continue;
-      for (const [pattern, what] of FORBIDDEN) if (pattern.test(line)) found.push(`${path}:${number} ${what}: ${line.trim()}`);
-    }
-    expect(found).toEqual([]);
+    expect(forbiddenIn(path, script, path === "scripts/nav.sh" ? LINUX_ONLY_IN_NAV : [])).toEqual([]);
   });
 
   it("keeps nav.sh's Linux-only lines behind their checks", () => {
@@ -247,7 +267,9 @@ describe("installationen på Mac", () => {
 
   it("updates only to a version that has the Mac installer, keeping the directory's name", () => {
     expect(macInstaller).toContain('[ -f "$NAV_DIR/scripts/installera-mac.sh" ] ||');
-    expect(body(nav, "update_archive")).toContain('if [ ! -f "$new/scripts/installera-mac.sh" ]; then');
+    const update = body(nav, "update_archive");
+    expect(update).toContain("local installer=installera-mac.sh platform=Mac");
+    expect(update).toContain('if [ ! -f "$new/scripts/$installer" ]; then');
     // The compose project — and its database volume — follow the
     // directory's name; the shell must leave the directory that moved.
     expect(nav).toContain('mv "$NAV_DIR" "$old"\n  mv "$new" "$NAV_DIR"\n  # This shell stood in the directory that moved.\n  cd "$NAV_DIR"');
@@ -258,8 +280,9 @@ describe("installationen på Mac", () => {
     expect(macInstaller).toContain("<string>$NAV_DIR/scripts/backup-db.sh</string>");
     expect(macInstaller).toMatch(/<key>PATH<\/key>\n\s+<string>\/usr\/local\/bin:\$HOME\/\.docker\/bin:/);
     expect(macInstaller).toMatch(/<key>Hour<\/key>\n\s+<integer>2<\/integer>\n\s+<key>Minute<\/key>\n\s+<integer>30<\/integer>/);
-    // A Mac has no sg; Docker Desktop's socket is the user's own.
-    expect(backup).toContain("if command -v sg > /dev/null 2>&1; then");
+    // A Mac has no sg; Docker Desktop's socket is the user's own (and root,
+    // on a Synology, needs no group).
+    expect(backup).toContain('if [ "$(id -u)" != 0 ] && command -v sg > /dev/null 2>&1; then');
   });
 
   it("refuses root and accepts Docker's terms only with the user's own yes", () => {
@@ -306,6 +329,59 @@ describe("installationen på Proxmox VE", () => {
     expect(nav).toMatch(/NAV_CMD="sudo nav"\n\s+command -v sudo > \/dev\/null 2>&1 \|\| NAV_CMD="nav"/);
     const literal = installer.split("\n").filter((line) => /sudo (nav|-iu)/.test(line) && !line.trim().startsWith("#"));
     expect(literal).toEqual(['NAV_CMD="sudo nav"', 'AS_NAV_LOGIN="sudo -iu $NAV_USER"']);
+  });
+});
+
+describe("installationen på Synology", () => {
+  it("runs only on DSM 7.2 or later, as root", () => {
+    expect(synologyInstaller).toContain("[ -f /etc.defaults/VERSION ] && [ -d /usr/syno ] || {");
+    expect(synologyInstaller).toContain('[ "$(id -u)" = 0 ] || {');
+    expect(synologyInstaller).toContain('if [ "$DSM_MAJOR" -lt 7 ] || { [ "$DSM_MAJOR" = 7 ] && [ "$DSM_MINOR" -lt 2 ]; }; then');
+    // nav.sh knows a Synology by the same files.
+    expect(nav).toContain("[ -f /etc.defaults/VERSION ] && [ -d /usr/syno ] && IS_SYNOLOGY=1");
+  });
+
+  it("uses only what both BusyBox and GNU tools have", () => {
+    expect(forbiddenIn("scripts/installera-synology.sh", synologyInstaller)).toEqual([]);
+    // DSM's netstat and ss differ between versions; the kernel's table does not.
+    expect(body(synologyInstaller, "port_busy")).toContain("files=/proc/net/tcp");
+  });
+
+  it("installs on a volume and keeps the backups there — root's home is on DSM's system partition", () => {
+    expect(synologyInstaller).toContain("for share in /volume[0-9]*/docker; do");
+    expect(synologyInstaller).toContain("NAV_DIR=$DOCKER_SHARE/nav-erp");
+    expect(synologyInstaller).toMatch(/case "\$NAV_DIR" in\n\s+\/volume\[0-9\]\*\/\?\*\) ;;/);
+    expect(synologyInstaller).toContain('set_env NAV_BACKUP_DIR "$BACKUP_DIR"');
+    // nav.sh and backup-db.sh read the same key; nav.sh names no other place.
+    expect(nav).toContain("BACKUP_DIR=$(env_value NAV_BACKUP_DIR 2> /dev/null || true)");
+    expect(backup).toContain(`sed -n 's/^NAV_BACKUP_DIR=//p' "$REPO_DIR/.env"`);
+    expect(code(nav).filter(({ line }) => line.includes("backups/nav-erp")).map(({ line }) => line.trim())).toEqual([
+      "BACKUP_DIR=${BACKUP_DIR:-$HOME/backups/nav-erp}",
+    ]);
+  });
+
+  it("shows the nightly backup as a DSM scheduled task that runs nav backup", () => {
+    expect(synologyInstaller).toContain("bash $NAV_DIR/scripts/nav.sh backup");
+    expect(nav).toMatch(/\n\s+säkerhetskopia \| sakerhetskopia \| backup\) cmd_sakerhetskopia ;;/);
+    expect(synologyInstaller).toContain('run "Ta den första säkerhetskopian" "$NAV_DIR/scripts/backup-db.sh"');
+  });
+
+  it("links an older Container Manager's docker-compose v2 as the plugin, in the installer and in nav", () => {
+    expect(body(synologyInstaller, "link_compose_plugin")).toBe(body(nav, "link_compose_plugin"));
+    expect(body(nav, "link_compose_plugin")).toContain("/usr/local/lib/docker/cli-plugins/docker-compose");
+    expect(body(nav, "need_docker")).toContain('if [ "$IS_SYNOLOGY" = 1 ] && ! docker compose version > /dev/null 2>&1; then');
+  });
+
+  it("reads health from the container — an older Compose's ps takes no template", () => {
+    expect(body(synologyInstaller, "health_of")).toContain("docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}'");
+    expect(body(nav, "health_of")).toContain("docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}'");
+    for (const script of [synologyInstaller, nav]) expect(script).not.toContain("--format '{{.Health}}'");
+  });
+
+  it("never builds on the NAS and updates only to a version with the Synology installer", () => {
+    expect(synologyInstaller).not.toMatch(/docker compose build/);
+    expect(synologyInstaller).toContain('[ -f "$NAV_DIR/scripts/installera-synology.sh" ] ||');
+    expect(body(nav, "update_archive")).toMatch(/if \[ "\$IS_SYNOLOGY" = 1 \]; then\n\s+installer=installera-synology\.sh/);
   });
 });
 

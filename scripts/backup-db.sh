@@ -8,7 +8,8 @@
 # Install with cron, e.g. nightly at 02:30:
 #   30 2 * * * /path/to/Nav-ERP/scripts/backup-db.sh >> "$HOME/backups/nav-erp/backup.log" 2>&1
 # (scripts/installera.sh does; on a Mac scripts/installera-mac.sh runs it
-# from launchd instead.) Portable to macOS: bash 3.2, BSD date and find.
+# from launchd instead, and on a Synology DSM's Task Scheduler runs
+# `nav.sh backup`.) Portable to macOS: bash 3.2, BSD date and find.
 #
 # Restore a dump into the running container:
 #   gunzip -c erp-2026-07-20.sql.gz | docker compose exec -T postgres psql -U erp -d erp
@@ -25,7 +26,10 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTAINER="${ERP_PG_CONTAINER:-}"
 DB_NAME="${ERP_DB_NAME:-erp}"
 DB_USER="${ERP_DB_USER:-erp}"
-BACKUP_DIR="${ERP_BACKUP_DIR:-$HOME/backups/nav-erp}"
+# NAV_BACKUP_DIR in .env (the Synology installer sets it: the volume, not
+# root's home on DSM's system partition) — the same key nav.sh reads.
+ENV_BACKUP_DIR="$(sed -n 's/^NAV_BACKUP_DIR=//p' "$REPO_DIR/.env" 2> /dev/null | head -1 || true)"
+BACKUP_DIR="${ERP_BACKUP_DIR:-${ENV_BACKUP_DIR:-$HOME/backups/nav-erp}}"
 RETENTION_DAYS="${ERP_BACKUP_RETENTION_DAYS:-30}"
 
 if [ -n "$CONTAINER" ]; then
@@ -42,9 +46,10 @@ target="${BACKUP_DIR}/${DB_NAME}-${timestamp}.sql.gz"
 mkdir -p "$BACKUP_DIR"
 
 # `sg docker` because cron shells don't pick up the docker group membership
-# (Linux). A Mac has no sg — Docker Desktop's socket is the user's own.
+# (Linux). A Mac has no sg — Docker Desktop's socket is the user's own — and
+# root (a Synology) needs no group, which DSM may not even have.
 dump() {
-  if command -v sg > /dev/null 2>&1; then
+  if [ "$(id -u)" != 0 ] && command -v sg > /dev/null 2>&1; then
     sg docker -c "${DUMP_CMD}"
   else
     bash -c "${DUMP_CMD}"

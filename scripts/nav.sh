@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Nav|ERP — the `nav` command for an installation made by
-# scripts/installera.sh (a Linux server) or scripts/installera-mac.sh (a
-# Mac), linked as /usr/local/bin/nav. Everyday tasks without Docker
+# scripts/installera.sh (a Linux server), scripts/installera-mac.sh (a Mac)
+# or scripts/installera-synology.sh (a Synology NAS), linked as
+# /usr/local/bin/nav. Everyday tasks without Docker
 # knowledge: status, update, backup, logs, start/stop.
 #
 #   sudo nav status | uppdatera [version] | säkerhetskopia | loggar [tjänst]
@@ -18,9 +19,9 @@
 # stat, readlink -f, getent or sort -V outside the Linux-only paths, no
 # associative arrays or ${x,,} — install-script.test.ts checks.
 #
-# A Linux installation is a git checkout at a tag; a Mac installation is a
-# release archive (a Mac without Xcode's tools has no git), updated by
-# unpacking the new version next to it. Environment (tests): NAV_IMAGE_TAG
+# A Linux installation is a git checkout at a tag; a Mac or Synology
+# installation is a release archive (a Mac without Xcode's tools has no git,
+# DSM none at all), updated by unpacking the new version next to it. Environment (tests): NAV_IMAGE_TAG
 # overrides the image version, NAV_ARCHIVE_URL the archive ({ref} = the
 # version) and NAV_RELEASES_API the latest-release lookup.
 set -euo pipefail
@@ -41,13 +42,21 @@ NAV_DIR=$(cd "$(dirname "$SCRIPT")/.." && pwd -P)
 NAV_USER=$(ls -ld "$NAV_DIR" | awk '{ print $3 }')
 
 IS_MAC=0
+IS_SYNOLOGY=0
 [ "$(uname -s)" = Darwin ] && IS_MAC=1
+[ -f /etc.defaults/VERSION ] && [ -d /usr/syno ] && IS_SYNOLOGY=1
 if [ "$IS_MAC" = 1 ]; then
   # Docker Desktop's command line, also when its link in /usr/local/bin is
   # missing.
   PATH="$PATH:/usr/local/bin:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin"
   NAV_CMD="nav"
   WHERE="den här datorn"
+elif [ "$IS_SYNOLOGY" = 1 ]; then
+  # Container Manager's docker, also when /usr/local/bin is missing from
+  # sudo's PATH, and DSM's synopkg. Nav belongs to root there.
+  PATH="$PATH:/usr/local/bin:/var/packages/ContainerManager/target/usr/bin:/usr/syno/bin:/usr/syno/sbin"
+  NAV_CMD="sudo nav"
+  WHERE="den här NAS:en"
 else
   # Without sudo (a minimal Debian used as root, the Proxmox container) the
   # command is typed as root, plainly.
@@ -86,6 +95,12 @@ die() {
 
 env_value() { sed -n "s/^$1=//p" .env | head -1; }
 
+# Where the dumps go: NAV_BACKUP_DIR in .env (a Synology: on the volume —
+# root's home is on DSM's small system partition), else ~/backups/nav-erp.
+# backup-db.sh reads the same key.
+BACKUP_DIR=$(env_value NAV_BACKUP_DIR 2> /dev/null || true)
+BACKUP_DIR=${BACKUP_DIR:-$HOME/backups/nav-erp}
+
 # KEY=value in .env in place (or appended). Written back into the same file,
 # so it keeps its owner and mode 600 — no sed -i, which differs between GNU
 # and BSD.
@@ -115,7 +130,36 @@ current_version() {
 # login item has started it, and it can be quit. The commands that need
 # Docker start it.
 need_docker() {
-  docker info > /dev/null 2>&1 && return 0
+  docker info > /dev/null 2>&1 || start_docker
+  # An older Container Manager has only docker-compose (as the installer).
+  if [ "$IS_SYNOLOGY" = 1 ] && ! docker compose version > /dev/null 2>&1; then
+    link_compose_plugin
+    docker compose version > /dev/null 2>&1 || die "Container Manager saknar docker compose — uppdatera Container Manager i DSM:s Package Center."
+  fi
+}
+
+# A v2 docker-compose is the same program as the plugin: linked where the
+# docker command looks for plugins.
+link_compose_plugin() {
+  local standalone
+  standalone=$(command -v docker-compose 2> /dev/null || true)
+  [ -n "$standalone" ] || return 0
+  grep -Eq 'version v?2\.' <<< "$("$standalone" version 2> /dev/null || true)" || return 0
+  mkdir -p /usr/local/lib/docker/cli-plugins
+  ln -sf "$standalone" /usr/local/lib/docker/cli-plugins/docker-compose
+}
+
+start_docker() {
+  if [ "$IS_SYNOLOGY" = 1 ]; then
+    echo "Startar Container Manager…"
+    synopkg start ContainerManager > /dev/null 2>&1 || true
+    local _
+    for _ in $(seq 1 40); do
+      docker info > /dev/null 2>&1 && return 0
+      sleep 3
+    done
+    die "Docker svarar inte. Starta Container Manager i DSM:s Package Center och försök igen."
+  fi
   if [ "$IS_MAC" = 1 ]; then
     echo "Startar Docker Desktop…"
     open -g -a Docker 2> /dev/null || die "Hittar inte Docker Desktop. Installera det igen från https://www.docker.com/products/docker-desktop/"
@@ -129,10 +173,18 @@ need_docker() {
   die "Docker svarar inte (docker info). Starta det med: sudo systemctl start docker"
 }
 
+# The service's health from its container: `docker compose ps --format`
+# takes a template only in newer Compose (Container Manager's is older).
+health_of() {
+  local id
+  id=$(docker compose ps -q "$1" 2> /dev/null | head -1 || true)
+  [ -z "$id" ] || docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$id" 2> /dev/null || true
+}
+
 wait_healthy() {
   local _
   for _ in $(seq 1 90); do
-    [ "$(docker compose ps --format '{{.Health}}' web 2> /dev/null)" = healthy ] && return 0
+    [ "$(health_of web)" = healthy ] && return 0
     sleep 4
   done
   return 1
@@ -165,11 +217,11 @@ cmd_status() {
   printf 'Adress:  %s\n' "$(env_value WEB_ORIGIN)"
   printf 'Katalog: %s\n\n' "$NAV_DIR"
   need_docker
-  docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+  docker compose ps --format 'table {{.Service}}\t{{.Status}}' 2> /dev/null || docker compose ps
   echo
   if wait_healthy_once; then ok "Nav svarar"; else warn "Nav svarar inte just nu — se: $NAV_CMD loggar"; fi
   local last
-  last=$(ls -1t "$HOME"/backups/nav-erp/erp-*.sql.gz 2> /dev/null | head -1 || true)
+  last=$(ls -1t "$BACKUP_DIR"/erp-*.sql.gz 2> /dev/null | head -1 || true)
   if [ -n "$last" ]; then
     ok "Senaste säkerhetskopia: $(basename "$last") ($(du -h "$last" | cut -f1))"
   else
@@ -177,7 +229,7 @@ cmd_status() {
   fi
 }
 
-wait_healthy_once() { [ "$(docker compose ps --format '{{.Health}}' web 2> /dev/null)" = healthy ]; }
+wait_healthy_once() { [ "$(health_of web)" = healthy ]; }
 
 # Linux: the git checkout moves to the tag.
 update_checkout() {
@@ -189,12 +241,18 @@ update_checkout() {
   git checkout --quiet "$target"
 }
 
-# A release archive (a Mac): the new version is unpacked next to this one
+# A release archive (a Mac or a Synology): the new version is unpacked next to this one
 # and takes its place; .env moves over, and the previous version stays as
 # <katalog>.forra until the next update. The directory keeps its name, so
 # Docker Compose's project (and its database volume) stays the same.
 update_archive() {
   local target=$1 url new=$NAV_DIR.ny old=$NAV_DIR.forra
+  # The platform's installer: a version without it has no nav for it.
+  local installer=installera-mac.sh platform=Mac
+  if [ "$IS_SYNOLOGY" = 1 ]; then
+    installer=installera-synology.sh
+    platform=Synology
+  fi
   # A separate default: "{ref}" inside ${…:-…} would close the expansion.
   local default_url='https://github.com/ubbe76/Nav-ERP/archive/{ref}.tar.gz'
   url=${NAV_ARCHIVE_URL:-$default_url}
@@ -205,10 +263,9 @@ update_archive() {
     rm -rf "$new"
     die "Hittar inte version $target."
   fi
-  # A version before the Mac installer has no nav command for a Mac.
-  if [ ! -f "$new/scripts/installera-mac.sh" ]; then
+  if [ ! -f "$new/scripts/$installer" ]; then
     rm -rf "$new"
-    die "Version ${target#v} är äldre än Mac-installationen — nav kan inte gå dit."
+    die "Version ${target#v} är äldre än $platform-installationen — nav kan inte gå dit."
   fi
   (umask 077 && cp .env "$new/.env")
   rm -rf "$old"
@@ -264,7 +321,7 @@ cmd_uppdatera() {
   if wait_healthy; then
     ok "Nav är uppdaterat till version ${target#v}."
   else
-    die "Nav svarar inte efter uppdateringen. Se: $NAV_CMD loggar api — säkerhetskopian före uppdateringen ligger i $HOME/backups/nav-erp."
+    die "Nav svarar inte efter uppdateringen. Se: $NAV_CMD loggar api — säkerhetskopian före uppdateringen ligger i $BACKUP_DIR."
   fi
   prune_old_images
 }
@@ -287,7 +344,7 @@ prune_old_images() {
 cmd_sakerhetskopia() {
   need_docker
   "$NAV_DIR/scripts/backup-db.sh"
-  ok "Säkerhetskopian ligger i $HOME/backups/nav-erp"
+  ok "Säkerhetskopian ligger i $BACKUP_DIR"
 }
 
 cmd_loggar() {
@@ -323,7 +380,7 @@ cmd_borja_om() {
   { : < /dev/tty; } 2> /dev/null || die "$NAV_CMD börja-om frågar innan den tömmer databasen — kör kommandot i en terminal."
   printf '%sDet här tömmer databasen helt.%s Alla artiklar, ordrar, kunder, leverantörer,\n' "$RED" "$RESET"
   echo "bokföring, användare och filer i Nav tas bort, och Nav startar som en ny installation."
-  echo "En säkerhetskopia tas först och ligger kvar i $HOME/backups/nav-erp."
+  echo "En säkerhetskopia tas först och ligger kvar i $BACKUP_DIR."
   printf 'Skriv RADERA för att fortsätta: ' > /dev/tty
   IFS= read -r answer < /dev/tty || answer=""
   [ "$answer" = RADERA ] || die "Avbrutet — ingenting har ändrats."
