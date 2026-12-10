@@ -36,7 +36,14 @@ kommandot `nav` för uppdateringar:
 curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera.sh | sudo bash
 ```
 
-Mer om skriptet, andra system och installation för hand:
+**På en Mac** (Apple-processor eller Intel, med Docker Desktop, som skriptet
+kan installera) i Terminal, utan sudo:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-mac.sh | bash
+```
+
+Mer om skripten, andra system och installation för hand:
 [Driftsätta på en annan server](#driftsätta-på-en-annan-server-tex-en-vps)
 och [Kom igång på naverp.se](https://naverp.se/kom-igang/).
 
@@ -125,7 +132,7 @@ Det finns två sätt att köra projektet på, beroende på om du utvecklar eller
 bara vill driftsätta/testa det:
 
 - **Installera och använda** (en server, t.ex. en VPS eller en dator i ert
-  nätverk): installationsskriptet gör allt med ett kommando — se
+  nätverk, eller en Mac): installationsskriptet gör allt med ett kommando — se
   [Snabbast: installationsskriptet](#snabbast-installationsskriptet-ubuntu-och-debian).
   Du behöver **inte** installera Node.js eller PostgreSQL; allt körs i
   containrar, inklusive databasen, och programmet hämtas färdigbyggt. Andra
