@@ -43,6 +43,13 @@ kan installera) i Terminal, utan sudo:
 curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-mac.sh | bash
 ```
 
+**På Proxmox VE** i serverns skal (Shell i webbgränssnittet): skriptet skapar
+en LXC och installerar Nav i den:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-proxmox.sh | bash
+```
+
 Mer om skripten, andra system och installation för hand:
 [Driftsätta på en annan server](#driftsätta-på-en-annan-server-tex-en-vps)
 och [Kom igång på naverp.se](https://naverp.se/kom-igang/).
@@ -301,6 +308,20 @@ curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/install
 Nav körs då så länge någon är inloggad på Macen och Docker Desktop är igång;
 skriptet erbjuder att hålla Macen vaken på ström. Se manualens
 [Installera på en Mac](docs/manual/drift-utveckling.md#installera-på-en-mac).
+
+**På Proxmox VE** (version 8 eller senare) skapar
+[scripts/installera-proxmox.sh](scripts/installera-proxmox.sh) en Debian-LXC
+utan privilegier, med `nesting` och `keyctl` för Docker (2 kärnor, 2 GB minne,
+20 GB disk, `vmbr0` med DHCP eller en fast adress), som startar med servern,
+och kör `installera.sh` i den. Kör det som root i Proxmox-serverns skal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-proxmox.sh | bash
+```
+
+`nav` körs sedan i LXC:n, utan sudo (LXC:ns Console i Proxmox, eller
+`pct enter <id>`). Se manualens
+[Installera på Proxmox VE](docs/manual/drift-utveckling.md#installera-på-proxmox-ve).
 
 **Färdigbyggda images:** vid varje versionstagg bygger
 [`.github/workflows/images.yml`](.github/workflows/images.yml) `api` och `web`

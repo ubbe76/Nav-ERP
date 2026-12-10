@@ -14,11 +14,17 @@ import { describe, expect, it } from "vitest";
 // there — the portability guard below keeps GNU-only and bash 4 constructs
 // out of them. It was run end to end in a bash 3.2 container with Mac
 // command stubs (.claude/rules/system.md).
+//
+// The Proxmox VE installer (scripts/installera-proxmox.sh, the user
+// 2026-12-10) runs on the Proxmox host, creates an LXC container and runs
+// installera.sh in it. It was run end to end on Proxmox VE 9.3 installed
+// unattended in a KVM machine (.claude/rules/system.md).
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const installer = read("scripts/installera.sh");
 const macInstaller = read("scripts/installera-mac.sh");
+const proxmoxInstaller = read("scripts/installera-proxmox.sh");
 const nav = read("scripts/nav.sh");
 const backup = read("scripts/backup-db.sh");
 const compose = read("docker-compose.yml");
@@ -99,6 +105,7 @@ describe("installationsskriptet", () => {
   it.each([
     ["installera.sh", installer],
     ["installera-mac.sh", macInstaller],
+    ["installera-proxmox.sh", proxmoxInstaller],
   ])("%s asks on the terminal, not on stdin (curl … | bash), and gives commands no input", (_name, script) => {
     const reads = script.split("\n").filter((line) => /\bread\b/.test(line) && !line.trim().startsWith("#"));
     expect(reads.length).toBeGreaterThan(0);
@@ -118,7 +125,7 @@ describe("installationsskriptet", () => {
     }
   });
 
-  it.each(["scripts/installera.sh", "scripts/installera-mac.sh", "scripts/nav.sh"])("%s is executable bash that parses", (path) => {
+  it.each(["scripts/installera.sh", "scripts/installera-mac.sh", "scripts/installera-proxmox.sh", "scripts/nav.sh"])("%s is executable bash that parses", (path) => {
     const text = read(path);
     expect(text.startsWith("#!/usr/bin/env bash\n")).toBe(true);
     expect(text).toContain("set -euo pipefail");
@@ -260,5 +267,57 @@ describe("installationen på Mac", () => {
     const install = macInstaller.slice(macInstaller.indexOf('step "Docker Desktop"'), macInstaller.indexOf("--accept-license"));
     expect(install).toContain("have_tty || die");
     expect(install).toContain('confirm "Godkänner du villkoren och vill installera Docker Desktop nu?" ja ||');
+  });
+});
+
+describe("installationen på Proxmox VE", () => {
+  const create = proxmoxInstaller.slice(proxmoxInstaller.indexOf('pct create "$CTID"'), proxmoxInstaller.indexOf('ok "LXC $CTID'));
+
+  it("creates an unprivileged container that can run Docker and starts with the host — after a yes", () => {
+    expect(create).toContain("--unprivileged 1 --features nesting=1,keyctl=1");
+    expect(create).toContain("--onboot 1 --timezone host");
+    // The web interface's Console opens a root shell in the container.
+    expect(create).toContain("--cmode shell");
+    expect(proxmoxInstaller.indexOf('confirm "Skapa LXC:n och installera Nav?" ja || die')).toBeLessThan(
+      proxmoxInstaller.indexOf('pct create "$CTID"')
+    );
+  });
+
+  it("runs installera.sh in the container without questions, on a Debian it supports", () => {
+    expect(proxmoxInstaller).toContain("https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera.sh");
+    expect(proxmoxInstaller).toContain('pct push "$CTID" "$installer" /root/installera-nav.sh');
+    expect(proxmoxInstaller).toContain("installer_args=(--ja)");
+    expect(proxmoxInstaller).toMatch(/^DEBIAN_RELEASES="13 12"$/m);
+    expect(installer).toContain("debian | raspbian) DOCKER_DIST=debian; DOCKER_CODENAME=$OS_CODENAME ;;");
+    // A clean environment: the host's locale is usually missing in the container.
+    expect(body(proxmoxInstaller, "in_ct")).toContain("env -i PATH=");
+    // pct exec, pct enter and the Console have no /usr/local/bin on their PATH.
+    expect(proxmoxInstaller).toContain("in_ct ln -sf /usr/local/bin/nav /usr/sbin/nav");
+  });
+
+  it("stops only when the storage lacks room for Nav itself — a thin storage may hold less than the disk's size", () => {
+    expect(proxmoxInstaller).toMatch(/^MIN_FREE_GB=6$/m);
+    expect(proxmoxInstaller).toContain('[ "$free_gb" -ge "$MIN_FREE_GB" ] ||');
+    expect(proxmoxInstaller).toMatch(/if \[ "\$free_gb" -lt "\$DISK_GB" \]; then\n\s+warn /);
+  });
+
+  it("shows nav without sudo where there is none — the container has no sudo", () => {
+    expect(installer).toMatch(/NAV_CMD="sudo nav"\nAS_NAV_LOGIN="sudo -iu \$NAV_USER"\nif ! command -v sudo > \/dev\/null 2>&1; then\n\s+NAV_CMD="nav"/);
+    expect(nav).toMatch(/NAV_CMD="sudo nav"\n\s+command -v sudo > \/dev\/null 2>&1 \|\| NAV_CMD="nav"/);
+    const literal = installer.split("\n").filter((line) => /sudo (nav|-iu)/.test(line) && !line.trim().startsWith("#"));
+    expect(literal).toEqual(['NAV_CMD="sudo nav"', 'AS_NAV_LOGIN="sudo -iu $NAV_USER"']);
+  });
+});
+
+describe("nav adress", () => {
+  it("shows the address, or writes a new one and recreates the services that read it", () => {
+    expect(nav).toContain('adress) shift; cmd_adress "${1:-}" ;;');
+    const address = body(nav, "cmd_adress");
+    const written = address.indexOf("set_env_value WEB_ORIGIN");
+    const recreated = address.indexOf("docker compose up -d --no-build");
+    expect(address).toContain("env_value WEB_ORIGIN");
+    expect(written).toBeGreaterThan(0);
+    expect(recreated).toBeGreaterThan(written);
+    expect(address.indexOf("wait_healthy")).toBeGreaterThan(recreated);
   });
 });
