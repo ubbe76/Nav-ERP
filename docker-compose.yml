@@ -13,8 +13,10 @@ services:
     # reach it, the network does not. Docker writes its own iptables rules
     # that bypass ufw, so "0.0.0.0" here would put the database on the
     # internet regardless of the host firewall.
+    # POSTGRES_PORT: another PostgreSQL on the machine (a Mac with Postgres
+    # from Homebrew) already has 5432 — the installers pick a free one.
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - erp_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -108,8 +110,10 @@ services:
     # container proxies /api/v1/* (including the OAuth token endpoint for
     # integrations) over the Docker network — so only host-side scripts
     # (scripts/lib/export-sie.sh) need this port.
+    # API_PORT: the port on the machine's loopback (host-side scripts such
+    # as scripts/lib/export-sie.sh); the container always listens on 4000.
     ports:
-      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:${API_PORT:-4000}:4000"
     # Hardening: the api runs as the unprivileged "node" user (Dockerfile),
     # needs no Linux capabilities and writes nothing to its own filesystem,
     # so it gets none, can never gain privileges (setuid binaries) and runs

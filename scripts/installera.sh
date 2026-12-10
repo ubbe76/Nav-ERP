@@ -19,7 +19,8 @@
 #   4. clones the latest release (a v* tag) to /home/naverp/Nav-ERP,
 #   5. writes .env itself: random database password, JWT_SECRET, SECRETS_KEY
 #      and one-time code, the address users open, COOKIE_SECURE=false for
-#      plain HTTP on the local network, the image version — nothing to edit,
+#      plain HTTP on the local network, free ports for the web, the API and
+#      the database, the image version — nothing to edit,
 #   6. pulls the prebuilt images (ghcr.io, .github/workflows/images.yml) and
 #      starts the stack — or builds them on the server when the version has
 #      none (api, then web: one at a time needs half the memory),
@@ -265,6 +266,18 @@ fi
 [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || die "Ogiltig port: $PORT"
 port_busy "$PORT" && die "Port $PORT används redan av ett annat program. Välj en annan med --port."
 ok "Port $PORT är ledig"
+# The database's and the API's ports on the server's own loopback (backups
+# and host-side scripts reach them there). Another PostgreSQL or program on
+# 5432/4000 would stop the start — the next free one instead, no question.
+free_port() {
+  local port=$1
+  while port_busy "$port" || [ "$port" = "$PORT" ]; do port=$((port + 1)); done
+  echo "$port"
+}
+POSTGRES_PORT=$(free_port 5432)
+API_PORT=$(free_port 4000)
+[ "$POSTGRES_PORT" = 5432 ] || note "Port 5432 används redan (en annan PostgreSQL?) — Navs databas får port $POSTGRES_PORT på servern."
+[ "$API_PORT" = 4000 ] || note "Port 4000 används redan — Navs API får port $API_PORT på servern."
 
 # --- The address users open -------------------------------------------------
 
@@ -422,6 +435,8 @@ set_env WEB_ORIGIN "$WEB_ORIGIN"
 # sent and the login would fail without a word (README, COOKIE_SECURE).
 set_env COOKIE_SECURE false
 set_env WEB_PORT "$PORT"
+set_env API_PORT "$API_PORT"
+set_env POSTGRES_PORT "$POSTGRES_PORT"
 set_env NAV_VERSION "$IMAGE_TAG"
 chown "$NAV_USER:$NAV_USER" "$NAV_DIR/.env"
 chmod 600 "$NAV_DIR/.env"

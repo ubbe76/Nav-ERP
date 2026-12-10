@@ -262,6 +262,22 @@ server med publik adress. Uppdateringar görs sedan med `sudo nav uppdatera`.
 Se [scripts/installera.sh](scripts/installera.sh) och manualens kapitel
 [Drift & utveckling](docs/manual/drift-utveckling.md#installera-på-en-server).
 
+**På en Mac** (Apple-processor eller Intel) gör
+[scripts/installera-mac.sh](scripts/installera-mac.sh) samma sak med Docker
+Desktop: installerar det om det saknas (villkoren godkänns med ett ja), hämtar
+versionen som arkiv till `~/Nav-ERP` (ingen git behövs), skriver `.env`,
+startar Nav och lägger upp två launchd-jobb — Docker Desktop vid inloggningen
+och säkerhetskopian kl. 02.30 — och kommandot `nav` (utan sudo). Kör det i
+Terminal som kontot Nav ska höra till:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-mac.sh | bash
+```
+
+Nav körs då så länge någon är inloggad på Macen och Docker Desktop är igång;
+skriptet erbjuder att hålla Macen vaken på ström. Se manualens
+[Installera på en Mac](docs/manual/drift-utveckling.md#installera-på-en-mac).
+
 **Färdigbyggda images:** vid varje versionstagg bygger
 [`.github/workflows/images.yml`](.github/workflows/images.yml) `api` och `web`
 för amd64 och arm64 och publicerar dem som `ghcr.io/ubbe76/nav-erp-api` och
