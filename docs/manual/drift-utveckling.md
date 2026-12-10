@@ -98,9 +98,50 @@ Bra att veta:
 - LXC:ns anteckningar (**Notes**) i Proxmox har adressen och de vanligaste kommandona.
 - Allt som händer skrivs i `/var/log/nav-proxmox.log` på Proxmox-servern och i `/var/log/nav-installera.log` i LXC:n.
 
+## Installera på Synology NAS
+
+På en Synology NAS med **DSM 7.2** eller senare och **Container Manager** installeras Nav med ett kommando över SSH. Det fungerar på modeller med x86-processor (Plus-serien med flera) och på de ARM-modeller som har Container Manager. NAS:en behöver minst 2 GB minne; DSM och Nav delar på det. Menyerna i DSM står här med sina engelska namn.
+
+Förbered NAS:en en gång:
+
+1. Installera **Container Manager** i **Package Center** och öppna det en gång. Då skapas den delade mappen `docker`, där Nav installeras.
+2. Slå på SSH under **Control Panel → Terminal & SNMP** (**Enable SSH service**).
+
+Logga sedan in med SSH som en administratör, till exempel `ssh admin@192.168.1.20`, och kör:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-synology.sh | sudo bash
+```
+
+`sudo` frågar efter lösenordet till ditt konto i DSM. Skriptet frågar bara efter adressen användarna ska öppna Nav på (förvalet är NAS:ens adress) och gör sedan resten:
+
+1. Kontrollerar DSM-versionen, processorn, minnet, Container Manager och portarna (3000, annars föreslås en annan). Är Container Manager stoppat startar skriptet det.
+2. Hämtar den senaste versionen till `docker/nav-erp` på volymen (`/volume1/docker/nav-erp`; en annan mapp med `--katalog`).
+3. Skriver `.env` med nya slumpade lösenord och nycklar, hämtar det färdigbyggda programmet och startar Nav.
+4. Tar en första säkerhetskopia till `docker/nav-erp-backups` och installerar kommandot `nav`.
+
+Till sist visar skriptet adressen, engångskoden och krypteringsnyckeln, som på en server.
+
+**Säkerhetskopian varje natt** läggs in i DSM en gång, eftersom DSM inte har något dokumenterat sätt att skapa en schemalagd uppgift från ett skript:
+
+1. **Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script**.
+2. Under **General**: ett namn, till exempel *Nav säkerhetskopia*, och **User** `root`.
+3. Under **Schedule**: varje dag, kl. 02.30.
+4. Under **Task Settings**, i **User-defined script**: `bash /volume1/docker/nav-erp/scripts/nav.sh backup` (skriptet visar sökvägen för din NAS). Kryssa gärna i att e-post skickas när skriptet avslutas onormalt, så märker du om en säkerhetskopia misslyckas.
+
+Bra att veta:
+
+- **Kommandot `nav`** körs med `sudo` över SSH: `sudo nav status`, `sudo nav uppdatera` och de andra i tabellen nedan. Behöver du inte SSH mellan gångerna kan du stänga av det igen.
+- **Omstart:** Nav startar av sig självt när NAS:en startar. Navs containrar syns i Container Manager (`nav-erp-api-1` och de andra). Sköt dem med `nav`, inte där.
+- **Extern säkerhetskopia:** bokföringslagen kräver en kopia på en annan plats än NAS:en. Lägg till mappen `docker/nav-erp-backups` i en **Hyper Backup**-uppgift till en extern disk eller en molntjänst.
+- **Adressen:** ge NAS:en en fast adress (**Control Panel → Network**) eller en reservation i routern. Byts den ändå ändrar du den med `sudo nav adress <ny adress>`.
+- **Brandväggen:** är DSM:s brandvägg påslagen, tillåt porten Nav fick (3000), annars når de andra datorerna inte Nav.
+- **Portar:** databasen och API:t lyssnar bara på NAS:ens egen adress. Använder DSM eller ett paket redan port 5432 får databasen nästa lediga.
+- Allt som händer under installationen skrivs i `/var/log/nav-installera.log`.
+
 ## Kommandot nav
 
-En installation som gjorts med skriptet sköts med kommandot `nav`, som körs med `sudo` på en server och utan `sudo` på en Mac och i Proxmox LXC:
+En installation som gjorts med skriptet sköts med kommandot `nav`, som körs med `sudo` på en server och en Synology och utan `sudo` på en Mac och i Proxmox LXC:
 
 | Kommando | Gör |
 |---|---|
@@ -116,7 +157,7 @@ En installation som gjorts med skriptet sköts med kommandot `nav`, som körs me
 | `sudo nav börja-om` | Tömmer databasen och startar Nav som en ny installation — säkerhetskopierar först och kräver att du skriver RADERA |
 | `sudo nav hjälp` | Alla kommandon |
 
-Vid en uppdatering körs databasens ändringar automatiskt när Nav startar. Gick något fel ligger säkerhetskopian från före uppdateringen i `/home/naverp/backups/nav-erp` (på en Mac `~/backups/nav-erp`). På en Mac ligger dessutom den förra versionens filer kvar i `~/Nav-ERP.forra` till nästa uppdatering.
+Vid en uppdatering körs databasens ändringar automatiskt när Nav startar. Gick något fel ligger säkerhetskopian från före uppdateringen i `/home/naverp/backups/nav-erp` (på en Mac `~/backups/nav-erp`, på en Synology `docker/nav-erp-backups`). På en Mac och en Synology ligger dessutom den förra versionens filer kvar i en mapp med `.forra` efter namnet (`~/Nav-ERP.forra`, `docker/nav-erp.forra`) till nästa uppdatering.
 
 ## Tester
 

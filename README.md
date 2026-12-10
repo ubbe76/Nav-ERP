@@ -50,6 +50,13 @@ en LXC och installerar Nav i den:
 curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-proxmox.sh | bash
 ```
 
+**På en Synology NAS** (DSM 7.2 eller senare, med Container Manager) över SSH
+som administratör:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-synology.sh | sudo bash
+```
+
 Mer om skripten, andra system och installation för hand:
 [Driftsätta på en annan server](#driftsätta-på-en-annan-server-tex-en-vps)
 och [Kom igång på naverp.se](https://naverp.se/kom-igang/).
@@ -322,6 +329,23 @@ curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/install
 `nav` körs sedan i LXC:n, utan sudo (LXC:ns Console i Proxmox, eller
 `pct enter <id>`). Se manualens
 [Installera på Proxmox VE](docs/manual/drift-utveckling.md#installera-på-proxmox-ve).
+
+**På en Synology NAS** (DSM 7.2 eller senare, x86 eller ARM med Container
+Manager, minst 2 GB minne) gör
+[scripts/installera-synology.sh](scripts/installera-synology.sh) samma sak som
+Mac-skriptet med Container Managers Docker: hämtar versionen som arkiv till den
+delade mappen `docker/nav-erp`, skriver `.env` (med `NAV_BACKUP_DIR` på
+volymen, `docker/nav-erp-backups`), startar Nav och lägger kommandot `nav`.
+Kör det över SSH som administratör:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ubbe76/Nav-ERP/main/scripts/installera-synology.sh | sudo bash
+```
+
+Säkerhetskopian varje natt läggs in som en schemalagd uppgift i DSM (Task
+Scheduler, `bash /volume1/docker/nav-erp/scripts/nav.sh backup` som root) —
+skriptet visar hur. Se manualens
+[Installera på Synology NAS](docs/manual/drift-utveckling.md#installera-på-synology-nas).
 
 **Färdigbyggda images:** vid varje versionstagg bygger
 [`.github/workflows/images.yml`](.github/workflows/images.yml) `api` och `web`
