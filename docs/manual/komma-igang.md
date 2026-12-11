@@ -212,7 +212,7 @@ Korten visar högst sex rader, och **Visa alla (N)** när listan är längre. En
 
 Dialogen har en rad per kort. Kryssrutan **Visa** bestämmer om kortet visas, och knapparna ↑ och ↓ flyttar det i ordningen. **Spara** sparar valet, **Avbryt** stänger utan att spara och **Återställ standard** tar bort ditt val, så att de fyra korten i standardvyn visas i den ordning de har ovan. Ett nytt kort visas aldrig av sig självt — bara om du väljer det. Är inget kort valt står det "Inga kort valda." tillsammans med knappen **Anpassa**.
 
-**Materialflöde** och **Senaste lagerhändelser** tar hela sidans bredd. Alla andra kort är halva kort: står två sådana efter varandra delar de en rad, och ett ensamt halvt kort tar hela bredden. Checklistan **Kom igång** (för administratörer) ligger kvar överst och styrs av sin egen knapp **Dölj**.
+**Materialflöde**, **Senaste lagerhändelser** och **Favoriter** tar hela sidans bredd. Alla andra kort är halva kort. Halva kort som står efter varandra delar två kolumner: det första hamnar till vänster, det andra till höger, och varje kort efter dem läggs under den kolumn som är kortast just då. Ett kort med få rader lämnar alltså inget tomrum bredvid ett långt. Ett ensamt halvt kort tar hela bredden. På en smal skärm står korten under varandra i den ordning du har valt. Checklistan **Kom igång** (för administratörer) ligger kvar överst och styrs av sin egen knapp **Dölj**.
 
 Översikten hämtar bara det korten du valt behöver. Döljer du **Materialflöde** och **Att bevaka** räknar sidan därför inte fram alla aviseringar, vilket gör den snabbare att öppna — korten för fakturor, offerter och leverans i fara hämtar då bara sina egna. Konton med **Endast läsning** kan också anpassa sin egen Översikt.
 
