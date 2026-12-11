@@ -359,12 +359,17 @@ vill se vad som händer.
 
 ### 0. Installera Docker och skapa ett servicekonto
 
-På en färsk Ubuntu/Debian-VPS:
+På en färsk Ubuntu/Debian-VPS, installera Docker:
 
 ```bash
 curl -fsSL https://get.docker.com | sh
-sudo adduser --disabled-password --gecos "Nav|ERP" naverp
-sudo usermod -aG docker naverp
+```
+
+och skapa sedan servicekontot (en rad: `sudo` slänger rader som klistrats in
+efter den när det frågar efter lösenordet):
+
+```bash
+sudo adduser --disabled-password --gecos "Nav|ERP" naverp && sudo usermod -aG docker naverp
 ```
 
 (Andra distributioner: se [Docker Engines officiella installationsguide](https://docs.docker.com/engine/install/).)
@@ -383,10 +388,15 @@ där även Docker-tjänsten körs utan root — det är inte provat med Nav|ERP.
 
 ### 1. Klona och konfigurera
 
-Som servicekontot:
+Byt till servicekontot:
 
 ```bash
 sudo -iu naverp
+```
+
+och kör sedan, som `naverp`:
+
+```bash
 git clone https://github.com/ubbe76/Nav-ERP.git
 cd Nav-ERP
 cp .env.example .env
