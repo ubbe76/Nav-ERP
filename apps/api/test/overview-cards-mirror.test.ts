@@ -57,14 +57,32 @@ describe("Översiktens kort", () => {
     expect(overviewCardsSchema.safeParse(web.overviewCardsWithFavorites(["favorites"], false)).success).toBe(true);
   });
 
-  it("pairs two half cards on a row and gives a lone half card the full width", () => {
-    expect(web.overviewRows(["flow", "quotes", "deliveries", "capacity", "stock", "deviations"])).toEqual([
-      ["flow"],
-      ["quotes", "deliveries"],
-      ["capacity"],
-      ["stock"],
-      ["deviations"],
+  it("puts consecutive half cards in two masonry columns and gives a lone half card the full width", () => {
+    const even = () => 100;
+    expect(web.overviewLayout(["flow", "quotes", "deliveries", "capacity", "stock", "deviations"], even)).toEqual([
+      { full: "flow" },
+      { columns: [["quotes", "capacity"], ["deliveries"]] },
+      { full: "stock" },
+      { full: "deviations" },
     ]);
+  });
+
+  it("puts each half card under the shorter column — the first two side by side, the left on a tie", () => {
+    // The user's Översikten 2026-12-11: a long Pågående tillverkning beside a
+    // one-row Leveranser left a hole under Leveranser.
+    const size: Partial<Record<string, web.OverviewCardSize>> = {
+      orders: { rows: 6 },
+      deliveries: { rows: 1 },
+      arrivals: { rows: 6, more: true },
+      receivables: {},
+    };
+    const height = (card: string) => web.overviewCardHeight(size[card] ?? {});
+    expect(web.overviewLayout(["orders", "deliveries", "arrivals", "receivables", "payables"], height)).toEqual([
+      { columns: [["orders", "receivables", "payables"], ["deliveries", "arrivals"]] },
+    ]);
+    expect(web.overviewCardHeight({ rows: 2, more: true })).toBeGreaterThan(web.overviewCardHeight({ rows: 2 }));
+    expect(web.overviewCardHeight({ rows: 1 })).toBeGreaterThan(web.overviewCardHeight({}));
+    expect(web.overviewCardHeight({ lines: 3, headings: 1 })).toBeLessThan(web.overviewCardHeight({ rows: 4 }));
   });
 
   it("ends the week on Sunday — a Sunday is its own week's end", () => {

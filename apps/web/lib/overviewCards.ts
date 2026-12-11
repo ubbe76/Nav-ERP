@@ -137,21 +137,69 @@ export function overviewCardsWithFavorites(stored: unknown, on: boolean): Overvi
   return on ? ["favorites", ...cards] : cards.filter((card) => card !== "favorites");
 }
 
-export type OverviewRow = OverviewCard[];
+// What a half card holds, for its height: two-line rows (the list cards,
+// Pågående tillverkning), one-line rows under area headings (Att bevaka) and
+// Visa alla (N) under them. Nothing = the empty or error text.
+export interface OverviewCardSize {
+  rows?: number;
+  lines?: number;
+  headings?: number;
+  more?: boolean;
+}
 
-// Two consecutive half cards share a row; a lone half card (a full card on
-// either side, or the end) takes the whole row.
-export function overviewRows(cards: readonly OverviewCard[]): OverviewRow[] {
-  const rows: OverviewRow[] = [];
-  for (let i = 0; i < cards.length; i++) {
-    const card = cards[i]!;
-    const next = cards[i + 1];
-    if (OVERVIEW_CARD_HALF[card] && next !== undefined && OVERVIEW_CARD_HALF[next]) {
-      rows.push([card, next]);
-      i++;
+// Rough heights in px at Kompakt (DashboardCard/ListCard/AttentionCard
+// CSS). Only their relative sizes matter: they decide which column the next
+// card goes under, never a card's own height.
+const CARD_FRAME = 76;
+const ROW = 55;
+const LINE = 38;
+const HEADING = 34;
+const MORE = 28;
+const EMPTY = 18;
+const GAP = 16;
+
+export function overviewCardHeight(size: OverviewCardSize): number {
+  const rows = size.rows ?? 0;
+  const lines = size.lines ?? 0;
+  const headings = size.headings ?? 0;
+  const body = rows + lines + headings === 0 ? EMPTY : rows * ROW + lines * LINE + headings * HEADING;
+  return CARD_FRAME + body + (size.more ? MORE : 0);
+}
+
+export type OverviewBlock = { full: OverviewCard } | { columns: [OverviewCard[], OverviewCard[]] };
+
+// Consecutive half cards share two columns like a masonry wall: each card
+// goes under the shorter column, the left on a tie — so the first two sit
+// side by side as before, and a short card no longer leaves a hole beside a
+// long one (the user 2026-12-11: "så det inte blir massa tomrum"; the rows
+// before were as tall as their taller card). A full card, or a lone half
+// card, takes the whole width. The heights are estimates from the rows the
+// server already has, so nothing moves after the page has loaded.
+export function overviewLayout(cards: readonly OverviewCard[], heightOf: (card: OverviewCard) => number): OverviewBlock[] {
+  const blocks: OverviewBlock[] = [];
+  let run: OverviewCard[] = [];
+  const flush = () => {
+    if (run.length === 1) blocks.push({ full: run[0]! });
+    if (run.length > 1) {
+      const columns: [OverviewCard[], OverviewCard[]] = [[], []];
+      const heights = [0, 0];
+      for (const card of run) {
+        const side = heights[1]! < heights[0]! ? 1 : 0;
+        columns[side].push(card);
+        heights[side]! += heightOf(card) + GAP;
+      }
+      blocks.push({ columns });
+    }
+    run = [];
+  };
+  for (const card of cards) {
+    if (OVERVIEW_CARD_HALF[card]) {
+      run.push(card);
     } else {
-      rows.push([card]);
+      flush();
+      blocks.push({ full: card });
     }
   }
-  return rows;
+  flush();
+  return blocks;
 }

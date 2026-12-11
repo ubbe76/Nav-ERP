@@ -21,9 +21,11 @@ import {
   OVERVIEW_CARD_HREF,
   OVERVIEW_CARD_LABELS,
   overviewCardAvailable,
-  overviewRows,
+  overviewCardHeight,
+  overviewLayout,
   resolveOverviewCards,
   type OverviewCard,
+  type OverviewCardSize,
 } from "../lib/overviewCards";
 import {
   OVERVIEW_CARD_ROWS,
@@ -32,6 +34,7 @@ import {
   deliveryRows,
   deviationRows,
   endOfIsoWeek,
+  type ListCardRow,
 } from "../lib/overviewCardRows";
 import { DEVIATION_TYPE_LABELS, type DeviationListRow } from "../lib/quality";
 import { stockholmToday } from "../lib/date";
@@ -230,23 +233,71 @@ export default async function OverviewPage() {
   const recentTransactions = recentTransactionsPage?.rows ?? [];
 
   const unreadable = (card: OverviewCard) => `Kunde inte läsa ${OVERVIEW_CARD_LABELS[card].toLowerCase()} just nu.`;
-  const alertGroup = (card: keyof typeof OVERVIEW_CARD_ALERT_KIND) =>
-    alerts?.groups.find((g) => g.kind === OVERVIEW_CARD_ALERT_KIND[card]);
-  const alertCard = (card: keyof typeof OVERVIEW_CARD_ALERT_KIND, emptyText: string) => {
-    const group = alertGroup(card);
-    return (
-      <ListCard
-        key={card}
-        title={OVERVIEW_CARD_LABELS[card]}
-        rows={alertRows(group)}
-        total={group?.count ?? 0}
-        allHref={group?.listHref ?? OVERVIEW_CARD_HREF[card]!}
-        emptyText={emptyText}
-        errorText={alerts === null || group?.error ? unreadable(card) : null}
-      />
-    );
+  // The list cards' contents, built once: the card shows them and the
+  // layout sizes the card from them (overviewLayout).
+  type ListCardData = { rows: ListCardRow[]; total: number; allHref: string; emptyText: string; errorText: string | null };
+  const alertCardData = (card: keyof typeof OVERVIEW_CARD_ALERT_KIND, emptyText: string): ListCardData => {
+    const group = alerts?.groups.find((g) => g.kind === OVERVIEW_CARD_ALERT_KIND[card]);
+    return {
+      rows: alertRows(group),
+      total: group?.count ?? 0,
+      allHref: group?.listHref ?? OVERVIEW_CARD_HREF[card]!,
+      emptyText,
+      errorText: alerts === null || group?.error ? unreadable(card) : null,
+    };
   };
   const capacityCard = capacity ? capacityRows(capacity, OVERVIEW_CARD_HREF.capacity!) : null;
+  const lists: Partial<Record<OverviewCard, ListCardData>> = {
+    deliveries: {
+      rows: deliveryRows(
+        (deliveriesPage?.rows ?? []).map((o) => ({ ...o, counterpartyName: o.customerName, nextDeliveryDate: o.nextDeliveryDate ?? null })),
+        today,
+        "/forsaljning/ordrar"
+      ),
+      total: deliveriesPage?.total ?? 0,
+      allHref: OVERVIEW_CARD_HREF.deliveries!,
+      emptyText: "Inga kundordrar att leverera denna vecka.",
+      errorText: has("deliveries") && deliveriesPage === null ? unreadable("deliveries") : null,
+    },
+    arrivals: {
+      rows: deliveryRows(
+        (arrivalsPage?.rows ?? []).map((o) => ({
+          ...o,
+          counterpartyName: o.supplierName,
+          nextDeliveryDate: o.nextDeliveryDate ?? null,
+          statusLabel: PURCHASE_ORDER_STATUS_PILL[o.status].label,
+        })),
+        today,
+        "/inkop/ordrar"
+      ),
+      total: arrivalsPage?.total ?? 0,
+      allHref: OVERVIEW_CARD_HREF.arrivals!,
+      emptyText: "Inga inköpsordrar väntas in denna vecka.",
+      errorText: has("arrivals") && arrivalsPage === null ? unreadable("arrivals") : null,
+    },
+    capacity: {
+      rows: capacityCard?.rows ?? [],
+      total: capacityCard?.total ?? 0,
+      allHref: OVERVIEW_CARD_HREF.capacity!,
+      emptyText: "Ingen planerad beläggning denna vecka.",
+      errorText: has("capacity") && capacity === null ? unreadable("capacity") : null,
+    },
+    receivables: alertCardData("receivables", "Inga förfallna kundfakturor."),
+    payables: alertCardData("payables", "Inga leverantörsfakturor att betala just nu."),
+    quotes: alertCardData("quotes", "Inga offerter att följa upp."),
+    deliveryRisk: alertCardData("deliveryRisk", "Inga kundordrar med leverans i fara."),
+    deviations: {
+      rows: deviationRows(overdueDeviationsPage?.rows ?? [], openDeviationsPage?.rows ?? [], DEVIATION_TYPE_LABELS),
+      total: openDeviationsPage?.total ?? 0,
+      allHref: OVERVIEW_CARD_HREF.deviations!,
+      emptyText: "Inga öppna avvikelser.",
+      errorText: has("deviations") && (openDeviationsPage === null || overdueDeviationsPage === null) ? unreadable("deviations") : null,
+    },
+  };
+  const listCard = (card: OverviewCard) => {
+    const data = lists[card]!;
+    return <ListCard key={card} title={OVERVIEW_CARD_LABELS[card]} {...data} />;
+  };
 
   const cardNodes: Record<OverviewCard, ReactNode> = {
     flow: <FlowStrip key="flow" stations={stations} />,
@@ -261,67 +312,30 @@ export default async function OverviewPage() {
     orders: <OrdersCard key="orders" orders={activeManufacturingOrders} />,
     stock: <StockActivityCard key="stock" transactions={recentTransactions} />,
     favorites: <FavoritesCard key="favorites" />,
-    deliveries: (
-      <ListCard
-        key="deliveries"
-        title={OVERVIEW_CARD_LABELS.deliveries}
-        rows={deliveryRows(
-          (deliveriesPage?.rows ?? []).map((o) => ({ ...o, counterpartyName: o.customerName, nextDeliveryDate: o.nextDeliveryDate ?? null })),
-          today,
-          "/forsaljning/ordrar"
-        )}
-        total={deliveriesPage?.total ?? 0}
-        allHref={OVERVIEW_CARD_HREF.deliveries!}
-        emptyText="Inga kundordrar att leverera denna vecka."
-        errorText={has("deliveries") && deliveriesPage === null ? unreadable("deliveries") : null}
-      />
-    ),
-    arrivals: (
-      <ListCard
-        key="arrivals"
-        title={OVERVIEW_CARD_LABELS.arrivals}
-        rows={deliveryRows(
-          (arrivalsPage?.rows ?? []).map((o) => ({
-            ...o,
-            counterpartyName: o.supplierName,
-            nextDeliveryDate: o.nextDeliveryDate ?? null,
-            statusLabel: PURCHASE_ORDER_STATUS_PILL[o.status].label,
-          })),
-          today,
-          "/inkop/ordrar"
-        )}
-        total={arrivalsPage?.total ?? 0}
-        allHref={OVERVIEW_CARD_HREF.arrivals!}
-        emptyText="Inga inköpsordrar väntas in denna vecka."
-        errorText={has("arrivals") && arrivalsPage === null ? unreadable("arrivals") : null}
-      />
-    ),
-    capacity: (
-      <ListCard
-        key="capacity"
-        title={OVERVIEW_CARD_LABELS.capacity}
-        rows={capacityCard?.rows ?? []}
-        total={capacityCard?.total ?? 0}
-        allHref={OVERVIEW_CARD_HREF.capacity!}
-        emptyText="Ingen planerad beläggning denna vecka."
-        errorText={has("capacity") && capacity === null ? unreadable("capacity") : null}
-      />
-    ),
-    receivables: alertCard("receivables", "Inga förfallna kundfakturor."),
-    payables: alertCard("payables", "Inga leverantörsfakturor att betala just nu."),
-    quotes: alertCard("quotes", "Inga offerter att följa upp."),
-    deliveryRisk: alertCard("deliveryRisk", "Inga kundordrar med leverans i fara."),
-    deviations: (
-      <ListCard
-        key="deviations"
-        title={OVERVIEW_CARD_LABELS.deviations}
-        rows={deviationRows(overdueDeviationsPage?.rows ?? [], openDeviationsPage?.rows ?? [], DEVIATION_TYPE_LABELS)}
-        total={openDeviationsPage?.total ?? 0}
-        allHref={OVERVIEW_CARD_HREF.deviations!}
-        emptyText="Inga öppna avvikelser."
-        errorText={has("deviations") && (openDeviationsPage === null || overdueDeviationsPage === null) ? unreadable("deviations") : null}
-      />
-    ),
+    deliveries: listCard("deliveries"),
+    arrivals: listCard("arrivals"),
+    capacity: listCard("capacity"),
+    receivables: listCard("receivables"),
+    payables: listCard("payables"),
+    quotes: listCard("quotes"),
+    deliveryRisk: listCard("deliveryRisk"),
+    deviations: listCard("deviations"),
+  };
+
+  // What each half card holds, for the masonry columns. The full cards
+  // (flow, stock, favorites) are never placed in a column.
+  const cardSize = (card: OverviewCard): OverviewCardSize => {
+    if (card === "attention") {
+      return {
+        lines: attention.reduce((n, section) => n + section.rows.length, 0),
+        headings: attention.length,
+        more: attention.length > 0,
+      };
+    }
+    if (card === "orders") return { rows: activeManufacturingOrders.length };
+    const data = lists[card];
+    if (!data || data.errorText) return {};
+    return { rows: data.rows.length, more: data.total > data.rows.length };
   };
 
   const todayLabel = new Date().toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Stockholm" });
@@ -357,15 +371,25 @@ export default async function OverviewPage() {
         </p>
       )}
 
-      {overviewRows(cards).map((row) =>
-        row.length === 2 ? (
-          // Two half cards share a row; a lone one takes the full width.
-          <div className={styles.topRow} key={row.join("-")}>
-            {row.map((card) => cardNodes[card])}
+      {overviewLayout(cards, (card) => overviewCardHeight(cardSize(card))).map((block) =>
+        "full" in block ? (
+          <div className={styles.fullRow} key={block.full}>
+            {cardNodes[block.full]}
           </div>
         ) : (
-          <div className={styles.fullRow} key={row[0]}>
-            {cardNodes[row[0]!]}
+          // Two columns, each card under the shorter one. On a phone the
+          // columns dissolve into one and `order` puts the cards back in
+          // the user's order.
+          <div className={styles.columns} key={block.columns.flat().join("-")}>
+            {block.columns.map((column, side) => (
+              <div className={styles.column} key={side}>
+                {column.map((card) => (
+                  <div key={card} style={{ order: cards.indexOf(card) }}>
+                    {cardNodes[card]}
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
         )
       )}
