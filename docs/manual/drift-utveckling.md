@@ -159,6 +159,102 @@ En installation som gjorts med skriptet sköts med kommandot `nav`, som körs me
 
 Vid en uppdatering körs databasens ändringar automatiskt när Nav startar. Gick något fel ligger säkerhetskopian från före uppdateringen i `/home/naverp/backups/nav-erp` (på en Mac `~/backups/nav-erp`, på en Synology `docker/nav-erp-backups`). På en Mac och en Synology ligger dessutom den förra versionens filer kvar i en mapp med `.forra` efter namnet (`~/Nav-ERP.forra`, `docker/nav-erp.forra`) till nästa uppdatering.
 
+## Avinstallera Nav
+
+Så tar du bort en installation som gjorts med installationsskripten. **Databasen raderas** och går bara att få tillbaka från en säkerhetskopia, så gör först det som står under [Spara först](#spara-forst). Vill du bara börja om med en tom databas behöver du inte avinstallera: `sudo nav börja-om` (se [Kommandot nav](#kommandot-nav)).
+
+### Spara först
+
+Bokföringslagen kräver att räkenskapsinformationen bevaras i sju år efter utgången av det kalenderår då räkenskapsåret avslutades, även när ni slutar använda Nav. Har Nav använts på riktigt:
+
+1. Ladda ner en sista säkerhetskopia under **System → Säkerhetskopiering** (**Ladda ner säkerhetskopia**). Den innehåller hela databasen, även ritningar, underlag och arkiverade fakturor, och kan läsas in i en ny installation av Nav senare (se [Backup](#backup)).
+2. Spara krypteringsnyckeln `SECRETS_KEY` med den, om den inte redan finns i en lösenordshanterare. Den står i `.env`: `sudo grep SECRETS_KEY /home/naverp/Nav-ERP/.env` på en server, `grep SECRETS_KEY ~/Nav-ERP/.env` på en Mac och `sudo grep SECRETS_KEY /volume1/docker/nav-erp/.env` på en Synology. Utan nyckeln går API-nycklarna och lösenorden i kopian inte att läsa; resten av datan påverkas inte.
+3. Ladda också ner en SIE-fil för varje räkenskapsår under **Ekonomi → SIE-filer**. Den kan läsas av andra bokföringsprogram, utan Nav.
+
+Förvara kopiorna utanför servern. En [krypterad extern backup](#krypterad-extern-backup-bokforingslagen) påverkas inte av avinstallationen: kopiorna ligger kvar hos lagringstjänsten och läses med lösenfrasen.
+
+### På en server
+
+Kör kommandona på servern som en administratör. I en Debian utan `sudo`, där du redan är root, skriver du dem utan `sudo`.
+
+```bash
+cd /home/naverp/Nav-ERP && sudo docker compose down --volumes --rmi all && cd
+sudo crontab -u naverp -r
+sudo rm -f /usr/local/bin/nav /var/log/nav-installera.log
+sudo userdel --remove naverp
+```
+
+1. `docker compose down --volumes --rmi all` stoppar Nav och tar bort containrarna, databasen och programmen.
+2. `crontab -u naverp -r` tar bort den nattliga säkerhetskopian (och den externa, om den är uppsatt). `userdel` gör det inte.
+3. `rm` tar bort kommandot `nav` och installationens logg.
+4. `userdel --remove` tar bort kontot `naverp` med hemkatalogen: programmets filer, `.env` och säkerhetskopiorna i `backups/nav-erp`. Att kontot saknar *mail spool* gör inget.
+
+Docker finns kvar. Installerade skriptet Docker och ingenting annat på servern använder det, tar du bort det med:
+
+```bash
+sudo apt purge docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo rm -rf /var/lib/docker /var/lib/containerd /etc/apt/sources.list.d/docker.list /etc/apt/keyrings/docker.asc
+```
+
+Skapade skriptet en swapfil (bara när programmet byggdes på servern) tar du bort den med `sudo swapoff /swapfile && sudo rm /swapfile` och raden `/swapfile` i `/etc/fstab`.
+
+### På en Mac
+
+Docker Desktop ska vara igång. Kör i Terminal som det konto Nav installerades för:
+
+```bash
+cd ~/Nav-ERP && docker compose down --volumes --rmi all && cd
+launchctl bootout gui/$(id -u)/se.naverp.backup
+launchctl bootout gui/$(id -u)/se.naverp.start
+rm -f ~/Library/LaunchAgents/se.naverp.backup.plist ~/Library/LaunchAgents/se.naverp.start.plist
+rm -rf ~/Nav-ERP ~/Nav-ERP.forra ~/Library/Logs/nav-installera.log
+rm -f /usr/local/bin/nav
+```
+
+De två `launchctl`-raderna stoppar den nattliga säkerhetskopian och starten av Docker Desktop vid inloggningen, och `rm` tar bort dem, programmets filer och kommandot `nav`. Säger den sista raden att behörighet saknas: `sudo rm -f /usr/local/bin/nav`. Installerades Nav i en annan mapp (`--katalog`) byter du `~/Nav-ERP` mot den.
+
+- **Säkerhetskopiorna** i `~/backups/nav-erp` tar du bort när du har sparat det du behöver: `rm -rf ~/backups/nav-erp`.
+- **Energi:** svarade du ja till att hålla Macen vaken på ström, ändrar du tillbaka det under **Systeminställningar → Energi**, även att Macen startar efter ett strömavbrott.
+- **Docker Desktop** finns kvar. Behövs det inte längre: `/Applications/Docker.app/Contents/MacOS/uninstall`, och flytta sedan Docker från Program till papperskorgen.
+
+### På Proxmox VE
+
+Allt finns i LXC:n, så det räcker att ta bort den. Säkerhetskopiorna inne i LXC:n försvinner med den — spara först (se [Spara först](#spara-forst)).
+
+I Proxmox webbgränssnitt: välj LXC:n (`nav-erp`), **Shutdown** och sedan **More → Remove**. Kryssa i **Purge from job configurations** (LXC:n tas bort ur backupjobben) och **Destroy unreferenced disks owned by guest**, skriv LXC:ns id och klicka **Remove**. Eller i serverns skal:
+
+```bash
+pct stop <id>
+pct destroy <id> --purge
+```
+
+Proxmox egna säkerhetskopior av LXC:n ligger kvar och innehåller databasen. Ta bort dem under lagringen för backup (**Backups**) när de inte behövs. Debianmallen under **CT Templates** och loggen `/var/log/nav-proxmox.log` på servern kan också tas bort.
+
+### På Synology NAS
+
+Ta först bort den schemalagda säkerhetskopian: **Control Panel → Task Scheduler**, markera uppgiften (till exempel *Nav säkerhetskopia*) och **Delete**. Logga sedan in med SSH som en administratör och kör:
+
+```bash
+cd /volume1/docker/nav-erp && sudo docker compose down --volumes --rmi all && cd
+sudo rm -rf /volume1/docker/nav-erp /volume1/docker/nav-erp.forra
+sudo rm -f /usr/local/bin/nav /var/log/nav-installera.log
+```
+
+Den första raden stoppar Nav och tar bort containrarna, databasen och programmen, de andra programmets filer, `.env`, kommandot `nav` och installationens logg. Ligger Nav på en annan volym eller i en annan mapp (`--katalog`) byter du `/volume1/docker/nav-erp` mot den — skriptet visade sökvägen.
+
+- **Säkerhetskopiorna** i `docker/nav-erp-backups` (bara root kommer åt dem) tar du bort när du har sparat det du behöver: `sudo rm -rf /volume1/docker/nav-erp-backups`. Ta också bort mappen ur Hyper Backup-uppgiften.
+- Container Manager och den delade mappen `docker` finns kvar.
+
+### Installerat steg för steg
+
+Kör i katalogen med `docker-compose.yml`:
+
+```bash
+docker compose down --volumes --rmi all
+```
+
+Ta sedan bort raderna för `backup-db.sh` (och `offsite-backup.sh` och `offsite-restore.sh`, om den externa säkerhetskopian är uppsatt) ur servicekontots crontab med `crontab -e`, och katalogen med programmets filer.
+
 ## Tester
 
 ```bash
