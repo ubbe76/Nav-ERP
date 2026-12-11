@@ -175,24 +175,31 @@ Förvara kopiorna utanför servern. En [krypterad extern backup](#krypterad-exte
 
 ### På en server
 
-Kör kommandona på servern som en administratör. I en Debian utan `sudo`, där du redan är root, skriver du dem utan `sudo`.
+Kör kommandona på servern som en administratör, i två omgångar. I en Debian utan `sudo`, där du redan är root, skriver du dem utan `sudo`. Kör först den här raden — `sudo` frågar efter ditt lösenord:
 
 ```bash
 cd /home/naverp/Nav-ERP && sudo docker compose down --volumes --rmi all && cd
+```
+
+Den stoppar Nav och tar bort containrarna, databasen och programmen. Kör sedan resten (klistras allt in på en gång slänger `sudo` raderna efter den första när det frågar efter lösenordet):
+
+```bash
 sudo crontab -u naverp -r
 sudo rm -f /usr/local/bin/nav /var/log/nav-installera.log
 sudo userdel --remove naverp
 ```
 
-1. `docker compose down --volumes --rmi all` stoppar Nav och tar bort containrarna, databasen och programmen.
-2. `crontab -u naverp -r` tar bort den nattliga säkerhetskopian (och den externa, om den är uppsatt). `userdel` gör det inte.
-3. `rm` tar bort kommandot `nav` och installationens logg.
-4. `userdel --remove` tar bort kontot `naverp` med hemkatalogen: programmets filer, `.env` och säkerhetskopiorna i `backups/nav-erp`. Att kontot saknar *mail spool* gör inget.
+1. `crontab -u naverp -r` tar bort den nattliga säkerhetskopian (och den externa, om den är uppsatt). `userdel` gör det inte.
+2. `rm` tar bort kommandot `nav` och installationens logg.
+3. `userdel --remove` tar bort kontot `naverp` med hemkatalogen: programmets filer, `.env` och säkerhetskopiorna i `backups/nav-erp`. Att kontot saknar *mail spool* gör inget.
 
-Docker finns kvar. Installerade skriptet Docker och ingenting annat på servern använder det, tar du bort det med:
+Docker finns kvar. Installerade skriptet Docker och ingenting annat på servern använder det, tar du bort det med de två kommandona, ett i taget (`apt` frågar om du vill fortsätta):
 
 ```bash
 sudo apt purge docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+```bash
 sudo rm -rf /var/lib/docker /var/lib/containerd /etc/apt/sources.list.d/docker.list /etc/apt/keyrings/docker.asc
 ```
 
@@ -232,15 +239,20 @@ Proxmox egna säkerhetskopior av LXC:n ligger kvar och innehåller databasen. Ta
 
 ### På Synology NAS
 
-Ta först bort den schemalagda säkerhetskopian: **Control Panel → Task Scheduler**, markera uppgiften (till exempel *Nav säkerhetskopia*) och **Delete**. Logga sedan in med SSH som en administratör och kör:
+Ta först bort den schemalagda säkerhetskopian: **Control Panel → Task Scheduler**, markera uppgiften (till exempel *Nav säkerhetskopia*) och **Delete**. Logga sedan in med SSH som en administratör och kör kommandona i två omgångar. Först den här raden — `sudo` frågar efter lösenordet till ditt konto i DSM:
 
 ```bash
 cd /volume1/docker/nav-erp && sudo docker compose down --volumes --rmi all && cd
+```
+
+Den stoppar Nav och tar bort containrarna, databasen och programmen. Kör sedan resten (klistras allt in på en gång slänger `sudo` raderna efter den första när det frågar efter lösenordet):
+
+```bash
 sudo rm -rf /volume1/docker/nav-erp /volume1/docker/nav-erp.forra
 sudo rm -f /usr/local/bin/nav /var/log/nav-installera.log
 ```
 
-Den första raden stoppar Nav och tar bort containrarna, databasen och programmen, de andra programmets filer, `.env`, kommandot `nav` och installationens logg. Ligger Nav på en annan volym eller i en annan mapp (`--katalog`) byter du `/volume1/docker/nav-erp` mot den — skriptet visade sökvägen.
+De tar bort programmets filer, `.env`, kommandot `nav` och installationens logg. Ligger Nav på en annan volym eller i en annan mapp (`--katalog`) byter du `/volume1/docker/nav-erp` mot den — skriptet visade sökvägen.
 
 - **Säkerhetskopiorna** i `docker/nav-erp-backups` (bara root kommer åt dem) tar du bort när du har sparat det du behöver: `sudo rm -rf /volume1/docker/nav-erp-backups`. Ta också bort mappen ur Hyper Backup-uppgiften.
 - Container Manager och den delade mappen `docker` finns kvar.
