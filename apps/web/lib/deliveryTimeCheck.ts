@@ -1,15 +1,19 @@
 import { apiFetch } from "./api";
 import { isoWeekOf } from "./date";
 import { plannedDateLabel, shortDate } from "./planning";
-import type { ApplyDeliveryTimeResult, DeliveryTimeCheckResult, DtcStep } from "./types";
+import type { ApplyDeliveryTimeResult, DeliveryTimeCheckResult, DtcPromise, DtcRowPromise, DtcStep } from "./types";
 
 export interface DeliveryTimeCheckRequest {
   customerId?: string;
   salesOrderId?: string;
+  // Håller / Håller inte: the form's Förväntat leveransdatum; a row's own
+  // date wins. With salesOrderId alone the server reads the order's dates.
+  promisedDate?: string;
   rows?: {
     articleId: string;
     quantity: number;
     configuration?: { selection: Record<string, string | number | boolean | null> };
+    promisedDate?: string;
   }[];
 }
 
@@ -99,4 +103,78 @@ export function chosenDtcDate(
 ): string | null {
   if (!result.usesAlternatives) return result.deliveryDate;
   return withAlternatives ? result.deliveryDate : (result.ordinaryDeliveryDate ?? null);
+}
+
+// --- Håller / Håller inte (leveranstid mot kundens datum, 2026-12-12) ------
+// The check answers against the promised date: the box (Leveranstid), the
+// dialog and the stand-alone page show these texts. Quoted by the manual
+// (Leveranstidskontroll) — change both together.
+
+const marginText = (n: number) => (n === 1 ? "1 arbetsdags marginal" : `${n} arbetsdagars marginal`);
+const lateText = (n: number) => (n === 1 ? "1 arbetsdag sent" : `${n} arbetsdagar sent`);
+
+// The verdict the dialog's choice of resources stands for: with only the
+// ordinarie when the user picked Med ordinarie resurser.
+export function chosenPromise(result: DeliveryTimeCheckResult, withAlternatives = true): DtcPromise | null {
+  if (result.usesAlternatives && !withAlternatives) return result.ordinaryPromise ?? null;
+  return result.promise ?? null;
+}
+
+// The rows' latest earliest delivery (null when one has none) — with a
+// common date the order's own.
+function latestEarliest(promise: DtcPromise): string | null {
+  let latest: string | null = null;
+  for (const r of promise.rows) {
+    if (r.earliest === null) return null;
+    if (latest === null || r.earliest > latest) latest = r.earliest;
+  }
+  return latest;
+}
+
+// The order's verdict in one line. `alternatives` = it holds only with the
+// alternative resources (the ordinarie's verdict does not).
+export function promiseHeadline(promise: DtcPromise, alternatives = false): string {
+  const alt = alternatives ? " med alternativa resurser" : "";
+  if (promise.date !== null) {
+    const date = shortDate(promise.date);
+    const earliest = latestEarliest(promise);
+    if (promise.holds) {
+      if (promise.marginDays === 0 || earliest === null) return `Håller precis ${date}${alt}`;
+      return `Håller ${date}${alt} · tidigast ${shortDate(earliest)}, ${marginText(promise.marginDays ?? 0)}`;
+    }
+    if (earliest === null) return `Håller inte ${date} · ingen leveransdag inom två år`;
+    return `Håller inte ${date} · tidigast ${shortDate(earliest)}, ${lateText(promise.daysLate ?? 1)}`;
+  }
+  if (promise.holds) {
+    const margin = promise.marginDays ?? 0;
+    return `Alla rader håller sina leveransdatum${alt}${margin > 0 ? ` · minst ${marginText(margin)}` : ""}`;
+  }
+  const head = promise.lateRows === 1 ? "1 rad håller inte sitt leveransdatum" : `${promise.lateRows} rader håller inte sina leveransdatum`;
+  return promise.daysLate !== null ? `${head} · upp till ${lateText(promise.daysLate)}` : head;
+}
+
+// One row's verdict (the dialog's row cards).
+export function rowPromiseText(row: DtcRowPromise): string {
+  const date = shortDate(row.date);
+  if (row.holds) return row.marginDays === 0 ? `Håller precis ${date}` : `Håller ${date}, ${marginText(row.marginDays ?? 0)}`;
+  return row.daysLate === null ? `Håller inte ${date}` : `Håller inte ${date}, ${lateText(row.daysLate)}`;
+}
+
+// Does the verdict hold only thanks to the alternative resources?
+export function holdsOnlyWithAlternatives(result: DeliveryTimeCheckResult): boolean {
+  return result.usesAlternatives === true && result.promise?.holds === true && result.ordinaryPromise?.holds === false;
+}
+
+// Begränsas av: the step that sets the date of the latest late row (the
+// API marks it — the operation the load pushed, else the material).
+export function promiseLimitText(result: DeliveryTimeCheckResult, promise: DtcPromise | null = result.promise ?? null): string | null {
+  if (!promise || promise.holds) return null;
+  const late = promise.rows
+    .filter((r) => !r.holds && r.limitStep !== null)
+    .sort((a, b) => (b.daysLate ?? Infinity) - (a.daysLate ?? Infinity));
+  for (const r of late) {
+    const step = result.rows.find((row) => row.key === r.key)?.chain[r.limitStep!];
+    if (step) return `Begränsas av: ${formatDtcStep(step)}`;
+  }
+  return null;
 }

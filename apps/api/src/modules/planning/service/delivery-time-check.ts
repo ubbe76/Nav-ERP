@@ -44,6 +44,7 @@ import {
   deliveryFromShipDate,
   nextWorkingDayOnOrAfter,
   suggestPurchaseDeliveryDate,
+  workingDaysBetween,
   type DeliverySettings,
 } from "../../system/service/delivery-days.js";
 
@@ -142,6 +143,39 @@ export interface DtcRowInput {
   quantity: number;
   structure?: DtcStructure;
   error?: string; // e.g. an invalid configuration — the row gets no date
+  // The delivery date the row is promised or asked for (the row's own, else
+  // the order's) — the check then answers Håller / Håller inte against it.
+  // Only with a customer: without one there is no delivery date to compare.
+  promisedDate?: string;
+}
+
+// Håller / Håller inte (leveranstid mot kundens datum, 2026-12-12): a row
+// against its promised delivery date. `earliest` is the row's OWN earliest
+// delivery — the check's rule per row (ready → ship the working day after,
+// from stock today → today; then the customer's delivery days), so the
+// latest row's is the order's deliveryDate and "Håller" never contradicts
+// "Tidigast". Working days are the company's (mån–fre utom heldagshelger).
+export interface DtcRowPromise {
+  key: string;
+  date: string; // the promised delivery date
+  earliest: string | null; // null = no date within the horizon
+  holds: boolean; // earliest ≤ date
+  marginDays: number | null; // working days to spare when it holds (0 = Håller precis)
+  daysLate: number | null; // working days late when it does not, at least 1; null = no date
+  // Begränsas av (only when it does not hold): the index in the row's chain
+  // of the step that sets the date — the last operation the load pushed
+  // later than an empty resource would have finished it, else a bought or
+  // incoming first step; null = nothing but the work itself.
+  limitStep: number | null;
+}
+
+export interface DtcPromise {
+  date: string | null; // the rows' common promised date; null when they differ
+  holds: boolean; // every row with a date holds
+  marginDays: number | null; // the smallest margin, when every row holds
+  daysLate: number | null; // the largest lateness; null when it holds or a late row has no date
+  lateRows: number;
+  rows: DtcRowPromise[];
 }
 
 export interface DeliveryTimeCheckInput {
@@ -302,6 +336,8 @@ export interface DeliveryTimeCheckResult {
   batches: DtcBatch[];
   purchases: DtcPurchase[];
   stockShortages: DtcStockShortage[];
+  // Set only when some row has a promisedDate and there is a customer.
+  promise?: DtcPromise;
 }
 
 // What a node (an article quantity) resolves to: when it is ready and the
@@ -581,6 +617,14 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
   // plan counted in weeks a made row was never ready before the week's last
   // day, so the question did not arise).
   let makesSomething = false;
+  // How many things were made so far — a row made something when it rose
+  // while the row was resolved (its own ship rule for Håller / Håller inte).
+  let madeCount = 0;
+  // Håller / Håller inte: the operations the load pushed later than an
+  // empty resource would have finished them (Begränsas av). Only looked for
+  // when a row has a promised date — one more trial placement per operation.
+  const answersPromise = input.customer !== null && input.rows.some((r) => r.promisedDate);
+  const waitedSteps = new WeakSet<DtcStep>();
 
   // --- Pools: the projected balance per article for this check -------------
   const pools = new Map<string, ArticlePool>();
@@ -662,6 +706,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
         if (wc.leadTimeDays == null) notes.legoNoLead.add(code);
         chain.advance(book.subcontract(wc, chain.floor()));
         makesSomething = true;
+        madeCount++;
         const tag = options.alternatives ? { alternativeOf: null } : {};
         steps.push({ kind: "subcontract", ...base, leadTimeDays: wc.leadTimeDays, date: chain.ready });
         allocations.push({ sequenceNo: op.sequenceNo, workCenterId: op.workCenterId, days: [], returnDate: chain.ready, ...tag });
@@ -721,7 +766,13 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       // Ready the day its last minute is placed (never the week's last day).
       chain.advance(placed.readyDate);
       makesSomething = true;
-      steps.push({ kind: "operation", ...target.step, fromDate: placed.fromDate, toDate: placed.toDate, days: placed.days, date: chain.ready, ...onTarget });
+      madeCount++;
+      const step: DtcStep = { kind: "operation", ...target.step, fromDate: placed.fromDate, toDate: placed.toDate, days: placed.days, date: chain.ready, ...onTarget };
+      if (answersPromise && !placed.unscheduled) {
+        const bare = book.peek(target.wc, target.minutes, { floor, ignoreLoad: true });
+        if (!bare.horizonExceeded && placed.toDate > bare.toDate) waitedSteps.add(step);
+      }
+      steps.push(step);
       allocations.push({ sequenceNo: op.sequenceNo, workCenterId: target.workCenterId, days: placed.days, ...onTarget });
     }
     return { readyDate: chain.ready, steps, allocations };
@@ -950,6 +1001,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
   }
 
   // --- Rows ----------------------------------------------------------------
+  const rowMakes = new Map<string, boolean>();
   const rows: DtcRowResult[] = input.rows.map((row) => {
     const article = input.articles.get(row.articleId);
     const notes = newRowNotes();
@@ -958,9 +1010,11 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       if (row.error) notes.other.add(row.error);
       return { key: row.key, articleId: row.articleId, articleNumber, quantity: row.quantity, readyDate: null, chain: [], notes: rowNoteTexts(notes) };
     }
+    const madeBefore = madeCount;
     const resolved = row.structure
       ? resolveConfigured(article, row, row.structure, notes)
       : resolveNeed(article, row.quantity, notes, new Set(), row.key, true);
+    rowMakes.set(row.key, madeCount > madeBefore);
     return {
       key: row.key,
       articleId: row.articleId,
@@ -993,6 +1047,27 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     shipDate === null ? null : input.customer ? deliveryFromShipDate(shipDate, input.customer, offDays) : shipDate;
   // A row's own bought article is needed on the ship date.
   settlePurchases(0, shipDate, null);
+  // Begränsas av: the last operation that waited for capacity, else a
+  // bought or incoming first step (the material), else nothing.
+  const limitStepOf = (chain: DtcStep[]): number | null => {
+    for (let i = chain.length - 1; i >= 0; i--) if (waitedSteps.has(chain[i]!)) return i;
+    const first = chain[0];
+    if (first && (first.kind === "purchase" || (first.kind === "supply" && !first.undated && first.date > t0))) return 0;
+    return null;
+  };
+  const promisedOf = new Map(input.rows.map((r) => [r.key, r.promisedDate]));
+  const promise = answersPromise
+    ? promiseOf(
+        rows.map((r) => ({
+          key: r.key,
+          promisedDate: promisedOf.get(r.key),
+          readyDate: r.readyDate,
+          makes: rowMakes.get(r.key) ?? false,
+          limitStep: limitStepOf(r.chain),
+        })),
+        { t0, offDays, customer: input.customer! }
+      )
+    : null;
   return {
     result: {
       shipDate,
@@ -1002,8 +1077,53 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       batches,
       purchases: purchases.map((p) => ({ ...p, needDate: p.needDate ?? null })),
       stockShortages,
+      ...(promise ? { promise } : {}),
     },
     alternativeChoices,
+  };
+}
+
+// Håller / Håller inte. A row's earliest delivery follows the order's ship
+// rule applied to the row alone: ready from stock today ⇒ ships today,
+// anything arriving or made ships the working day after it is ready. The
+// latest row's ship day is therefore the order's (same rule, same days).
+// Rows without a promised date get no verdict; none at all ⇒ null.
+export function promiseOf(
+  rows: { key: string; promisedDate: string | undefined; readyDate: string | null; makes: boolean; limitStep: number | null }[],
+  ctx: { t0: string; offDays: ReadonlySet<string>; customer: DeliverySettings }
+): DtcPromise | null {
+  const verdicts: DtcRowPromise[] = [];
+  for (const r of rows) {
+    if (!r.promisedDate) continue;
+    let earliest: string | null = null;
+    if (r.readyDate !== null) {
+      const ready = maxDate(r.readyDate, ctx.t0);
+      const ship = ready <= ctx.t0 && !r.makes ? ctx.t0 : addWorkingDays(ready, 1, ctx.offDays);
+      earliest = deliveryFromShipDate(ship, ctx.customer, ctx.offDays);
+    }
+    const holds = earliest !== null && earliest <= r.promisedDate;
+    verdicts.push({
+      key: r.key,
+      date: r.promisedDate,
+      earliest,
+      holds,
+      marginDays: holds ? workingDaysBetween(earliest!, r.promisedDate, ctx.offDays) : null,
+      // A delivery day after the promised one is late even when no working
+      // day lies between (a Saturday after a Friday): at least 1.
+      daysLate: holds || earliest === null ? null : Math.max(1, workingDaysBetween(r.promisedDate, earliest, ctx.offDays)),
+      limitStep: holds ? null : r.limitStep,
+    });
+  }
+  if (verdicts.length === 0) return null;
+  const late = verdicts.filter((v) => !v.holds);
+  const dates = new Set(verdicts.map((v) => v.date));
+  return {
+    date: dates.size === 1 ? verdicts[0]!.date : null,
+    holds: late.length === 0,
+    marginDays: late.length === 0 ? Math.min(...verdicts.map((v) => v.marginDays!)) : null,
+    daysLate: late.length === 0 || late.some((v) => v.daysLate === null) ? null : Math.max(...late.map((v) => v.daysLate!)),
+    lateRows: late.length,
+    rows: verdicts,
   };
 }
 
@@ -1094,6 +1214,10 @@ export interface DeliveryTimeAnswer extends Omit<DeliveryTimeCheckResult, "rows"
   // ordinarie gives no date within the horizon.
   ordinaryShipDate: string | null;
   ordinaryDeliveryDate: string | null;
+  // Håller / Håller inte with only the ordinarie — set only when
+  // usesAlternatives and the check had a promised date ("Håller med
+  // alternativa resurser" when this one does not hold).
+  ordinaryPromise?: DtcPromise;
   rows: (DtcRowResult & { ordinaryReadyDate: string | null })[]; // the row's ready day with only the ordinarie
 }
 
@@ -1128,5 +1252,6 @@ export function deliveryTimeAnswer(runs: DeliveryTimeRuns, useAlternatives = tru
     usesAlternatives,
     ordinaryShipDate: usesAlternatives ? runs.ordinary.shipDate : null,
     ordinaryDeliveryDate: usesAlternatives ? runs.ordinary.deliveryDate : null,
+    ...(usesAlternatives && runs.ordinary.promise ? { ordinaryPromise: runs.ordinary.promise } : {}),
   };
 }

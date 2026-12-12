@@ -2394,6 +2394,8 @@ export function createPlanningRepository(db: Db) {
           quantityOrdered: salesOrderRows.quantityOrdered,
           quantityDelivered: salesOrderRows.quantityDelivered,
           configuration: salesOrderRows.configuration,
+          // The row's own date (null = follows the order's) — Håller / Håller inte.
+          expectedDeliveryDate: salesOrderRows.expectedDeliveryDate,
         })
         .from(salesOrderRows)
         .where(eq(salesOrderRows.salesOrderId, salesOrderId))
@@ -2418,6 +2420,7 @@ export function createPlanningRepository(db: Db) {
           quantityDelivered: Number(r.quantityDelivered),
           rest: Math.max(Number(r.quantityOrdered) - Number(r.quantityDelivered), 0),
           configuration: r.configuration as OrderRowConfiguration | null,
+          expectedDeliveryDate: r.expectedDeliveryDate,
           linkedOrders: linkedByRow.get(r.rowId) ?? [],
         })),
       };

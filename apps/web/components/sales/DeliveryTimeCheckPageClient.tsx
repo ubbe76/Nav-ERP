@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Field, Input } from "../ui/Field";
+import { DateInput } from "../ui/DateInput";
 import { ArticlePicker } from "../ui/ArticlePicker";
 import { SearchPicker } from "../ui/SearchPicker";
 import { HelpLink } from "../ui/HelpLink";
@@ -31,6 +32,8 @@ const emptyRow = (): CheckRow => ({ article: null, quantity: "1", configuration:
 // Fristående Leveranstidskontroll: arbitrary articles and quantities, optional customer.
 export function DeliveryTimeCheckPageClient() {
   const [customer, setCustomer] = useState<Customer | null>(null);
+  // Håller / Håller inte: the date the customer asks for (with a customer).
+  const [promisedDate, setPromisedDate] = useState("");
   const [rows, setRows] = useState<CheckRow[]>([emptyRow()]);
   const [result, setResult] = useState<Result | null>(null);
   // The result belongs to the customer it was computed with.
@@ -74,6 +77,7 @@ export function DeliveryTimeCheckPageClient() {
       const withCustomer = customer !== null;
       const r = await runDeliveryTimeCheck({
         ...(customer ? { customerId: customer.id } : {}),
+        ...(promisedDate ? { promisedDate } : {}),
         rows: rows.map((row) => ({
           articleId: row.article!.id,
           quantity: Number(row.quantity),
@@ -118,6 +122,19 @@ export function DeliveryTimeCheckPageClient() {
             />
           </Field>
           <FormHint attached>Med kund räknas leveransdatumet ut från kundens leveransdagar. Antalen anges i artikelns grundenhet.</FormHint>
+
+          <Field label="Leveransdatum (valfritt)" htmlFor="dtcPromisedDate">
+            <DateInput
+              id="dtcPromisedDate"
+              size="sm"
+              value={promisedDate}
+              onValueChange={(value) => {
+                invalidate();
+                setPromisedDate(value);
+              }}
+            />
+          </Field>
+          <FormHint attached>Med kund och datum svarar kontrollen om datumet håller.</FormHint>
 
           <div>
             <div style={{ fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>

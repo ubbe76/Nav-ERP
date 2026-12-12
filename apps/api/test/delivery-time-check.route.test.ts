@@ -71,6 +71,27 @@ describe("POST /delivery-time-check (route, inject)", () => {
     expect(res.statusCode).toBe(200);
   });
 
+  it("passes the promised dates through (Håller / Håller inte)", async () => {
+    const articleId = id();
+    const app = buildApp(async (request) => {
+      expect(request).toEqual({ promisedDate: "2026-12-18", rows: [{ articleId, quantity: 1, promisedDate: "2026-12-21" }] });
+      return result;
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/delivery-time-check",
+      payload: { promisedDate: "2026-12-18", rows: [{ articleId, quantity: 1, promisedDate: "2026-12-21" }] },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it.each([{ promisedDate: "18 dec" }, { promisedDate: "0001-01-01" }])("400s a promised date %o", async (extra) => {
+    const res = await buildApp(async () => {
+      throw new Error("the service must not be called");
+    }).inject({ method: "POST", url: "/delivery-time-check", payload: { rows: [{ articleId: id(), quantity: 1 }], ...extra } });
+    expect(res.statusCode).toBe(400);
+  });
+
   it.each([
     [new ArticleNotFoundError("x"), 404, "article-not-found"],
     [new CustomerNotFoundError("x"), 404, "customer-not-found"],

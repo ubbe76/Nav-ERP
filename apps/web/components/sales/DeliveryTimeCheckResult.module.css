@@ -18,6 +18,41 @@
   color: var(--color-text-primary);
 }
 
+/* Håller / Håller inte against the promised date (leveranstid mot datum). */
+.verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--space-4);
+  font-family: var(--font-body);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.verdictMain {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.verdictMain[data-verdict="holds"],
+.rowVerdict[data-verdict="holds"] {
+  color: var(--status-running-text);
+}
+
+.verdictMain[data-verdict="late"],
+.rowVerdict[data-verdict="late"] {
+  color: var(--status-stopped-text);
+}
+
+.verdictLimit {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.rowVerdict {
+  font-weight: 600;
+}
+
 .noDate {
   font-family: var(--font-body);
   font-size: 15px;

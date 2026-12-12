@@ -4,12 +4,19 @@ import { describe, expect, it } from "vitest";
 import {
   ESTIMATE_CONFIGURE,
   ESTIMATE_NO_DATE,
+  ESTIMATE_PICK_CUSTOMER,
   estimateErrorLine,
   estimateKey,
   estimateLine,
 } from "../../web/lib/deliveryTimeBox.js";
-import type { DeliveryTimeCheckRequest } from "../../web/lib/deliveryTimeCheck.js";
-import type { DeliveryTimeCheckResult } from "../../web/lib/types.js";
+import {
+  chosenPromise,
+  promiseHeadline,
+  promiseLimitText,
+  rowPromiseText,
+  type DeliveryTimeCheckRequest,
+} from "../../web/lib/deliveryTimeCheck.js";
+import type { DeliveryTimeCheckResult, DtcPromise, DtcRowPromise } from "../../web/lib/types.js";
 
 // The Leveranstid box (Ny offert / Ny kundorder): the key, the texts and
 // guards on the hook and the component.
@@ -52,6 +59,9 @@ describe("estimateKey", () => {
     expect(estimateKey(request({ rows: [{ articleId: "a1", quantity: 3 }, request().rows![1]!] }))).not.toBe(base);
     expect(estimateKey(request({ customerId: "c2" }))).not.toBe(base);
     expect(estimateKey(request({ customerId: undefined }))).not.toBe(base);
+    // Håller / Håller inte: the order's date and a row's own date count too.
+    expect(estimateKey(request({ promisedDate: "2026-12-18" }))).not.toBe(base);
+    expect(estimateKey(request({ rows: [{ articleId: "a1", quantity: 2, promisedDate: "2026-12-18" }, request().rows![1]!] }))).not.toBe(base);
     expect(
       estimateKey(request({ rows: [request().rows![0]!, { articleId: "a2", quantity: 5, configuration: { selection: { width: 800, color: "vit" } } }] }))
     ).not.toBe(base);
@@ -60,7 +70,14 @@ describe("estimateKey", () => {
 
 describe("estimateLine", () => {
   it("shows delivery and shipping with a customer", () => {
-    expect(estimateLine(result(), true)).toEqual({ text: "Tidigast leverans 12 dec (avsändning 10 dec)", alternative: null, date: "2026-12-12" });
+    expect(estimateLine(result(), true)).toEqual({
+      text: "Tidigast leverans 12 dec (avsändning 10 dec)",
+      alternative: null,
+      date: "2026-12-12",
+      verdict: null,
+      limit: null,
+      useLabel: "Använd datumet",
+    });
   });
   it("shows only shipping without a customer", () => {
     const l = estimateLine(result({ deliveryDate: "2026-12-10" }), false);
@@ -74,13 +91,148 @@ describe("estimateLine", () => {
     expect(none.alternative).toContain("ordinarie resurser ger inget datum inom två år");
   });
   it("says so when no day is found", () => {
-    expect(estimateLine(result({ shipDate: null, deliveryDate: null }), true)).toEqual({ text: ESTIMATE_NO_DATE, alternative: null, date: null });
+    expect(estimateLine(result({ shipDate: null, deliveryDate: null }), true)).toEqual({
+      text: ESTIMATE_NO_DATE,
+      alternative: null,
+      date: null,
+      verdict: null,
+      limit: null,
+      useLabel: "Använd datumet",
+    });
     expect(ESTIMATE_NO_DATE).toBe("Ingen leveransdag inom två år");
   });
   it("turns configuration-required into a hint", () => {
     expect(estimateErrorLine("configuration-required", "x")).toBe(ESTIMATE_CONFIGURE);
     expect(ESTIMATE_CONFIGURE).toBe("Konfigurera raden för att se leveranstiden");
     expect(estimateErrorLine(undefined, "Boom")).toBe("Boom");
+  });
+});
+
+// Leveranstid mot kundens datum (2026-12-12): the texts the box, the dialog
+// and the page show — quoted by the manual (Leveranstidskontroll).
+const rowPromise = (over: Partial<DtcRowPromise> = {}): DtcRowPromise => ({
+  key: "r1",
+  date: "2026-12-18",
+  earliest: "2026-12-12",
+  holds: true,
+  marginDays: 4,
+  daysLate: null,
+  limitStep: null,
+  ...over,
+});
+const promise = (rows: DtcRowPromise[], over: Partial<DtcPromise> = {}): DtcPromise => {
+  const late = rows.filter((r) => !r.holds);
+  const dates = new Set(rows.map((r) => r.date));
+  return {
+    date: dates.size === 1 ? rows[0]!.date : null,
+    holds: late.length === 0,
+    marginDays: late.length === 0 ? Math.min(...rows.map((r) => r.marginDays!)) : null,
+    daysLate: late.length === 0 || late.some((r) => r.daysLate === null) ? null : Math.max(...late.map((r) => r.daysLate!)),
+    lateRows: late.length,
+    rows,
+    ...over,
+  };
+};
+
+describe("Håller / Håller inte", () => {
+  it("the order's headline against a common date", () => {
+    expect(promiseHeadline(promise([rowPromise()]))).toBe("Håller 18 dec · tidigast 12 dec, 4 arbetsdagars marginal");
+    expect(promiseHeadline(promise([rowPromise({ marginDays: 1, earliest: "2026-12-17" })]))).toBe(
+      "Håller 18 dec · tidigast 17 dec, 1 arbetsdags marginal"
+    );
+    expect(promiseHeadline(promise([rowPromise({ marginDays: 0, earliest: "2026-12-18" })]))).toBe("Håller precis 18 dec");
+    expect(promiseHeadline(promise([rowPromise({ holds: false, earliest: "2026-12-23", marginDays: null, daysLate: 3 })]))).toBe(
+      "Håller inte 18 dec · tidigast 23 dec, 3 arbetsdagar sent"
+    );
+    expect(promiseHeadline(promise([rowPromise({ holds: false, earliest: "2026-12-21", marginDays: null, daysLate: 1 })]))).toBe(
+      "Håller inte 18 dec · tidigast 21 dec, 1 arbetsdag sent"
+    );
+    expect(promiseHeadline(promise([rowPromise({ holds: false, earliest: null, marginDays: null, daysLate: null })]))).toBe(
+      "Håller inte 18 dec · ingen leveransdag inom två år"
+    );
+    expect(promiseHeadline(promise([rowPromise()]), true)).toBe(
+      "Håller 18 dec med alternativa resurser · tidigast 12 dec, 4 arbetsdagars marginal"
+    );
+  });
+
+  it("rows with different dates", () => {
+    const own = rowPromise({ key: "r2", date: "2026-12-30", marginDays: 9 });
+    expect(promiseHeadline(promise([rowPromise({ marginDays: 2 }), own]))).toBe("Alla rader håller sina leveransdatum · minst 2 arbetsdagars marginal");
+    expect(promiseHeadline(promise([rowPromise({ marginDays: 0 }), own]))).toBe("Alla rader håller sina leveransdatum");
+    const late = rowPromise({ holds: false, marginDays: null, daysLate: 2, earliest: "2026-12-22" });
+    expect(promiseHeadline(promise([late, own]))).toBe("1 rad håller inte sitt leveransdatum · upp till 2 arbetsdagar sent");
+    expect(promiseHeadline(promise([late, { ...own, holds: false, marginDays: null, daysLate: null, earliest: null }]))).toBe(
+      "2 rader håller inte sina leveransdatum"
+    );
+  });
+
+  it("one row's verdict", () => {
+    expect(rowPromiseText(rowPromise())).toBe("Håller 18 dec, 4 arbetsdagars marginal");
+    expect(rowPromiseText(rowPromise({ marginDays: 0 }))).toBe("Håller precis 18 dec");
+    expect(rowPromiseText(rowPromise({ holds: false, marginDays: null, daysLate: 3 }))).toBe("Håller inte 18 dec, 3 arbetsdagar sent");
+    expect(rowPromiseText(rowPromise({ holds: false, marginDays: null, daysLate: null, earliest: null }))).toBe("Håller inte 18 dec");
+  });
+
+  const chainRow = {
+    key: "r1",
+    articleId: "a1",
+    articleNumber: "1001",
+    quantity: 2,
+    readyDate: "2026-12-22",
+    notes: [],
+    chain: [
+      { kind: "purchase" as const, articleNumber: "PL3", quantity: 10, date: "2026-12-15", supplierName: "Plåt AB", leadTimeDays: 5 },
+      {
+        kind: "operation" as const,
+        articleNumber: "1001",
+        quantity: 2,
+        sequenceNo: 10,
+        description: "Bocka",
+        workCenterCode: "110",
+        workCenterName: "Kantpress",
+        fromDate: "2026-12-21",
+        toDate: "2026-12-22",
+        days: [],
+        date: "2026-12-22",
+      },
+    ],
+  };
+
+  it("the box: the verdict, Begränsas av and the button", () => {
+    const late = result({
+      deliveryDate: "2026-12-23",
+      rows: [chainRow],
+      promise: promise([rowPromise({ holds: false, earliest: "2026-12-23", marginDays: null, daysLate: 3, limitStep: 1 })]),
+    });
+    expect(estimateLine(late, true)).toEqual({
+      text: "Håller inte 18 dec · tidigast 23 dec, 3 arbetsdagar sent",
+      alternative: null,
+      date: "2026-12-23",
+      verdict: "late",
+      limit: "Begränsas av: 1001 op 10 Bocka — Kantpress (110), 21–22 dec, klar 2026-12-22",
+      useLabel: "Använd 23 dec",
+    });
+    // A date that holds needs no button.
+    expect(estimateLine(result({ promise: promise([rowPromise()]) }), true)).toMatchObject({ verdict: "holds", limit: null, useLabel: null });
+    // Without a customer no verdict even if one came back.
+    expect(estimateLine(result({ promise: promise([rowPromise()]) }), false).verdict).toBeNull();
+    expect(ESTIMATE_PICK_CUSTOMER).toBe("Välj kund för att jämföra med leveransdatumet");
+  });
+
+  it("Begränsas av names the material when that is the step", () => {
+    const late = result({
+      rows: [chainRow],
+      promise: promise([rowPromise({ holds: false, earliest: "2026-12-23", marginDays: null, daysLate: 3, limitStep: 0 })]),
+    });
+    expect(promiseLimitText(late)).toBe("Begränsas av: Köps 10 PL3 — ankomst 2026-12-15 (Plåt AB, ledtid 5 dagar)");
+    expect(promiseLimitText(result({ promise: promise([rowPromise()]) }))).toBeNull();
+  });
+
+  it("the dialog's choice of resources picks the verdict", () => {
+    const alt = result({ usesAlternatives: true, promise: promise([rowPromise()]), ordinaryPromise: promise([rowPromise({ holds: false, marginDays: null, daysLate: 2 })]) });
+    expect(chosenPromise(alt, true)!.holds).toBe(true);
+    expect(chosenPromise(alt, false)!.holds).toBe(false);
+    expect(chosenPromise(result(), true)).toBeNull();
   });
 });
 
@@ -116,5 +268,9 @@ describe("source guards", () => {
   it("the form sets the date as touched and has no request without valid rows", () => {
     expect(form).toContain("<DeliveryTimeBox");
     expect(form).toContain("checkRows.length > 0 ? checkRequest : null");
+  });
+  it("the form answers only against a date someone set, never the delivery-day suggestion", () => {
+    expect(form).toContain("dateTouched && expectedDeliveryDate ? { promisedDate: expectedDeliveryDate } : {}");
+    expect(form).toContain("perRowDates && r.deliveryDate ? { promisedDate: r.deliveryDate } : {}");
   });
 });

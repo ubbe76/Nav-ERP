@@ -148,12 +148,17 @@ export const deliveryTimeCheckSchema = z
   .object({
     customerId: z.string().uuid().optional(),
     salesOrderId: z.string().uuid().optional(),
+    // The delivery date to answer against (Håller / Håller inte): the form's
+    // Förväntat leveransdatum, a row's own date wins. With salesOrderId and
+    // no rows the server reads the order's own dates instead.
+    promisedDate: businessDateSchema.optional(),
     rows: z
       .array(
         z.object({
           articleId: z.string().uuid(),
           quantity: blankSafe(z.coerce.number().min(numericStep(4)).max(numericMax(14, 4))),
           configuration: orderRowConfigurationInputSchema.optional(),
+          promisedDate: businessDateSchema.optional(),
         })
       )
       .min(1)

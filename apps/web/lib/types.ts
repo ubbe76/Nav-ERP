@@ -7159,6 +7159,32 @@ export interface DeliveryTimeCheckResult {
   notes: string[];
   // Shortage batches of manufactured articles; empty/absent = nothing to create.
   batches?: DtcBatch[];
+  // Håller / Håller inte against the promised date (only with a customer and
+  // a date); ordinaryPromise = with only the ordinarie, when usesAlternatives.
+  promise?: DtcPromise;
+  ordinaryPromise?: DtcPromise;
+}
+
+// Leveranstid mot kundens datum (2026-12-12) — mirror of the API's
+// delivery-time-check.ts. Working days are the company's.
+export interface DtcRowPromise {
+  key: string;
+  date: string; // the promised delivery date
+  earliest: string | null; // the row's own earliest delivery; null = none within two years
+  holds: boolean;
+  marginDays: number | null; // when it holds (0 = precisely)
+  daysLate: number | null; // when it does not; null = no date
+  // Begränsas av: index into the row's chain, only when it does not hold.
+  limitStep: number | null;
+}
+
+export interface DtcPromise {
+  date: string | null; // the rows' common date; null when they differ
+  holds: boolean;
+  marginDays: number | null;
+  daysLate: number | null;
+  lateRows: number;
+  rows: DtcRowPromise[];
 }
 
 // --- Egna teman (mirror of packages/shared/src/themes.ts) -------------------
