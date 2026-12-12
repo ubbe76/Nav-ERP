@@ -40,11 +40,11 @@ const PASSWORD = "ett-tillräckligt-långt-lösenord";
 const PUBLIC_ORDER_KEYS = [
   "costCenterId", "createdAt", "currency", "customerId", "customerInquiryNumber", "customerOrderNumber", "customerReference",
   "deliveryAddressId", "documentKind", "exchangeRate", "expectedDeliveryDate", "id", "note", "orderNumber", "projectId",
-  "quoteNumber", "quoteValidUntil", "revision", "status",
+  "quoteNumber", "quoteValidUntil", "requestedDeliveryDate", "revision", "status",
 ];
 const PUBLIC_ROW_KEYS = [
   "articleId", "calculatedPrice", "configuration", "discountPercent", "expectedDeliveryDate", "id", "quantityOrdered",
-  "setupForRowId", "unitFactor", "unitId", "unitPrice",
+  "requestedDeliveryDate", "setupForRowId", "unitFactor", "unitId", "unitPrice",
 ];
 // Internal fields that reached a client before the whitelist (the session
 // answer still has them).
@@ -189,7 +189,7 @@ describe("vitlistorna (rena)", () => {
   it("toPublicOrderRow copies the configuration field by field — nothing added to the jsonb follows", () => {
     const row = toPublicOrderRow({
       id: "r1", articleId: "a1", quantityOrdered: "1.0000", unitId: null, unitFactor: null, unitPrice: "1050.0000", discountPercent: "0.00",
-      calculatedPrice: false, expectedDeliveryDate: null, setupForRowId: null,
+      calculatedPrice: false, expectedDeliveryDate: null, requestedDeliveryDate: null, setupForRowId: null,
       configuration: {
         templateArticleId: "t1", key: "LOCK=B", internalNote: "intern",
         selection: [{ groupCode: "LOCK", groupName: "Lås", kind: "choice", valueCode: "B", valueName: "Bättre", value: "B", unit: null, articleId: "secret" }],

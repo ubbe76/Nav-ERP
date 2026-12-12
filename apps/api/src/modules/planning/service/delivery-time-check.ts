@@ -147,6 +147,12 @@ export interface DtcRowInput {
   // the order's) — the check then answers Håller / Håller inte against it.
   // Only with a customer: without one there is no delivery date to compare.
   promisedDate?: string;
+  // Kundens önskade datum (Önskat leveransdatum, etapp 3, the user's choice
+  // 2026-12-12): the check answers against promisedDate (Leveransdatum,
+  // which follows the wish until another date is chosen) and says beside it
+  // whether the wish holds — the result's `wish`, only when a row's wish
+  // differs from its promised date.
+  requestedDate?: string;
 }
 
 // Håller / Håller inte (leveranstid mot kundens datum, 2026-12-12): a row
@@ -338,6 +344,10 @@ export interface DeliveryTimeCheckResult {
   stockShortages: DtcStockShortage[];
   // Set only when some row has a promisedDate and there is a customer.
   promise?: DtcPromise;
+  // Kundens önskade datum: the same verdict against each row's wish (rows
+  // without one are left out). Set only when some row's wish differs from
+  // its promised date — otherwise it would repeat `promise`.
+  wish?: DtcPromise;
 }
 
 // What a node (an article quantity) resolves to: when it is ready and the
@@ -623,7 +633,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
   // Håller / Håller inte: the operations the load pushed later than an
   // empty resource would have finished them (Begränsas av). Only looked for
   // when a row has a promised date — one more trial placement per operation.
-  const answersPromise = input.customer !== null && input.rows.some((r) => r.promisedDate);
+  const answersPromise = input.customer !== null && input.rows.some((r) => r.promisedDate || r.requestedDate);
   const waitedSteps = new WeakSet<DtcStep>();
 
   // --- Pools: the projected balance per article for this check -------------
@@ -1056,18 +1066,21 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
     return null;
   };
   const promisedOf = new Map(input.rows.map((r) => [r.key, r.promisedDate]));
-  const promise = answersPromise
-    ? promiseOf(
-        rows.map((r) => ({
-          key: r.key,
-          promisedDate: promisedOf.get(r.key),
-          readyDate: r.readyDate,
-          makes: rowMakes.get(r.key) ?? false,
-          limitStep: limitStepOf(r.chain),
-        })),
-        { t0, offDays, customer: input.customer! }
-      )
-    : null;
+  const requestedOf = new Map(input.rows.map((r) => [r.key, r.requestedDate]));
+  const verdict = (dateOf: ReadonlyMap<string, string | undefined>) =>
+    promiseOf(
+      rows.map((r) => ({
+        key: r.key,
+        promisedDate: dateOf.get(r.key),
+        readyDate: r.readyDate,
+        makes: rowMakes.get(r.key) ?? false,
+        limitStep: limitStepOf(r.chain),
+      })),
+      { t0, offDays, customer: input.customer! }
+    );
+  const promise = answersPromise ? verdict(promisedOf) : null;
+  const wishDiffers = input.rows.some((r) => r.requestedDate !== undefined && r.requestedDate !== r.promisedDate);
+  const wish = answersPromise && wishDiffers ? verdict(requestedOf) : null;
   return {
     result: {
       shipDate,
@@ -1078,6 +1091,7 @@ function runCheck(input: DeliveryTimeCheckInput, options: CheckOptions): CheckRu
       purchases: purchases.map((p) => ({ ...p, needDate: p.needDate ?? null })),
       stockShortages,
       ...(promise ? { promise } : {}),
+      ...(wish ? { wish } : {}),
     },
     alternativeChoices,
   };
@@ -1218,6 +1232,8 @@ export interface DeliveryTimeAnswer extends Omit<DeliveryTimeCheckResult, "rows"
   // usesAlternatives and the check had a promised date ("Håller med
   // alternativa resurser" when this one does not hold).
   ordinaryPromise?: DtcPromise;
+  // Kundens önskade datum with only the ordinarie (as ordinaryPromise).
+  ordinaryWish?: DtcPromise;
   rows: (DtcRowResult & { ordinaryReadyDate: string | null })[]; // the row's ready day with only the ordinarie
 }
 
@@ -1253,5 +1269,6 @@ export function deliveryTimeAnswer(runs: DeliveryTimeRuns, useAlternatives = tru
     ordinaryShipDate: usesAlternatives ? runs.ordinary.shipDate : null,
     ordinaryDeliveryDate: usesAlternatives ? runs.ordinary.deliveryDate : null,
     ...(usesAlternatives && runs.ordinary.promise ? { ordinaryPromise: runs.ordinary.promise } : {}),
+    ...(usesAlternatives && runs.ordinary.wish ? { ordinaryWish: runs.ordinary.wish } : {}),
   };
 }

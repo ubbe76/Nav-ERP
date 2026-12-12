@@ -1751,6 +1751,13 @@
       "when": 1797063333036,
       "tag": "0249_rename_requirements_page",
       "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "7",
+      "when": 1797080360278,
+      "tag": "0250_sales_requested_delivery_date",
+      "breakpoints": true
     }
   ]
 }

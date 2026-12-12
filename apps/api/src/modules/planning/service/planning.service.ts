@@ -3767,6 +3767,8 @@ export function createPlanningService(
       storedKey?: string | null;
       // Håller / Håller inte: the date the row is answered against.
       promisedDate?: string;
+      // Kundens önskade datum (Önskat leveransdatum, etapp 3).
+      requestedDate?: string;
       coverage?: {
         quantityOrdered: number;
         quantityDelivered: number;
@@ -3779,6 +3781,7 @@ export function createPlanningService(
       quantity: r.quantity,
       selection: r.configuration ? r.configuration.selection : null,
       promisedDate: r.promisedDate ?? request.promisedDate,
+      requestedDate: r.requestedDate ?? request.requestedDate,
     }));
     if (request.salesOrderId) {
       const order = await repo.deliveryCheckOrder(request.salesOrderId, dbc);
@@ -3804,11 +3807,14 @@ export function createPlanningService(
             // The row's effective date (its own, else the order's) — the
             // date Leveransläget promises (salesRowDeliveryDate).
             promisedDate: r.expectedDeliveryDate ?? order.expectedDeliveryDate ?? undefined,
+            // The row's own wish, else the order's (null = follows it).
+            requestedDate: r.requestedDeliveryDate ?? order.requestedDeliveryDate ?? undefined,
           }));
       }
     }
 
     const promisedByKey = new Map(requestRows.flatMap((r) => (r.promisedDate ? [[r.key, r.promisedDate] as const] : [])));
+    const requestedByKey = new Map(requestRows.flatMap((r) => (r.requestedDate ? [[r.key, r.requestedDate] as const] : [])));
     const rowArticles = new Map(
       (await repo.deliveryCheckArticles([...new Set(requestRows.map((r) => r.articleId))], dbc)).map((a) => [a.articleId, a])
     );
@@ -4030,7 +4036,8 @@ export function createPlanningService(
       // (the pure check gives a verdict only with a customer).
       rows: dtcRows.map((r) => {
         const promisedDate = promisedByKey.get(r.key);
-        return promisedDate ? { ...r, promisedDate } : r;
+        const requestedDate = requestedByKey.get(r.key);
+        return { ...r, ...(promisedDate ? { promisedDate } : {}), ...(requestedDate ? { requestedDate } : {}) };
       }),
     });
     return {

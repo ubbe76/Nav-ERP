@@ -20,6 +20,7 @@ const preview = (over: Partial<web.SupplyPreview> = {}): web.SupplyPreview => ({
   shipDate: "2030-03-07",
   usesAlternatives: false,
   promise: null,
+  wish: null,
   rows: [],
   manufacture: [],
   groups: [],

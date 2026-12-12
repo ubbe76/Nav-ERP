@@ -45,6 +45,7 @@ import {
 } from "./DeliveryAddressChoice";
 import { Form, FormActions, FormError, FormHint, FormLineRow, FormLineRowTop, FormNotice, FormRow } from "../ui/Form";
 import { configuredEvaluationKey } from "../../lib/configuredEvaluationKey";
+import { deliveryTouchedAfter, followedDeliveryDate, rowFollowedDeliveryDate } from "../../lib/requestedDeliveryDate";
 
 interface CreateQuoteResponse {
   order: SalesOrder;
@@ -79,7 +80,13 @@ interface QuoteRow {
   unitFactor: number;
   // Own leveransdatum ("" = follows the order); only sent while "Eget leveransdatum per rad" is on.
   deliveryDate: string;
+  // Own Önskat leveransdatum ("" = the order's); the row's Leveransdatum
+  // follows it until typed (deliveryDateTouched). Same switch as deliveryDate.
+  requestedDate: string;
+  deliveryDateTouched: boolean;
 }
+
+const NO_ROW_DATES = { deliveryDate: "", requestedDate: "", deliveryDateTouched: false };
 
 // Skapa ersättningsorder (Kvalitet): the avvikelse the order is created for.
 // The row starts as the claimed article and quantity at à-pris 0, the note
@@ -122,9 +129,12 @@ export function NewQuoteForm({
   const exchangeRate = !foreign ? 1 : parseRate(orderRate.rate);
   const pricingKnown = /^[A-Z]{3}$/.test(orderCurrency) && exchangeRate !== null;
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState("");
-  // Fasta leveransdagar: the customer's earliest delivery date prefills the
-  // field unless the operator has touched it ("manuellt vinner"); an
-  // untouched field follows the suggestion, also back to empty.
+  // Önskat leveransdatum (etapp 3): the customer's wish. Leveransdatum
+  // follows it until the operator types one or takes the check's date.
+  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState("");
+  // Fasta leveransdagar: without a wish the customer's earliest delivery date
+  // prefills Leveransdatum unless the operator has touched it ("manuellt
+  // vinner"); an untouched field follows, also back to empty.
   const [dateTouched, setDateTouched] = useState(false);
   // Giltig t.o.m. (offer only): prefilled with today + the system setting.
   // null = not known (settings unavailable) — the field is then omitted and
@@ -156,8 +166,8 @@ export function NewQuoteForm({
   });
   useEffect(() => {
     if (dateTouched) return;
-    setExpectedDeliveryDate(suggestion?.date ?? "");
-  }, [suggestion, dateTouched]);
+    setExpectedDeliveryDate(followedDeliveryDate(requestedDeliveryDate, suggestion?.date));
+  }, [suggestion, dateTouched, requestedDeliveryDate]);
   const [note, setNote] = useState(deviation ? `Ersättning för ${deviation.number}` : "");
   // A quote answers the customer's inquiry (Kundens förfrågan); a direct
   // order carries their PO number (Kundens ordernummer).
@@ -184,9 +194,9 @@ export function NewQuoteForm({
           variantInfo: null,
           configuration: null,
           unitFactor: 1,
-          deliveryDate: "",
+          ...NO_ROW_DATES,
         }
-      : { article: null, quantity: "1", unitPrice: "0", discountPercent: "0", unitId: "", priceTouched: false, variantInfo: null, configuration: null, unitFactor: 1, deliveryDate: "" },
+      : { article: null, quantity: "1", unitPrice: "0", discountPercent: "0", unitId: "", priceTouched: false, variantInfo: null, configuration: null, unitFactor: 1, ...NO_ROW_DATES },
   ]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -227,14 +237,18 @@ export function NewQuoteForm({
         quantity: toBaseQuantity(quantity, r.unitFactor),
         ...(r.configuration ? { configuration: { selection: r.configuration.selection } } : {}),
         ...(perRowDates && r.deliveryDate ? { promisedDate: r.deliveryDate } : {}),
+        ...(perRowDates && r.requestedDate ? { requestedDate: r.requestedDate } : {}),
       },
     ];
   });
-  // Håller / Håller inte: only a date someone set — the customer's delivery-day
-  // suggestion fills the field by itself and is no promise to answer against.
+  // Håller / Håller inte: only a date someone set — typed, taken from the
+  // check, or following the customer's wish. The delivery-day suggestion fills
+  // the field by itself and is no promise to answer against.
+  const promisedSet = (dateTouched || requestedDeliveryDate !== "") && expectedDeliveryDate !== "";
   const checkRequest: DeliveryTimeCheckRequest = {
     ...(customer ? { customerId: customer.id } : {}),
-    ...(dateTouched && expectedDeliveryDate ? { promisedDate: expectedDeliveryDate } : {}),
+    ...(promisedSet ? { promisedDate: expectedDeliveryDate } : {}),
+    ...(requestedDeliveryDate ? { requestedDate: requestedDeliveryDate } : {}),
     rows: checkRows,
   };
 
@@ -259,7 +273,7 @@ export function NewQuoteForm({
   function addRow() {
     setRows((prev) => [
       ...prev,
-      { article: null, quantity: "1", unitPrice: "0", discountPercent: "0", unitId: "", priceTouched: false, variantInfo: null, configuration: null, unitFactor: 1, deliveryDate: "" },
+      { article: null, quantity: "1", unitPrice: "0", discountPercent: "0", unitId: "", priceTouched: false, variantInfo: null, configuration: null, unitFactor: 1, ...NO_ROW_DATES },
     ]);
   }
 
@@ -298,6 +312,7 @@ export function NewQuoteForm({
           currency: orderCurrency,
           ...(foreign ? { exchangeRate } : {}),
           expectedDeliveryDate: expectedDeliveryDate || undefined,
+          requestedDeliveryDate: requestedDeliveryDate || undefined,
           note: note || undefined,
           ...(mode === "order"
             ? { customerOrderNumber: customerOrderNumber.trim() || undefined }
@@ -321,6 +336,7 @@ export function NewQuoteForm({
             unitId: r.unitId === "" ? null : r.unitId,
             configuration: r.configuration ? { selection: r.configuration.selection } : undefined,
             expectedDeliveryDate: perRowDates && r.deliveryDate ? r.deliveryDate : undefined,
+            requestedDeliveryDate: perRowDates && r.requestedDate ? r.requestedDate : undefined,
           })),
         }),
       });
@@ -367,16 +383,22 @@ export function NewQuoteForm({
       )}
 
       <FormRow>
-        <Field label="Förväntat leveransdatum (valfritt)" htmlFor="expectedDeliveryDate">
+        <Field label="Önskat leveransdatum (valfritt)" htmlFor="requestedDeliveryDate">
+          <DateInput id="requestedDeliveryDate" size="sm" value={requestedDeliveryDate} onValueChange={setRequestedDeliveryDate} />
+        </Field>
+        <Field label="Leveransdatum (valfritt)" htmlFor="expectedDeliveryDate">
           <DateInput
             id="expectedDeliveryDate"
             size="sm"
             value={expectedDeliveryDate}
             onValueChange={(value) => {
-              setDateTouched(true);
-              setExpectedDeliveryDate(value);
+              // Emptied while there is a wish: it follows the wish again.
+              const touched = deliveryTouchedAfter(value, requestedDeliveryDate);
+              setDateTouched(touched);
+              setExpectedDeliveryDate(touched ? value : followedDeliveryDate(requestedDeliveryDate, suggestion?.date));
             }}
           />
+          {!dateTouched && requestedDeliveryDate !== "" && <FormHint>Följer önskat leveransdatum tills du ändrar det.</FormHint>}
           <DeliveryDateHint summary={summary} warning={warning} />
           <div style={{ marginTop: 8 }}>
             <Button type="button" variant="secondary" size="small" disabled={checkRows.length === 0} onClick={() => setDtcOpen(true)}>
@@ -384,6 +406,8 @@ export function NewQuoteForm({
             </Button>
           </div>
         </Field>
+      </FormRow>
+      <FormRow>
         <Field label="Anteckning (valfritt)" htmlFor="note">
           <Input id="note" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
@@ -470,6 +494,7 @@ export function NewQuoteForm({
               documentWord={mode === "quote" ? "offerten" : "ordern"}
               canRemove={rows.length > 1}
               perRowDate={perRowDates}
+              orderRequestedDate={requestedDeliveryDate}
               onChange={(patch) => updateRow(index, patch)}
               onRemove={() => removeRow(index)}
             />
@@ -544,6 +569,7 @@ function QuoteRowFields({
   documentWord,
   canRemove,
   perRowDate,
+  orderRequestedDate,
   onChange,
   onRemove,
 }: {
@@ -561,6 +587,8 @@ function QuoteRowFields({
   pricingKnown: boolean;
   canRemove: boolean;
   perRowDate: boolean;
+  // The order's Önskat leveransdatum: a row repeating it follows the order.
+  orderRequestedDate: string;
   onChange: (patch: Partial<QuoteRow>) => void;
   onRemove: () => void;
 }) {
@@ -852,14 +880,30 @@ function QuoteRowFields({
         </Field>
       </FormRow>
       {perRowDate && (
-        <Field label="Leveransdatum (tomt = som ordern)" htmlFor={`deliveryDate-${index}`}>
-          <DateInput
-            id={`deliveryDate-${index}`}
-            size="sm"
-            value={row.deliveryDate}
-            onValueChange={(value) => onChange({ deliveryDate: value })}
-          />
-        </Field>
+        <FormRow>
+          <Field label="Önskat leveransdatum (tomt = som ordern)" htmlFor={`requestedDate-${index}`}>
+            <DateInput
+              id={`requestedDate-${index}`}
+              size="sm"
+              value={row.requestedDate}
+              // The row's Leveransdatum follows its wish until typed.
+              onValueChange={(value) =>
+                onChange({ requestedDate: value, ...(row.deliveryDateTouched ? {} : { deliveryDate: rowFollowedDeliveryDate(value, orderRequestedDate) }) })
+              }
+            />
+          </Field>
+          <Field label="Leveransdatum (tomt = som ordern)" htmlFor={`deliveryDate-${index}`}>
+            <DateInput
+              id={`deliveryDate-${index}`}
+              size="sm"
+              value={row.deliveryDate}
+              onValueChange={(value) => {
+                const touched = deliveryTouchedAfter(value, row.requestedDate);
+                onChange({ deliveryDate: touched ? value : rowFollowedDeliveryDate(row.requestedDate, orderRequestedDate), deliveryDateTouched: touched });
+              }}
+            />
+          </Field>
+        </FormRow>
       )}
       {!row.priceTouched && row.quote && calculatedPriceText(row.quote, formatStockholmDate) && (
         <FormHint>{calculatedPriceText(row.quote, formatStockholmDate)}</FormHint>

@@ -414,6 +414,7 @@ async function insertRow(tx: Tx, salesOrderId: string, input: SalesRowWrite) {
       configuration: input.configuration ?? null,
       configurationCost: input.configurationCost ?? null,
       expectedDeliveryDate: input.expectedDeliveryDate ?? null,
+      requestedDeliveryDate: input.requestedDeliveryDate ?? null,
       priceOrigin: input.priceOrigin ?? "manual",
     })
     .returning();
@@ -1343,6 +1344,7 @@ export function createSalesRepository(db: Db) {
             carrierId: customer?.carrierId ?? null,
             invoiceCustomerId,
             expectedDeliveryDate: input.expectedDeliveryDate,
+            requestedDeliveryDate: input.requestedDeliveryDate,
             note: input.note,
             quoted: !input.confirm,
             quoteValidUntil: input.quoteValidUntil,
@@ -1388,6 +1390,7 @@ export function createSalesRepository(db: Db) {
                 configurationCost: r.configurationCost ?? null,
                 // null = the row follows the order's Leveransdatum.
                 expectedDeliveryDate: r.expectedDeliveryDate ?? null,
+                requestedDeliveryDate: r.requestedDeliveryDate ?? null,
                 priceOrigin: r.priceOrigin ?? "manual",
                 createdAt: new Date(now + stamp++),
               };
@@ -1771,6 +1774,7 @@ export function createSalesRepository(db: Db) {
             costCenterId: quote.costCenterId,
             projectId: quote.projectId,
             expectedDeliveryDate: quote.expectedDeliveryDate,
+            requestedDeliveryDate: quote.requestedDeliveryDate,
             note: quote.note,
             currency: quote.currency,
             exchangeRate: quote.exchangeRate,
@@ -1807,6 +1811,7 @@ export function createSalesRepository(db: Db) {
                     unitId: r.unitId,
                     unitFactor: r.unitFactor,
                     expectedDeliveryDate: r.expectedDeliveryDate,
+                    requestedDeliveryDate: r.requestedDeliveryDate,
                     configuration: r.configuration,
                     configurationCost: r.configurationCost,
                     setupForRowId: r.setupForRowId ? (newIds.get(r.setupForRowId) ?? null) : null,
@@ -2064,6 +2069,7 @@ export function createSalesRepository(db: Db) {
           configuration?: OrderRowConfiguration;
           configurationCost?: OrderRowConfigurationCost | null;
           expectedDeliveryDate?: string | null;
+          requestedDeliveryDate?: string | null;
           priceOrigin?: SalesRowPriceOrigin;
         } = {};
         if (patch.quantity !== undefined) set.quantityOrdered = String(patch.quantity);
@@ -2074,6 +2080,7 @@ export function createSalesRepository(db: Db) {
         if (patch.configuration !== undefined) set.configuration = patch.configuration;
         if (patch.configurationCost !== undefined) set.configurationCost = patch.configurationCost;
         if (patch.expectedDeliveryDate !== undefined) set.expectedDeliveryDate = patch.expectedDeliveryDate;
+        if (patch.requestedDeliveryDate !== undefined) set.requestedDeliveryDate = patch.requestedDeliveryDate;
         if (patch.priceOrigin !== undefined) set.priceOrigin = patch.priceOrigin;
         else if (
           (patch.unitPrice !== undefined && Math.round(patch.unitPrice * 10000) !== Math.round(Number(row.unitPrice) * 10000)) ||

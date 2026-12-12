@@ -2383,6 +2383,8 @@ export function createPlanningRepository(db: Db) {
           status: salesOrders.status,
           // Skapa det som saknas: the date the order promises now.
           expectedDeliveryDate: salesOrders.expectedDeliveryDate,
+          // Önskat leveransdatum (etapp 3): the check's Kundens önskade datum.
+          requestedDeliveryDate: salesOrders.requestedDeliveryDate,
         })
         .from(salesOrders)
         .where(eq(salesOrders.id, salesOrderId));
@@ -2396,6 +2398,7 @@ export function createPlanningRepository(db: Db) {
           configuration: salesOrderRows.configuration,
           // The row's own date (null = follows the order's) — Håller / Håller inte.
           expectedDeliveryDate: salesOrderRows.expectedDeliveryDate,
+          requestedDeliveryDate: salesOrderRows.requestedDeliveryDate,
         })
         .from(salesOrderRows)
         .where(eq(salesOrderRows.salesOrderId, salesOrderId))
@@ -2421,6 +2424,7 @@ export function createPlanningRepository(db: Db) {
           rest: Math.max(Number(r.quantityOrdered) - Number(r.quantityDelivered), 0),
           configuration: r.configuration as OrderRowConfiguration | null,
           expectedDeliveryDate: r.expectedDeliveryDate,
+          requestedDeliveryDate: r.requestedDeliveryDate,
           linkedOrders: linkedByRow.get(r.rowId) ?? [],
         })),
       };

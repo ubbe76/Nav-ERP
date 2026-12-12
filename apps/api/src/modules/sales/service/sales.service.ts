@@ -56,7 +56,7 @@ import type { RegisterReferenceReader } from "../../register/service/register.se
 import { RegisterEntryNotFoundError } from "../../register/service/register.service.js";
 import { mailSender, type MailService } from "../../mail/service/mail.service.js";
 import { formatBatchInfo, formatBatchLabel, formatQuantity, formatSerialInfo, type DocumentPdfService, type PalletCardPdfInput } from "../../mail/service/document-pdf.js";
-import { documentLanguageOf, localized, splitLateFilter, UNKNOWN_BATCH_LABEL, type DocumentLanguage } from "@navet/shared";
+import { documentLanguageOf, localized, promisedFollowsRequested, rowPromisedFollowsRequested, splitLateFilter, UNKNOWN_BATCH_LABEL, type DocumentLanguage } from "@navet/shared";
 import { documentTexts } from "../../mail/service/document-texts.js";
 import { salesOrderRowVat, salesOrderVatSummary } from "./order-vat.js";
 import {
@@ -2025,7 +2025,11 @@ export function createSalesService(
       // reusable article, and the next order for the same choices reuses it.
       // The same article may appear on several rows (two configurations
       // resolving to one variant included) — each stays its own row.
-      const rows = await resolveQuoteRows(input.rows.map((r) => resolveRowInput(pricing, r, createdBy)));
+      // Önskat leveransdatum (etapp 3): Leveransdatum follows the wish when
+      // none is given — on the order and on a row with a wish of its own.
+      const rows = await resolveQuoteRows(
+        input.rows.map((r) => resolveRowInput(pricing, rowPromisedFollowsRequested(r, input.requestedDeliveryDate), createdBy))
+      );
       const quoteValidUntil = await resolveQuoteValidUntil(input);
       // Kostnadsställen och projekt on the header: must exist and be pickable.
       const dimensions = await repo.resolveDimensions({ costCenterId: input.costCenterId, projectId: input.projectId });
@@ -2033,7 +2037,7 @@ export function createSalesService(
       // own transaction.
       const deviationId = input.deviationId;
       const created = await repo.createQuote(
-        { ...input, ...dimensions, rows, quoteValidUntil, currency, exchangeRate },
+        { ...promisedFollowsRequested(input), ...dimensions, rows, quoteValidUntil, currency, exchangeRate },
         createdBy,
         deviationId
           ? (tx, orderId) => linkDeviationInTx(tx, { deviationId, documentType: "sales_order", documentId: orderId, userId: createdBy })
@@ -2180,7 +2184,7 @@ export function createSalesService(
         throw new InvalidStatusTransitionError(`Cannot add rows to an order in status "${order.status}"`);
       }
       const pricing = orderPricing(order);
-      const { chainPriced, ...write } = await resolveRowInput(pricing, input, userId ?? null);
+      const { chainPriced, ...write } = await resolveRowInput(pricing, rowPromisedFollowsRequested(input, order.requestedDeliveryDate), userId ?? null);
       // Valuta: the repository re-reads the currency under the order's key
       // lock and refuses a row priced in a currency the order no longer has.
       // An article already on the order simply gets a second row. Påslag
@@ -2329,6 +2333,7 @@ export function createSalesService(
           configuration: configurationPatch,
           configurationCost: configurationCostPatch,
           expectedDeliveryDate: input.expectedDeliveryDate,
+          requestedDeliveryDate: input.requestedDeliveryDate,
           priceOrigin,
           // Påslag (#16 etapp 3): a chain price was computed with the order's
           // markups as read above — re-checked under the row lock.
@@ -2338,9 +2343,13 @@ export function createSalesService(
       );
       if (result.ok) {
         const article = await articleFiles.getArticle(existing.articleId);
-        // The row's own date only when it changed (the card always sends it).
+        // The row's own dates only when they changed (the card always sends them).
         const dateChanged = existing.expectedDeliveryDate !== result.row!.expectedDeliveryDate;
-        const date = (r: typeof existing) => (dateChanged ? { expectedDeliveryDate: r.expectedDeliveryDate } : {});
+        const wishChanged = existing.requestedDeliveryDate !== result.row!.requestedDeliveryDate;
+        const date = (r: typeof existing) => ({
+          ...(dateChanged ? { expectedDeliveryDate: r.expectedDeliveryDate } : {}),
+          ...(wishChanged ? { requestedDeliveryDate: r.requestedDeliveryDate } : {}),
+        });
         await audit.log({
           entityType: "sales_order_row",
           entityId: order.orderNumber,

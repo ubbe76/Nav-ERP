@@ -28,6 +28,8 @@ export type PublicOrderSource = {
   customerReference: string | null;
   deliveryAddressId: string | null;
   expectedDeliveryDate: string | null;
+  // Önskat leveransdatum (0250) — what the client sent, or null.
+  requestedDeliveryDate: string | null;
   quoteValidUntil: string | null;
   note: string | null;
   currency: string;
@@ -53,6 +55,7 @@ export function toPublicOrder(order: PublicOrderSource): PublicOrder {
     customerReference: order.customerReference,
     deliveryAddressId: order.deliveryAddressId,
     expectedDeliveryDate: order.expectedDeliveryDate,
+    requestedDeliveryDate: order.requestedDeliveryDate,
     quoteValidUntil: order.quoteValidUntil,
     note: order.note,
     currency: order.currency,
@@ -103,6 +106,7 @@ export type PublicOrderRowSource = {
   // fact as GET /price-quote's source "calculated"; never its basis.
   calculatedPrice: boolean;
   expectedDeliveryDate: string | null;
+  requestedDeliveryDate: string | null;
   configuration: unknown;
   // Ställkostnad: this row is the setup charge of the row it points at.
   setupForRowId: string | null;
@@ -121,6 +125,7 @@ export function toPublicOrderRow(row: PublicOrderRowSource): PublicOrderRow {
     discountPercent: row.discountPercent,
     calculatedPrice: row.calculatedPrice,
     expectedDeliveryDate: row.expectedDeliveryDate,
+    requestedDeliveryDate: row.requestedDeliveryDate,
     configuration: toPublicRowConfiguration(row.configuration),
     setupForRowId: row.setupForRowId,
   };

@@ -6,14 +6,17 @@ import type { ApplyDeliveryTimeResult, DeliveryTimeCheckResult, DtcPromise, DtcR
 export interface DeliveryTimeCheckRequest {
   customerId?: string;
   salesOrderId?: string;
-  // Håller / Håller inte: the form's Förväntat leveransdatum; a row's own
-  // date wins. With salesOrderId alone the server reads the order's dates.
+  // Håller / Håller inte: the form's Leveransdatum; a row's own date wins.
+  // With salesOrderId alone the server reads the order's dates.
   promisedDate?: string;
+  // Kundens önskade datum: the form's Önskat leveransdatum (a row's own wins).
+  requestedDate?: string;
   rows?: {
     articleId: string;
     quantity: number;
     configuration?: { selection: Record<string, string | number | boolean | null> };
     promisedDate?: string;
+    requestedDate?: string;
   }[];
 }
 
@@ -122,6 +125,27 @@ const lateText = (n: number) => (n === 1 ? "1 arbetsdag sent" : `${n} arbetsdaga
 export function chosenPromise(result: DeliveryTimeCheckResult, withAlternatives = true): DtcPromise | null {
   if (result.usesAlternatives && !withAlternatives) return result.ordinaryPromise ?? null;
   return result.promise ?? null;
+}
+
+// Kundens önskade datum (Önskat leveransdatum, etapp 3, the user's choice
+// 2026-12-12): the check answers against Leveransdatum, which follows the
+// wish until another date is chosen; when they differ the verdict on the wish
+// stands beside it as one line. Same choice of resources as chosenPromise.
+export function chosenWish(result: DeliveryTimeCheckResult, withAlternatives = true): DtcPromise | null {
+  if (result.usesAlternatives && !withAlternatives) return result.ordinaryWish ?? null;
+  return result.wish ?? null;
+}
+
+export function wishLine(wish: DtcPromise): string {
+  if (wish.date !== null) {
+    const head = `Kundens önskade datum ${shortDate(wish.date)}`;
+    const earliest = latestEarliest(wish);
+    if (wish.holds) return wish.marginDays === 0 || earliest === null ? `${head} håller precis` : `${head} håller · ${marginText(wish.marginDays ?? 0)}`;
+    if (earliest === null) return `${head} håller inte · ingen leveransdag inom två år`;
+    return `${head} håller inte · ${lateText(wish.daysLate ?? 1)}`;
+  }
+  if (wish.holds) return "Kundens önskade datum håller på alla rader";
+  return wish.lateRows === 1 ? "Kundens önskade datum håller inte på 1 rad" : `Kundens önskade datum håller inte på ${wish.lateRows} rader`;
 }
 
 // The rows' latest earliest delivery (null when one has none) — with a

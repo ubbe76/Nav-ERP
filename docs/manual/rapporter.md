@@ -40,7 +40,7 @@ Definitionerna:
 
 **Rapporter → Leveransprecision** mäter hur väl lovade leveransdatum hålls, för kundordrar och inköpsordrar var för sig.
 
-- **Kundordrar**: ordern räknas när den är **Levererad** eller **Fakturerad**. Utlovat datum är orderns **Förväntat leveransdatum** (dagen kunden får varan — även för kunder med [transportdagar](/hjalp/forsaljning#leveransdagar)); faktiskt datum är det **sista leveranstillfällets** datum. Leverans samma dag som utlovat räknas **i tid**.
+- **Kundordrar**: ordern räknas när den är **Levererad** eller **Fakturerad**. Utlovat datum är orderns **Leveransdatum** (dagen kunden får varan — även för kunder med [transportdagar](/hjalp/forsaljning#leveransdagar)); faktiskt datum är det **sista leveranstillfällets** datum. Leverans samma dag som utlovat räknas **i tid**.
 - **Inköpsordrar**: ordern räknas när den är **Mottagen** eller **Stängd** och har minst en inleverans. Faktiskt datum är den sista inleveransens datum — även inleveranser av lego- och tjänsterader, som inte ger någon lagerrörelse. Ångrade inleveranser räknas inte.
 - **Marginaler**: utan inställningar är en leverans sen redan dagen efter utlovat datum, och en tidig leverans räknas som i tid. Under [System → Inställningar → Leveransprecision](/hjalp/system#leveransprecision) kan du ge kundordrar och inköpsordrar var sin marginal: **Sen efter** (sen först mer än så många dagar efter datumet) och **För tidig före** (för tidig när leveransen kommer mer än så många dagar före). Raden under varje tabell visar vilka marginaler som gäller.
 - Är marginalen för tidiga leveranser påslagen får tabellen kolumnen **För tidiga** (under **Motpart**: **Tidiga**), och den finns även i exportfilen.

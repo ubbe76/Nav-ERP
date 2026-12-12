@@ -117,6 +117,9 @@ export function SalesOrderOverviewContent({ id, onOpen, onLabel }: OverviewConte
             {order.customerOrderNumber && <Fact label="Kundens ordernummer">{order.customerOrderNumber}</Fact>}
             {order.customerInquiryNumber && <Fact label="Kundens förfrågan">{order.customerInquiryNumber}</Fact>}
             {order.customerReference && <Fact label="Referens">{order.customerReference}</Fact>}
+            {order.requestedDeliveryDate && order.requestedDeliveryDate !== order.expectedDeliveryDate && (
+              <Fact label="Önskat leveransdatum">{order.requestedDeliveryDate}</Fact>
+            )}
             <Fact label="Leveransdatum">{order.expectedDeliveryDate ?? "—"}</Fact>
             {deliveryTerms && <Fact label="Leveransvillkor">{deliveryTerms}</Fact>}
             {carrier && <Fact label="Speditör">{carrier}</Fact>}

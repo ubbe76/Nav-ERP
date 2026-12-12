@@ -49,6 +49,19 @@
   color: var(--color-text-muted);
 }
 
+/* Kundens önskade datum (Önskat leveransdatum ≠ Leveransdatum). */
+.verdictWish {
+  font-size: 14px;
+}
+
+.verdictWish[data-verdict="holds"] {
+  color: var(--status-running-text);
+}
+
+.verdictWish[data-verdict="late"] {
+  color: var(--status-stopped-text);
+}
+
 .rowVerdict {
   font-weight: 600;
 }
