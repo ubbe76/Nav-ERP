@@ -721,7 +721,7 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   (admin, egen guide med kolumnmappning, förhandsgranskning
   och atomiskt genomförande — samma flöde som leverantörs- och kundimporten);
   artikeln har även **extra benämning** (flerradig, utskrivbar på valda
-  dokument), **säkerhetslager** för behovsberäkningen, **Pos.** på
+  dokument), **säkerhetslager** för inköps- och tillverkningsförslagen, **Pos.** på
   strukturraden och **cykeltid** och **transportkostnad** (lego) på
   operationen; **Streckkod (EAN)** på artikeln, **etiketter** för artiklar
   och lagerplatser (A4-ark eller etikettskrivare, Code 128 eller QR) och
@@ -852,9 +852,10 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   härledd **koppling till halvfabrikatens ordrar** (**Täcks av** och
   **Går till** på TO-kortet, märket **Halvfabrikat sent**, **Flytta
   halvfabrikaten** och **Skapa saknade halvfabrikat**);
-  **behovsberäkning** med **tidsfasade** orderförslag (ett förslag per
-  behovsvecka med senaste dag att beställa eller starta utifrån
-  **ledtiden**), **prognos** för prognosstyrda artiklar (snittet av
+  **Inköpsförslag** (under Inköp: köpta artiklar och lego) och
+  **Tillverkningsförslag** (under Tillverkning) ur samma behovsberäkning, med
+  **tidsfasade** orderförslag (ett förslag per behovsvecka med senaste dag
+  att beställa eller starta utifrån **ledtiden**), **prognos** för prognosstyrda artiklar (snittet av
   förbrukningen eller ett eget antal per månad, förbrukad av order) och
   **Skapa ordrar** (resultatet
   återanvänds en minut, **Uppdatera** räknar om), **artikelöversikt**
@@ -864,9 +865,11 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   **Planera**, nästa operation nästa arbetsdag plus kötid, flyttas till en
   dag och låses för hand, och en ny tillverkningsorder planeras direkt);
   **körplan** per resurs och dag där arbetsledaren ordnar dagens arbeten;
-  **Leveranstidskontroll** på kundordern räknar fram ett
-  leveransdatum ur lager, inköp och kapacitet och kan skapa och låsa
-  tillverkningsordrarna för det som saknas; **Skapa det som saknas** på
+  **Leveranstidskontroll** på kundordern räknar fram tidigaste
+  leveransdatum ur lager, inköp och kapacitet, svarar om orderns
+  leveransdatum och kundens **önskade leveransdatum** håller (med marginal
+  eller arbetsdagar sent och vad som begränsar) och kan skapa
+  tillverkningsordrarna för det som saknas, med färdigdatum mot kundens datum; **Skapa det som saknas** på
   kundordern och tillverkningsordern skapar tillverkningsordrar, inköp och
   lego i ett svep, och fliken **Försörjning** på kundordern samlar det som
   saknas, är sent eller inte skickat; artikelns **Styrning** avgör om den
@@ -973,7 +976,7 @@ Alla register och strukturer är fullt redigerbara i efterhand:
   tillverkningsorder, artikel och saldo, flytt, rapportering och **stämpling av arbeten** (närvaro
   stämplas bara på terminalen; på surfplattan står listan bredvid ordern, och
   hela Nav öppnas per användare och enhet); ett **översiktsfönster** som följer
-  klicken i Behovsberäkningen och Dagplan, och översikter för inköps-, kund-
+  klicken i förslagen och Dagplan, och översikter för inköps-, kund-
   och tillverkningsorder; en ram som i
   ett program med **ikonlist och modulpanel**, **flikar per funktion** och
   **lista och kort** (en smal lista bredvid dokumentet för tio register),
