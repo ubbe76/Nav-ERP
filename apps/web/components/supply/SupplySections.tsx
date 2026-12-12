@@ -95,8 +95,8 @@ export function SupplyStockSection({
     <>
       <SectionHeading>Lagerstyrt</SectionHeading>
       <FormHint attached>
-        Lagerstyrda artiklar köps och tillverkas inte per order — de fylls på mot säkerhetslagret i Behovsberäkningen. Kryssa i en påfyllnad
-        för att skapa den nu (behovsberäkningens eget förslag).
+        Lagerstyrda artiklar köps och tillverkas inte per order — de fylls på mot säkerhetslagret i Inköpsförslag och Tillverkningsförslag. Kryssa i en
+        påfyllnad för att skapa den nu (samma förslag som där).
       </FormHint>
       <ul className={styles.list}>
         {stock.map((s) => (
@@ -132,7 +132,7 @@ export function SupplyStockSection({
                   </label>
                 );
               })}
-              {s.refills !== null && s.refills.length === 0 && <span className={styles.muted}>Behovsberäkningen föreslår ingen påfyllnad just nu.</span>}
+              {s.refills !== null && s.refills.length === 0 && <span className={styles.muted}>Inköps- och tillverkningsförslagen föreslår ingen påfyllnad just nu.</span>}
             </div>
           </li>
         ))}

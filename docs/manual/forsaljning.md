@@ -82,7 +82,7 @@ Kundorderns **Förväntat leveransdatum** är **dagen kunden får varan**. Det v
 
 - **Ny kundorder** och **Ny offert:** väljer du en kund med leveransdagar fylls **Förväntat leveransdatum (valfritt)** i med det tidigast möjliga leveransdatumet. Förslaget räknar bara kundens egna dagar och tar inte hänsyn till lager, material eller beläggning — det gör [Leveranstidskontroll](#leveranstidskontroll), som även räknar lager, inköpsledtider och beläggning i produktionen. Under fältet står en sammanfattning, t.ex. "Kunden tar emot tis · 2 transportdagar" eller "Vi skickar mån, tor". Ändrar du datumet själv rör förslaget det inte mer.
 - **Varning** under datumfältet, bara när kunden har leveransdagar och aldrig som spärr: i ankomstläget "Kunden tar inte emot leveranser på onsdagar." (på en helgdag "… på helgdagar."), i avsändningsläget "Datumet passar inte våra avsändningsdagar till kunden (mån, tor + 2 transportdagar)."
-- **Planering:** behovsberäkningen, artikelöversikten och färdigdatumsförslaget räknar kundorderns behov på **avsändningsdagen**, se [Föreslaget färdigdatum](/hjalp/tillverkning#foreslaget-fardigdatum). Kundorderkortet visar fortfarande leveransdatumet, och [leveransprecisionsrapporten](/hjalp/rapporter) mäter mot leveransdatumet.
+- **Planering:** inköps- och tillverkningsförslagen, artikelöversikten och färdigdatumsförslaget räknar kundorderns behov på **avsändningsdagen**, se [Föreslaget färdigdatum](/hjalp/tillverkning#foreslaget-fardigdatum). Kundorderkortet visar fortfarande leveransdatumet, och [leveransprecisionsrapporten](/hjalp/rapporter) mäter mot leveransdatumet.
 
 Kundimporten läser inte fälten — de sätts på kortet.
 
@@ -522,16 +522,16 @@ Dialogen **Skapa det som saknas** visar först vad som kommer att hända, och in
 - **Beräknad leverans** är samma datum som [Leveranstidskontroll](#leveranstidskontroll) räknar fram, med det datum ordern lovar i dag (*lovat …*) bredvid.
 - **Orderns rader** visar för varje rad om den **Tillverkas**, **Köps**, **Täcks redan** av lager eller öppna ordrar eller är **Lagerstyrd**.
 - **Tillverkas** listar tillverkningsordrarna, med halvfabrikaten indragna under sin förälder. Det är samma ordrar som [Skapa tillverkningsordrar för det som saknas](#skapa-tillverkningsordrar-for-det-som-saknas) skapar, planerade på de dagar kontrollen räknade med.
-- **Köps** visar inköpen grupperade per leverantör (artikelns huvudleverantör) med **Antal**, **Behövs** (dagen tillverkningsordern som materialet går till startar, för en köpt orderrad avsändningsdagen) och **Önskat leveransdatum** på inköpsraden. Antalet följer artikelns **Orderkvantitet** och **Avrundning**, som i Behovsberäkningen. Har leverantören en inköpsorder i **Utkast** läggs raderna på den äldsta (*läggs till på utkastet IO-…*), annars blir det en ny inköpsorder.
+- **Köps** visar inköpen grupperade per leverantör (artikelns huvudleverantör) med **Antal**, **Behövs** (dagen tillverkningsordern som materialet går till startar, för en köpt orderrad avsändningsdagen) och **Önskat leveransdatum** på inköpsraden. Antalet följer artikelns **Orderkvantitet** och **Avrundning**, som i Inköpsförslag. Har leverantören en inköpsorder i **Utkast** läggs raderna på den äldsta (*läggs till på utkastet IO-…*), annars blir det en ny inköpsorder.
 - **Lego** visar legooperationerna på de nya tillverkningsordrarna, per legoleverantör, med dagen godset är **Tillbaka**. Ett utkast hos leverantören som bara har legorader används på samma sätt. Lego på en konfigurerad rad beställs från tillverkningsorderns kort.
-- **Lagerstyrt** visar lagerstyrda artiklar som ordern saknar (se **Styrning** i [Artiklar](/hjalp/artiklar#lager)). De köps eller tillverkas inte per order, men Behovsberäkningens förslag för artikeln står under raden, var för sig med en kryssruta som är urkryssad från början. Kryssar du i ett förslag skapas det tillsammans med resten, som med **Skapa ordrar** i [Behovsberäkningen](/hjalp/tillverkning#behovsberakning).
+- **Lagerstyrt** visar lagerstyrda artiklar som ordern saknar (se **Styrning** i [Artiklar](/hjalp/artiklar#lager)). De köps eller tillverkas inte per order, men påfyllnadsförslaget från Inköpsförslag eller Tillverkningsförslag står under raden, var för sig med en kryssruta som är urkryssad från början. Kryssar du i ett förslag skapas det tillsammans med resten, som med **Skapa ordrar** i [Inköpsförslag](/hjalp/inkop#inkopsforslag) och [Tillverkningsförslag](/hjalp/tillverkning#tillverkningsforslag).
 - **Saknar leverantör** listar det som skulle köpas men saknar huvudleverantör (eller en legooperation utan leverantör) — det köps inte här.
 
 Längst ned väljer du **Lås dagarna så att leveransdatumet håller** (förvald, som i kontrollen — **Planera** flyttar då inte de nya tillverkningsordrarna) och **Sätt orderns leveransdatum till …** (förvald när ordern saknar datum eller när det beräknade datumet är senare än det lovade). Knappen säger vad som skapas, till exempel **Skapa 2 TO och 3 IO**.
 
 Allt skapas i ett svep och allt eller inget: tillverkningsordrarna, inköpsraderna och orderns leveransdatum. Har något ändrats sedan dialogen öppnades — en annan order tog lagret, ett utkast skickades — skapas ingenting, och dialogen visar den nya förhandsvisningen med texten *Läget har ändrats sedan förhandsvisningen*. Efteråt visar dialogen inköpsordrarna med **Ladda ner PDF**, **Skriv ut** och **Maila** och tillverkningsordrarna med länkar. Inköpsordrarna är **Utkast** — granska och skicka dem som vanligt (se [Inköp](/hjalp/inkop#inkopsorder)).
 
-Bara orderns eget behov skapas: lager och öppna ordrar som andra order redan räknar med tas inte, och efteråt har Behovsberäkningen inget förslag för det ordern behöver. Material till tillverkningsordrar som redan finns köps från tillverkningsorderns kort, med [Skapa det som saknas](/hjalp/tillverkning#skapa-det-som-saknas) där. **Behörighet:** tillverkningsordrar kräver Försäljning eller Tillverkning och inköp Inköp eller Tillverkning — dialogen säger till när du saknar något av det.
+Bara orderns eget behov skapas: lager och öppna ordrar som andra order redan räknar med tas inte, och efteråt har Inköpsförslag och Tillverkningsförslag inget förslag för det ordern behöver. Material till tillverkningsordrar som redan finns köps från tillverkningsorderns kort, med [Skapa det som saknas](/hjalp/tillverkning#skapa-det-som-saknas) där. **Behörighet:** tillverkningsordrar kräver Försäljning eller Tillverkning och inköp Inköp eller Tillverkning — dialogen säger till när du saknar något av det.
 
 ## Försörjning
 
@@ -610,7 +610,7 @@ Klicka på märket för att se vad som täcker raden, en rad per källa: *Lager 
 
 Så räknas det:
 
-- **Avsändningsdagen** är radens leveransdatum (radens eget, annars orderns) flyttat bakåt med kundens transportdagar och leveransdagar — samma dag som artikelöversikten och behovsberäkningen planerar mot.
+- **Avsändningsdagen** är radens leveransdatum (radens eget, annars orderns) flyttat bakåt med kundens transportdagar och leveransdagar — samma dag som artikelöversikten och inköps- och tillverkningsförslagen planerar mot.
 - **Klart** är i dag för lager, ankomstdatumet för en inköpsorder och den planerade klar-dagen för en tillverkningsorder (färdigdatumet om den inte är planerad). Ett datum som har passerat räknas som i dag.
 - En tillgång är **i tid** när den är klar senast på avsändningsdagen. Lagret är aldrig sent.
 - Lager, inköpsordrar och tillverkningsordrar fördelas på behoven i datumordning — det tidigaste behovet får först. Spärrade lagerplatser räknas inte.
@@ -680,7 +680,7 @@ Räknade kontrollen med tillverkade artiklar som saknas i lager, visas under res
 
 - Det skapas **en tillverkningsorder per brist-parti på varje nivå** i strukturen: kundorderradens artikel (kopplad till raden, som **Skapa tillverkningsorder** — raden visar därefter **I tillverkning**) och de halvfabrikat som saknas under den (vanliga tillverkningsordrar med noteringen "Skapad från leveranstidskontroll för KO-…"). Antalet är bristen (avrundat enligt artikelns **Avrundning**), färdigdatumet är det datum kontrollen räknade för partiet.
 - Ordrarna **planeras på exakt de dagar kontrollen räknade med**, så att det lovade datumet håller kapaciteten — de syns direkt i [Beläggning](/hjalp/tillverkning#belaggning). Halvfabrikaten skapas före sin förälder.
-- **Lagerstyrda artiklar tillverkas inte per order.** En artikel med **Styrning** **Lagerstyrd** (se [Artiklar](/hjalp/artiklar#lager)) räknas med i datumet som om den tillverkades nu, men varken den eller något under den får en tillverkningsorder — resultatet säger *… är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern*, och påfyllningen föreslås i Behovsberäkningen. Det gäller även kundorderradens egen artikel. En konfigurerad rad (beställningsvara) tillverkas alltid för ordern.
+- **Lagerstyrda artiklar tillverkas inte per order.** En artikel med **Styrning** **Lagerstyrd** (se [Artiklar](/hjalp/artiklar#lager)) räknas med i datumet som om den tillverkades nu, men varken den eller något under den får en tillverkningsorder — resultatet säger *… är lagerstyrd — fylls på i Tillverkningsförslag, ingen tillverkningsorder för ordern*, och påfyllningen föreslås i Tillverkningsförslag. Det gäller även kundorderradens egen artikel. En konfigurerad rad (beställningsvara) tillverkas alltid för ordern.
 - **Inköp skapas inte här.** Använd [Skapa det som saknas](#skapa-det-som-saknas) på kundordern — den skapar samma tillverkningsordrar och köper dessutom materialet och legooperationerna i samma svep.
 - Tillverkningsordrarna **låses** på de dagar kontrollen räknade, så att **Planera** i [Beläggning](/hjalp/tillverkning#belaggning) inte flyttar dem — det lovade datumet håller tills någon väljer **Lås upp** på operationen.
 - Allt eller inget: går något fel skapas ingen order alls och datumet ändras inte.
@@ -734,7 +734,7 @@ Under resultatet kan noteringar visas när något i underlaget saknas. Gäller s
 - *<dokumentnr> är försenad — räknad som tillgänglig direkt*
 - *<dokumentnr> är ett utkast — räknat som tillgång*
 - *<artikel> saknar beredning — räknad som tillgänglig direkt*
-- *<artikel> är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern* (datumet räknas som om artikeln tillverkades nu, men reservationen skapar ingen order för den, se [Skapa tillverkningsordrar för det som saknas](#skapa-tillverkningsordrar-for-det-som-saknas))
+- *<artikel> är lagerstyrd — fylls på i Tillverkningsförslag, ingen tillverkningsorder för ordern* (datumet räknas som om artikeln tillverkades nu, men reservationen skapar ingen order för den, se [Skapa tillverkningsordrar för det som saknas](#skapa-tillverkningsordrar-for-det-som-saknas))
 - *Resurs <kod> saknar veckoschema och timmar per dag — kapaciteten räknas inte* (ange **Veckoschema (kapacitet)** eller **Kapacitet per dag (tt:mm)** på resursen)
 - *Legoresurs <kod> saknar ledtid — räknad som 0 dagar*
 - *Resurs <kod> har <n> h beläggning utan datum som inte räknas*

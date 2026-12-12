@@ -1,27 +1,20 @@
-import { AppShell } from "../../../components/AppShell";
-import { BehovsberakningPageClient } from "../../../components/planning/BehovsberakningPageClient";
-import { HelpLink } from "../../../components/ui/HelpLink";
-import { getListPageSize } from "../../../lib/listPageSize";
-import shellStyles from "../../../components/AppShell.module.css";
+import { redirect } from "next/navigation";
 
-// Behovsberäkning (MRP light, E1) — the routine itself fetches and mutates
-// client-side (row-level editable proposal quantities, selection state, and
-// a refetch after order creation), so this server component only fetches the
-// user's "rader per sida" preference and owns the shell/topbar. Not
-// admin-gated — any user who can plan production/purchase.
-export default async function BehovsberakningPage() {
-  const pageSize = await getListPageSize();
-  return (
-    <AppShell>
-      <div className={shellStyles.topbar}>
-        <div>
-          <div className={shellStyles.title}>Behovsberäkning</div>
-          <div className={shellStyles.meta}>Nettobehov per artikel — föreslå och skapa inköps- och tillverkningsordrar</div>
-        </div>
-        <HelpLink chapter="tillverkning" anchor="behovsberakning" label="Hjälp om behovsberäkning" />
-      </div>
-
-      <BehovsberakningPageClient pageSize={pageSize} />
-    </AppShell>
-  );
+// Behovsberäkningen became Inköpsförslag and Tillverkningsförslag
+// (2026-12-12). Only Tillverkning could open it, so an old link, favorite or
+// saved tab goes to Tillverkningsförslag, with its filters.
+export default async function BehovsberakningRedirect({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.set(key, v);
+  }
+  // The old page's Alla/Artiklar/Lego and type filters have no meaning there.
+  params.delete("kind");
+  params.delete("type");
+  const qs = params.toString();
+  redirect(`/tillverkning/tillverkningsforslag${qs ? `?${qs}` : ""}`);
 }

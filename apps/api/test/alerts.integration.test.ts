@@ -612,9 +612,11 @@ describe("purchase_needed / manufacture_needed", () => {
     expect(purchase.items.map((i) => [i.key, i.href, i.secondary])).toEqual([
       [part.id, `/artiklar/oversikt?article=${part.id}`, "Föreslaget antal 25 st · projekterat saldo 0 st"],
     ]);
-    expect(purchase.listHref).toBe("/tillverkning/behovsberakning");
+    // Inköpsförslag och Tillverkningsförslag (2026-12-12): each group opens its own routine.
+    expect(purchase.listHref).toBe("/inkop/inkopsforslag");
     const manufacture = await group("manufacture_needed");
     expect(manufacture.items.map((i) => [i.key, i.secondary])).toEqual([[product.id, "Föreslaget antal 4 st · projekterat saldo 0 st"]]);
+    expect(manufacture.listHref).toBe("/tillverkning/tillverkningsforslag");
   });
 });
 

@@ -152,7 +152,7 @@ export function LocationsSection({
 
   async function release(row: StockLocation) {
     const ok = await confirmDialog(
-      `Släppa spärren på ${placeLabels.place(row.warehouseName, row.name)}? Saldot räknas igen i behovsberäkningen och kan tas med Automatiskt.`,
+      `Släppa spärren på ${placeLabels.place(row.warehouseName, row.name)}? Saldot räknas igen i inköps- och tillverkningsförslagen och kan tas med Automatiskt.`,
       { confirmLabel: "Släpp spärr" }
     );
     if (!ok) return;
@@ -389,7 +389,7 @@ export function LocationsSection({
             />
           </Field>
           <FormHint>
-            Saldo på en spärrad lagerplats räknas inte i behovsberäkningen, Materialbrist och Leveranstidskontrollen och
+            Saldo på en spärrad lagerplats räknas inte i inköps- och tillverkningsförslagen, Materialbrist och Leveranstidskontrollen och
             tas aldrig med Automatiskt. Det värderas som vanligt.{" "}
             <HelpLink chapter="lager" anchor="sparrade-lagerplatser" label="Hjälp om spärrade lagerplatser" />
           </FormHint>
@@ -482,7 +482,7 @@ export function LocationsSection({
               </Field>
             )}
             <FormHint>
-              Saldo på en spärrad lagerplats räknas inte i behovsberäkningen, Materialbrist och Leveranstidskontrollen och
+              Saldo på en spärrad lagerplats räknas inte i inköps- och tillverkningsförslagen, Materialbrist och Leveranstidskontrollen och
               tas aldrig med Automatiskt. Det värderas som vanligt.
             </FormHint>
 

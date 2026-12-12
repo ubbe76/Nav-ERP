@@ -255,7 +255,7 @@ describe("reservationen — Styrning", () => {
     expect(check.deliveryDate).toBe(DELIVERY);
     expect(check.batches.map((b) => [b.level, b.articleNumber])).toEqual([[1, world.parent.articleNumber]]);
     expect(check.rows[0]!.notes).toContain(
-      `${world.child.articleNumber} är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern`
+      `${world.child.articleNumber} är lagerstyrd — fylls på i Tillverkningsförslag, ingen tillverkningsorder för ordern`
     );
 
     const applied = await planningService.applyDeliveryTime(
@@ -270,7 +270,7 @@ describe("reservationen — Styrning", () => {
     // Skapa saknade halvfabrikat on the parent's TO: a note, never a TO.
     const preview = await planningService.getMissingComponents(applied.manufacturingOrders[0]!.id);
     expect(preview.orders).toEqual([]);
-    expect(preview.notes).toEqual([`${world.child.articleNumber} är lagerstyrd (10 st saknas) — fylls på i Behovsberäkningen`]);
+    expect(preview.notes).toEqual([`${world.child.articleNumber} är lagerstyrd (10 st saknas) — fylls på i Tillverkningsförslag`]);
 
     // The behovsberäkning proposes the refill: the parent's material is a
     // firm need of the child.

@@ -154,7 +154,7 @@ export function lateWarning(row: MissingOrderRow): string {
 function refusal(article: MissingArticle, bomIndex: Map<string, BomEdge[]>, shortage: number): string | null {
   if (!article.active) return `${article.articleNumber} är inaktiv — ingen tillverkningsorder`;
   if (!suppliedPerOrder(article)) {
-    return `${article.articleNumber} är lagerstyrd (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — fylls på i Behovsberäkningen`;
+    return `${article.articleNumber} är lagerstyrd (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — fylls på i ${article.type === "purchased" ? "Inköpsförslag" : "Tillverkningsförslag"}`;
   }
   if (article.configuratorMode === "variants") return `${article.articleNumber} är en variantmall — välj en variant`;
   if (article.configuratorMode === "to_order") return `${article.articleNumber} är en beställningsvara — skapas från kundorderraden`;
@@ -222,7 +222,7 @@ export function planMissingComponents(input: MissingComponentsInput): MissingCom
   // active), a stock shortage (buy mode, lagerstyrd) or a note.
   function purchased(article: MissingArticle, shortage: number, needDate: string | null, parent: Pending | null, level: number) {
     if (!buy) {
-      note(`${article.articleNumber} köps (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — syns i Behovsberäkningen`);
+      note(`${article.articleNumber} köps (${formatQuantity(shortage)} ${article.unitCode ?? "st"} saknas) — syns i Inköpsförslag`);
       return;
     }
     if (!article.active) {

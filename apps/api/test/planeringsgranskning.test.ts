@@ -1056,3 +1056,46 @@ describe("9 — delinleverans på en konfigurerad rad", () => {
     expect(after!.proposals.map((p) => [p.key, p.quantity])).toEqual([[`configured:${row.id}`, 4]]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 8. Inköpsförslag och Tillverkningsförslag (2026-12-12): ?area= on the one calculation
+// ---------------------------------------------------------------------------
+
+describe("8 — area på GET /planning/requirements (Inköpsförslag / Tillverkningsförslag)", () => {
+  it("purchase = bought articles and lego, manufacture = made articles; kind narrows the purchase side; the CSV is named after the routine", async () => {
+    const articles = await proposalWorld();
+    const lego = await legoWorld({ codes: ["120", "920"] });
+    const app = await planningApp(planningService);
+    const get = async (query: string) => {
+      const res = await app.inject({ method: "GET", url: `/planning/requirements?${query}` });
+      expect(res.statusCode).toBe(200);
+      return res.json() as { rows: { articleId: string; proposalKind: string | null; type: string }[]; total: number };
+    };
+
+    const purchase = await get("refresh=true&area=purchase&limit=100");
+    expect(purchase.rows.map((r) => r.proposalKind).sort()).toEqual(["purchase", "subcontract"]);
+    expect(purchase.rows.map((r) => r.articleId).sort()).toEqual([articles.bought.id, lego.parent.id].sort());
+    expect(purchase.total).toBe(2);
+
+    const manufacture = await get("area=manufacture&limit=100");
+    expect(manufacture.rows.map((r) => [r.articleId, r.proposalKind])).toEqual([[articles.made.id, "manufacture"]]);
+
+    // Köp / Lego inside Inköpsförslag.
+    expect((await get("area=purchase&kind=article&limit=100")).rows.map((r) => r.articleId)).toEqual([articles.bought.id]);
+    expect((await get("area=purchase&kind=lego&limit=100")).rows.map((r) => r.articleId)).toEqual([lego.parent.id]);
+
+    // Visa alla artiklar: a row without a proposal goes by the article's type.
+    const shown = await get("area=manufacture&showAll=true&limit=100");
+    expect(shown.rows.every((r) => r.proposalKind === "manufacture" || r.proposalKind === "configured" || (r.proposalKind === null && r.type === "manufactured"))).toBe(true);
+    const shownPurchase = await get("area=purchase&showAll=true&limit=100");
+    expect(shownPurchase.rows.some((r) => r.proposalKind === null && r.type === "manufactured")).toBe(false);
+
+    const csv = await app.inject({ method: "GET", url: "/planning/requirements/csv?area=purchase" });
+    expect(csv.statusCode).toBe(200);
+    expect(csv.headers["content-disposition"]).toMatch(/inkopsforslag/);
+    const csvMade = await app.inject({ method: "GET", url: "/planning/requirements/csv?area=manufacture" });
+    expect(csvMade.headers["content-disposition"]).toMatch(/tillverkningsforslag/);
+
+    await expect(get("area=other")).rejects.toThrow();
+  });
+});

@@ -83,10 +83,10 @@ describe("planMissingComponents", () => {
       { articleId: H, level: 1, quantity: 2, dueDate: "2030-03-21", late: false, needDate: "2030-03-22", parentKey: null },
       { articleId: S, level: 2, quantity: 2, dueDate: "2030-03-19", late: false, needDate: "2030-03-20", parentKey: r.orders[0]!.key },
     ]);
-    expect(r.notes).toEqual(["R köps (2 st saknas) — syns i Behovsberäkningen"]);
+    expect(r.notes).toEqual(["R köps (2 st saknas) — syns i Inköpsförslag"]);
     // The note speaks the article's own base unit.
     const kg = planMissingComponents(input({ articleList: [article(H), article(S), article(R, { type: "purchased", unitCode: "kg" })] }));
-    expect(kg.notes).toEqual(["R köps (2 kg saknas) — syns i Behovsberäkningen"]);
+    expect(kg.notes).toEqual(["R köps (2 kg saknas) — syns i Inköpsförslag"]);
   });
 
   it("the quantity is the order-quantity multiple, then Avrundning — and the child's demand follows the rounded quantity", () => {
@@ -95,7 +95,7 @@ describe("planMissingComponents", () => {
       [H, 6],
       [S, 6],
     ]);
-    expect(r.notes).toEqual(["R köps (6 st saknas) — syns i Behovsberäkningen"]);
+    expect(r.notes).toEqual(["R köps (6 st saknas) — syns i Inköpsförslag"]);
   });
 
   describe("netting against the closing balances", () => {
@@ -127,7 +127,7 @@ describe("planMissingComponents", () => {
         [H2, 1, 2],
         [S, 2, 5],
       ]);
-      expect(r.notes).toEqual(["R köps (5 st saknas) — syns i Behovsberäkningen"]);
+      expect(r.notes).toEqual(["R köps (5 st saknas) — syns i Inköpsförslag"]);
     });
 
     it("an existing shortage of other demands is never created for — only the new demand", () => {
@@ -207,9 +207,9 @@ describe("planMissingComponents", () => {
     expect(r.notes).toEqual([
       "B är en beställningsvara — skapas från kundorderraden",
       "N saknar beredning — ingen tillverkningsorder utan struktur och rutt",
-      "R köps (3 st saknas) — syns i Behovsberäkningen",
+      "R köps (3 st saknas) — syns i Inköpsförslag",
       "V är en variantmall — välj en variant",
-      "R köps (1 st saknas) — syns i Behovsberäkningen",
+      "R köps (1 st saknas) — syns i Inköpsförslag",
     ]);
   });
 
@@ -219,7 +219,7 @@ describe("planMissingComponents", () => {
       { articleId: H, level: 1, quantity: 2, dueDate: null, late: false, needDate: null, parentKey: null },
       { articleId: S, level: 2, quantity: 2, dueDate: null, late: false, needDate: null, parentKey: r.orders[0]!.key },
     ]);
-    expect(r.notes).toEqual(["Behovet saknar datum — de nya tillverkningsordrarna får inget färdigdatum", "R köps (2 st saknas) — syns i Behovsberäkningen"]);
+    expect(r.notes).toEqual(["Behovet saknar datum — de nya tillverkningsordrarna får inget färdigdatum", "R köps (2 st saknas) — syns i Inköpsförslag"]);
   });
 
   it("the floor today + lead time wins when the need is too close: late, with Skapa ordrar's warning text", () => {
@@ -296,8 +296,8 @@ describe("planMissingComponents — Styrning", () => {
     );
     expect(preview.orders.map((o) => [o.articleId, o.level, o.quantity])).toEqual([[H2, 1, 2]]);
     expect(preview.notes).toEqual([
-      "H är lagerstyrd (3 st saknas) — fylls på i Behovsberäkningen",
-      "S är lagerstyrd (2 st saknas) — fylls på i Behovsberäkningen",
+      "H är lagerstyrd (3 st saknas) — fylls på i Tillverkningsförslag",
+      "S är lagerstyrd (2 st saknas) — fylls på i Tillverkningsförslag",
     ]);
   });
 });
@@ -367,7 +367,7 @@ describe("planMissingComponents — buy mode", () => {
     const r = planMissingComponents(input({}));
     expect(r.purchases).toEqual([]);
     expect(r.stockShortages).toEqual([]);
-    expect(r.notes).toEqual(["R köps (2 st saknas) — syns i Behovsberäkningen"]);
+    expect(r.notes).toEqual(["R köps (2 st saknas) — syns i Inköpsförslag"]);
   });
 });
 

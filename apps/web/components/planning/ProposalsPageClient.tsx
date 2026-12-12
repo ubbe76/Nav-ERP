@@ -32,6 +32,7 @@ import { PdfActions } from "../documents/PdfActions";
 import { SupplierCheckboxList } from "../purchase/SupplierCheckboxList";
 import { CreatedInquiriesPanel } from "../purchase/CreatedInquiriesPanel";
 import { listApiQuery } from "../../lib/listQuery";
+import { pendingManufactureText } from "../../lib/proposals";
 import { isoWeekNumber } from "../../lib/deliveryTimeCheck";
 import {
   INQUIRY_STATUS_PILL,
@@ -45,15 +46,14 @@ import {
   type RequirementRow,
   type Supplier,
 } from "../../lib/types";
-import styles from "../../app/tillverkning/behovsberakning/page.module.css";
+import styles from "./ProposalsPage.module.css";
 import { SectionHeading } from "../ui/SectionHeading";
 
-// Typ-filtret rör bara inköpta/tillverkade — behovsberäkningen exkluderar
-// tjänsteartiklar (de lagerhålls aldrig, se ArticleTabs.tsx tabsForType).
-const TYPE_OPTIONS = [
-  { value: "purchased", label: "Inköpsartiklar" },
-  { value: "manufactured", label: "Tillverkade" },
-];
+// Inköpsförslag och Tillverkningsförslag (2026-12-12) are this one page on
+// the one calculation: `area` picks the rows (GET /planning/requirements
+// ?area=), so the type filter is gone — the routine is the type. Service
+// articles are never in the calculation (never stocked).
+export type ProposalsArea = "purchase" | "manufacture";
 
 // Artikel/lego-filtret (proposalKind === "subcontract") har ingen
 // motsvarighet i API:ets querySchema — lego-rader sorteras redan sist i
@@ -70,8 +70,9 @@ const LATEST_OPTIONS = [
 ];
 const SORT_OPTIONS = [{ value: "latest", label: "Sortering: Senaste datum" }];
 
+// Inköpsförslag only: bought articles or the lego operations.
 const KIND_OPTIONS = [
-  { value: "article", label: "Artiklar" },
+  { value: "article", label: "Köp" },
   { value: "lego", label: "Lego" },
 ];
 
@@ -175,7 +176,7 @@ function keepChoice(old: RowState, rebuilt: RowState): RowState {
 
 // The server-side filters of the list — Alla/Artiklar/Lego (`kind`) too,
 // filtered before paging so the lego rows (sorted last) are never cut off.
-const SERVER_FILTER_KEYS = ["type", "groupId", "showAll", "latest", "sort", "kind"];
+const SERVER_FILTER_KEYS = ["area", "groupId", "showAll", "latest", "sort", "kind"];
 
 // Every line of the current filter, page by page (the list schema's max is
 // 1000) — the server's cache was just recomputed, so these read it.
@@ -219,7 +220,7 @@ function makeRowState(row: DisplayRow): RowState {
   };
 }
 
-export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
+export function ProposalsPageClient({ pageSize, area }: { pageSize: number; area: ProposalsArea }) {
   // Inquiries and purchase-order mail are Inköp writes (purchase module).
   const canInkop = useCan()(["inkop"]);
   const router = useRouter();
@@ -334,7 +335,8 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
-    const sp = Object.fromEntries(searchParams.entries());
+    // The routine's area rides with every read (never from the address).
+    const sp = { ...Object.fromEntries(searchParams.entries()), area };
     const query = listApiQuery(sp, SERVER_FILTER_KEYS, pageSize);
 
     const refreshing = forceRefresh.current;
@@ -396,7 +398,7 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
       .catch((err: unknown) => {
         if (cancelled) return;
         setData(null);
-        setLoadError(apiErrorMessage(err, "Kunde inte läsa behovsberäkningen."));
+        setLoadError(apiErrorMessage(err, "Kunde inte läsa förslagen."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -639,7 +641,7 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
           Kopiera artiklar ({selectedArticleIds.length})
         </Button>
       )}
-      {canInkop && (
+      {canInkop && area === "purchase" && (
         <Button
           type="button"
           variant="secondary"
@@ -705,8 +707,9 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
   return (
     <>
       <ListToolbar placeholder="Sök artikelnummer eller benämning…">
-        <ListFilterSelect param="type" allLabel="Alla typer" ariaLabel="Filtrera på typ" options={TYPE_OPTIONS} />
-        <ListFilterSelect param="kind" allLabel="Alla" ariaLabel="Filtrera på artikel/lego" options={KIND_OPTIONS} />
+        {area === "purchase" && (
+          <ListFilterSelect param="kind" allLabel="Köp och lego" ariaLabel="Filtrera på köp eller lego" options={KIND_OPTIONS} />
+        )}
         <ListFilterSelect param="latest" allLabel="Senast: Alla" ariaLabel="Filtrera på senaste datum" options={LATEST_OPTIONS} />
         <ListFilterSelect param="sort" allLabel="Sortering: Artikelnummer" ariaLabel="Sortera" options={SORT_OPTIONS} />
         <ListFilterSelect
@@ -716,7 +719,7 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
           options={groups.map((g) => ({ value: g.id, label: `${g.code} · ${g.name}` }))}
         />
         <ListToggleFilter param="showAll" label="Visa alla artiklar" />
-        <ListExportLink endpoint="/api/v1/planning/requirements/csv" />
+        <ListExportLink endpoint={`/api/v1/planning/requirements/csv?area=${area}`} />
         <span className={styles.computedAt}>
           {computedAt && (
             <span title="Resultatet återanvänds i upp till en minut — Uppdatera räknar om direkt">
@@ -731,6 +734,7 @@ export function BehovsberakningPageClient({ pageSize }: { pageSize: number }) {
         {view.chooser}
       </ListToolbar>
       <FormHint>Saldo räknar inte lagerplatser som är spärrade.</FormHint>
+      {area === "purchase" && <PendingManufactureNotice computedAt={computedAt} />}
 
       <FormError margin="below">{loadError}</FormError>
       <FormError margin="below">{copyError}</FormError>
@@ -1263,5 +1267,34 @@ function LegoInquiryLinks({ inquiries }: { inquiries: NonNullable<RequirementRow
         </button>
       )}
     </div>
+  );
+}
+
+// Inköpsförslag: the material of a tillverkningsförslag that is not created
+// yet is already among the purchase proposals (derived demand) — say how
+// many there are, so the order of work is clear: make first, then buy.
+// Read again whenever the calculation is (computedAt).
+function PendingManufactureNotice({ computedAt }: { computedAt: string | null }) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!computedAt) return;
+    let cancelled = false;
+    apiFetch<Paged<RequirementRow>>("/api/v1/planning/requirements?area=manufacture&limit=1")
+      .then((res) => {
+        if (!cancelled) setCount(res.total);
+      })
+      .catch(() => {
+        if (!cancelled) setCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [computedAt]);
+  if (count === 0) return null;
+  return (
+    <FormNotice>
+      {pendingManufactureText(count)}{" "}
+      <GatedLink href="/tillverkning/tillverkningsforslag">Öppna Tillverkningsförslag</GatedLink>
+    </FormNotice>
   );
 }

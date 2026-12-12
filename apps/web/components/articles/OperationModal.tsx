@@ -596,7 +596,7 @@ function OperationForm({
           </Field>
           <FormHint attached>
             Leverantören som legoinköpet går till — förifylld från legoresursen. Utan leverantör kan
-            behovsberäkningen inte skapa någon inköpsorder för operationen.
+            Inköpsförslag inte skapa någon inköpsorder för operationen.
           </FormHint>
 
           <FormRow>

@@ -71,6 +71,9 @@ const ENTRIES: readonly Entry[] = [
   { path: "/artiklar", rule: ["artiklar"] },
   { path: "/varugrupper", rule: ["artiklar"] },
   { path: "/grunddata", rule: SHARED_REGISTERS },
+  // Inköpsförslag (2026-12-12): Tillverkning lays the material orders too —
+  // drafts Inköp then reviews (the old Behovsberäkning's deliberate choice).
+  { path: "/inkop/inkopsforslag", rule: ["inkop", "tillverkning"] },
   { path: "/inkop", rule: ["inkop"] },
   { path: "/leverantorer", rule: ["inkop"] },
   { path: "/forsaljning/leveranstidskontroll", rule: ["forsaljning", "tillverkning"] },

@@ -223,7 +223,7 @@ export function CopiedArticlesPageClient() {
             </div>
           </div>
           <p className={styles.hint}>
-            Artikeln läggs sist i listan. Fler på en gång kopierar du från <GatedLink href="/artiklar/register">artikelregistret</GatedLink>, behovsberäkningen eller en
+            Artikeln läggs sist i listan. Fler på en gång kopierar du från <GatedLink href="/artiklar/register">artikelregistret</GatedLink>, inköps- och tillverkningsförslagen eller en
             artikels struktur.
           </p>
           {notice && <FormNotice role="status">{notice}</FormNotice>}

@@ -156,7 +156,7 @@ function LegoPurchaseOrderForm({
       </Field>
       <FormHint>
         Inköpsordern skapas som utkast hos operationens leverantör, med samma regler som Skapa ordrar i
-        behovsberäkningen: styckpriset som à-pris, ställpriset på raden och önskat leveransdatum när operationen
+        Inköpsförslag: styckpriset som à-pris, ställpriset på raden och önskat leveransdatum när operationen
         måste vara tillbaka för att tillverkningsordern ska bli klar till färdigdatumet.
       </FormHint>
       <FormActions>

@@ -198,7 +198,7 @@ describe("GET /manufacturing-orders/:id/missing-components", () => {
       { key: "mc:1", parentKey: null, level: 1, articleId: id(), articleNumber: "HF-1", articleName: "Halvfabrikat", quantity: 5, dueDate: "2030-03-21", late: false, needDate: "2030-03-22" },
       { key: "mc:2", parentKey: "mc:1", level: 2, articleId: id(), articleNumber: "DH-1", articleName: "Delhalvfabrikat", quantity: 5, dueDate: "2030-03-19", late: true, needDate: "2030-03-20" },
     ],
-    notes: ["R-1 köps (5 st saknas) — syns i Behovsberäkningen"],
+    notes: ["R-1 köps (5 st saknas) — syns i Inköpsförslag"],
   };
 
   it("answers the service's preview as is", async () => {

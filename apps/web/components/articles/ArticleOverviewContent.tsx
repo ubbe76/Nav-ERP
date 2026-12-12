@@ -189,7 +189,7 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId, o
             {data.article.isPhantom && <StatusPill status="draft" label="Fantom" compact />}
             {!data.article.active && <StatusPill status="draft" label="Inaktiv" compact />}
             {loading && <span className={styles.loading}>Hämtar…</span>}
-            <label className={styles.plannedToggle} title="Behovsberäkningens orderförslag och materialet till dem">
+            <label className={styles.plannedToggle} title="Inköps- och tillverkningsförslagen och materialet till dem">
               <Checkbox checked={planned} onChange={(e) => setPlannedChoice(e.target.checked)} />
               Visa förslag
             </label>
@@ -274,7 +274,7 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId, o
 
           {data.planned && (
             <p className={styles.plannedNote}>
-              Med behovsberäkningens förslag, beräknade {timeOf(data.planned.computedAt)}
+              Med inköps- och tillverkningsförslagen, beräknade {timeOf(data.planned.computedAt)}
               {typed && typed.size > 0 ? " — med antalen du skrivit in" : ""}.
             </p>
           )}
@@ -357,7 +357,7 @@ export function ArticleOverviewContent({ articleId, onChangeArticle, pickerId, o
                       className={`${cls} ${styles.typedQuantity}`}
                       title={
                         row.kind === "proposal"
-                          ? `Antalet du skrivit in i behovsberäkningen — föreslaget ${num(proposed)}`
+                          ? `Antalet du skrivit in i förslagen — föreslaget ${num(proposed)}`
                           : `Räknat på antalet du skrivit in för förslaget — föreslaget ${num(proposed)}`
                       }
                     >

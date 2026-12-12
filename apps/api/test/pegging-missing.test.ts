@@ -179,7 +179,7 @@ describe("GET /manufacturing-orders/:id/missing-components (getMissingComponents
       [world.semi.articleNumber, "Halvfabrikat"],
       [world.sub.articleNumber, "Delhalvfabrikat"],
     ]);
-    expect(preview.notes).toEqual([`${world.raw.articleNumber} köps (2 st saknas) — syns i Behovsberäkningen`]);
+    expect(preview.notes).toEqual([`${world.raw.articleNumber} köps (2 st saknas) — syns i Inköpsförslag`]);
   });
 
   it("nets against existing supply: a covering H TO leaves nothing; the order-quantity multiple and stock on S shape the tree", async () => {
@@ -192,7 +192,7 @@ describe("GET /manufacturing-orders/:id/missing-components (getMissingComponents
       [world.semi.id, 1, 5],
       [world.sub.id, 2, 2],
     ]);
-    expect(preview.notes).toEqual([`${world.raw.articleNumber} köps (2 st saknas) — syns i Behovsberäkningen`]);
+    expect(preview.notes).toEqual([`${world.raw.articleNumber} köps (2 st saknas) — syns i Inköpsförslag`]);
 
     // An existing H TO covers P ⇒ nothing to create.
     await unplannedMfgService.createManufacturingOrder({ articleId: world.semi.id, quantity: 2, dueDate: "2030-03-27" }, world.user.id);
@@ -211,7 +211,7 @@ describe("GET /manufacturing-orders/:id/missing-components (getMissingComponents
     ]);
     expect(preview.notes).toEqual([
       "Behovet saknar datum — de nya tillverkningsordrarna får inget färdigdatum",
-      `${world.raw.articleNumber} köps (1 st saknas) — syns i Behovsberäkningen`,
+      `${world.raw.articleNumber} köps (1 st saknas) — syns i Inköpsförslag`,
     ]);
 
     await db.execute(sql`INSERT INTO configurator_templates (article_id, mode) VALUES (${world.sub.id}, 'variants')`);
@@ -233,14 +233,14 @@ describe("GET /manufacturing-orders/:id/missing-components (getMissingComponents
       [world.sub.id, 2],
     ]);
     expect(preview.notes).toEqual([
-      `${world.raw.articleNumber} köps (4 st saknas) — syns i Behovsberäkningen`,
-      `${world.raw.articleNumber} köps (2 st saknas) — syns i Behovsberäkningen`,
+      `${world.raw.articleNumber} köps (4 st saknas) — syns i Inköpsförslag`,
+      `${world.raw.articleNumber} köps (2 st saknas) — syns i Inköpsförslag`,
     ]);
 
     // H covered ⇒ no TO, but the purchased shortage is still told.
     await unplannedMfgService.createManufacturingOrder({ articleId: world.semi.id, quantity: 2, dueDate: "2030-03-27" }, world.user.id);
     preview = await planningService.getMissingComponents(parent.id);
-    expect(preview).toEqual({ orders: [], notes: [`${world.raw.articleNumber} köps (4 st saknas) — syns i Behovsberäkningen`] });
+    expect(preview).toEqual({ orders: [], notes: [`${world.raw.articleNumber} köps (4 st saknas) — syns i Inköpsförslag`] });
     await expect(planningService.createMissingComponents(parent.id, { expected: [{ articleId: world.semi.id, quantity: 2, level: 1 }] }, world.user.id)).rejects.toBeInstanceOf(
       NothingToCreateError
     );
@@ -259,7 +259,7 @@ describe("GET /manufacturing-orders/:id/missing-components (getMissingComponents
     ]);
     expect(preview.notes).toEqual([
       `${world.semi.articleNumber} ingår i sin egen struktur (${world.product.articleNumber} → ${world.semi.articleNumber} → ${world.sub.articleNumber}) — hoppas över`,
-      `${world.raw.articleNumber} köps (2 st saknas) — syns i Behovsberäkningen`,
+      `${world.raw.articleNumber} köps (2 st saknas) — syns i Inköpsförslag`,
     ]);
   });
 
