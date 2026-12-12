@@ -136,7 +136,7 @@ export function OverviewWindowClient({ initial, initialPlanned }: { initial: Ove
             {label ? ` · ${label}` : ""}
           </h1>
           <div className={styles.subtitle}>
-            {linked ? "Följer det du klickar på i Behovsberäkningen och Dagplan" : "Webbläsaren kan inte länka fönstret till Nav"}
+            {linked ? "Följer det du klickar på i Inköpsförslag, Tillverkningsförslag och Dagplan" : "Webbläsaren kan inte länka fönstret till Nav"}
           </div>
         </div>
         {cardHref && canOpen(cardHref) && (
@@ -157,7 +157,7 @@ export function OverviewWindowClient({ initial, initialPlanned }: { initial: Ove
           />
         ) : (
           <p className={styles.empty}>
-            Klicka på en rad i Behovsberäkningen eller på en tillverkningsorder i Dagplan i Nav, så visas översikten här. Fönstret byter
+            Klicka på en rad i Inköpsförslag eller Tillverkningsförslag, eller på en tillverkningsorder i Dagplan i Nav, så visas översikten här. Fönstret byter
             till det du klickar på.
           </p>
         )}

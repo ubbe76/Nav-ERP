@@ -197,7 +197,8 @@ function reservationError(err: unknown): { status: number; body: ReturnType<type
 export async function planningRoutes(app: FastifyInstance, opts: { service: PlanningService }) {
   const { service } = opts;
 
-  // Behovsberäkning — fully derived at read time, nothing stored.
+  // Inköpsförslag and Tillverkningsförslag (the one calculation, ?area=) —
+  // fully derived at read time, nothing stored.
   app.get("/planning/requirements", async (req) => {
     const query = listRequirementsQuerySchema.parse(req.query);
     return service.listRequirements(query);
@@ -206,7 +207,9 @@ export async function planningRoutes(app: FastifyInstance, opts: { service: Plan
   registerListCsvRoute(app, {
     path: "/planning/requirements/csv",
     querySchema: listRequirementsQuerySchema,
-    filenameBase: "behovsberakning",
+    // The file is named after the routine it was exported from.
+    filenameBase: (query) =>
+      query.area === "purchase" ? "inkopsforslag" : query.area === "manufacture" ? "tillverkningsforslag" : "forslag",
     columns: requirementsExportColumns,
     // One line per proposal (tidsfasade förslag).
     fetch: (query) => service.listRequirementsForExport(query),

@@ -57,10 +57,12 @@ const NOT_IN_NAV = new Set([
   "/kvalitet/avvikelser/ny", // "+ Ny avvikelse" on the list and "Ny reklamation"/"Ny avvikelse" on the documents
   "/tillverkning/resurser/import", // "Importera" on the resource, lego resource and production group lists
   "/tillverkning/dagplan/mote", // "Mötesläge" on Dagplan (no AppShell)
-  "/oversikt", // Översiktsfönstret: "Översiktsfönster" on Dagplan and Behovsberäkning, "Eget fönster" in the overview panel (a window of its own, no AppShell)
+  "/oversikt", // Översiktsfönstret: "Översiktsfönster" on Dagplan, Inköpsförslag and Tillverkningsförslag, "Eget fönster" in the overview panel (a window of its own, no AppShell)
   "/tillverkning/struktur", // "Visa strukturen" on the TO card, the kundorder card and in Beläggning (one order's tree — no start page)
-  // Legacy redirect stub, deliberately unlisted.
+  // Legacy redirect stubs, deliberately unlisted.
   "/lager/inventera",
+  // Behovsberäkningen became Inköpsförslag and Tillverkningsförslag (2026-12-12): old links go to Tillverkningsförslag.
+  "/tillverkning/behovsberakning",
 ]);
 
 // Whole subtrees outside the module menu, with the reason.

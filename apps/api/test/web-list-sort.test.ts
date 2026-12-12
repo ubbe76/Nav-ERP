@@ -108,12 +108,12 @@ describe("F1 and the window's name", () => {
 
 describe("Listor som fyller fönstret: no page buttons on a computer", () => {
   // Every list renders ListMore (which shows Pagination only below 1025 px);
-  // these two keep their page buttons: Behovsberäkningen fetches and sorts
-  // by itself, Meddelanden is no table.
+  // these two keep their page buttons: Inköpsförslag/Tillverkningsförslag
+  // fetch and sort by themselves, Meddelanden is no table.
   const ALLOWED = new Set([
     "components/ui/ListControls.tsx",
     "components/ui/ListRows.tsx",
-    "components/planning/BehovsberakningPageClient.tsx",
+    "components/planning/ProposalsPageClient.tsx",
     "components/messages/MessagesPageClient.tsx",
   ]);
   it("renders <Pagination> nowhere else", () => {

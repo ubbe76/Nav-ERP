@@ -116,6 +116,11 @@ export const INKOP_SECTIONS: ModuleNavSection[] = [
     title: "Inköp",
     items: [
       {
+        href: "/inkop/inkopsforslag",
+        title: "Inköpsförslag",
+        description: "Vad som behöver köpas och när, ur tillverkning, kundordrar och lagernivåer — skapar inköpsordrar och legoförfrågningar.",
+      },
+      {
         href: "/inkop/ordrar",
         title: "Inköpsorder",
         description: "Registrera, skicka och följ inköpsordrar från utkast till mottagen.",
@@ -348,9 +353,9 @@ export const TILLVERKNING_SECTIONS: ModuleNavSection[] = [
     title: "Planering",
     items: [
       {
-        href: "/tillverkning/behovsberakning",
-        title: "Behovsberäkning",
-        description: "Nettobehov per artikel med beställningspunkt — skapar inköps- och tillverkningsförslag.",
+        href: "/tillverkning/tillverkningsforslag",
+        title: "Tillverkningsförslag",
+        description: "Vad som behöver tillverkas och när, ur kundordrar, material och lagernivåer — skapar tillverkningsordrar.",
       },
       {
         href: "/tillverkning/belaggning",
@@ -390,7 +395,7 @@ export const TILLVERKNING_SECTIONS: ModuleNavSection[] = [
       {
         href: "/tillverkning/legoresurser",
         title: "Legoresurser",
-        description: "Externa leverantörer som utför operationer — ställ- och styckpris per operation, inköp via behovsberäkningen.",
+        description: "Externa leverantörer som utför operationer — ställ- och styckpris per operation, inköp via Inköpsförslag.",
       },
     ],
   },

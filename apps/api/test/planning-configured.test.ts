@@ -175,7 +175,7 @@ describe("behovsberäkning — beställningsvara", () => {
     const again = await planning.createOrdersFromProposals({ proposals: [proposal] } as never, user.id);
     expect(again.manufacturingOrders).toHaveLength(0);
     expect(again.errors.map((e: { message: string }) => e.message)).toEqual([
-      "Raden har redan tillverkningsordrar för hela antalet — uppdatera behovsberäkningen",
+      "Raden har redan tillverkningsordrar för hela antalet — uppdatera tillverkningsförslagen",
     ]);
     expect(await linkedTos()).toHaveLength(1);
 

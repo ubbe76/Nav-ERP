@@ -13,7 +13,7 @@ import { fetchDefaultRecipientAndLanguage } from "../../lib/mail";
 import type { DocumentLanguage } from "../../lib/documentLanguage";
 import type { CreatedInquiry } from "../../lib/types";
 import type { LegoInquiryResult } from "../../lib/legoInquiries";
-import styles from "../../app/tillverkning/behovsberakning/page.module.css";
+import styles from "../planning/ProposalsPage.module.css";
 
 // Result card for the behovsberäkningens "Skapa förfrågan" flow — same shape
 // as the "Skapade ordrar" card, one row per created förfrågan with PDF/Maila

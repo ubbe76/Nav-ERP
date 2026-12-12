@@ -1222,7 +1222,7 @@ const MESSAGES: Record<string, MessageEntry> = {
   "linked-order-status":
     "Det går inte att skapa en kopplad tillverkningsorder för en order med den här statusen.",
   "configured-row-already-covered":
-    serverMessage("Raden har redan tillverkningsordrar för hela antalet — uppdatera behovsberäkningen."),
+    serverMessage("Raden har redan tillverkningsordrar för hela antalet — uppdatera tillverkningsförslagen."),
   "nothing-left-to-manufacture": "Det finns inget kvar att tillverka för orderraden.",
   "purchase-order-not-editable": "Inköpsordern kan inte ändras med den här statusen.",
   "routing-operation-mismatch": "Operationen hör inte till artikeln.",

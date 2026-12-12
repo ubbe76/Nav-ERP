@@ -650,8 +650,8 @@ export class ConfiguredRowAlreadyCoveredError extends Error {
   constructor(readonly uncovered: number) {
     super(
       uncovered > 0
-        ? `Raden saknar bara ${uncovered} — uppdatera behovsberäkningen och skapa ordern igen`
-        : "Raden har redan tillverkningsordrar för hela antalet — uppdatera behovsberäkningen"
+        ? `Raden saknar bara ${uncovered} — uppdatera tillverkningsförslagen och skapa ordern igen`
+        : "Raden har redan tillverkningsordrar för hela antalet — uppdatera tillverkningsförslagen"
     );
     this.name = "ConfiguredRowAlreadyCoveredError";
   }

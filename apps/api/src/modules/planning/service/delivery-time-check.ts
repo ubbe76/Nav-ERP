@@ -410,8 +410,8 @@ function rowNoteTexts(n: RowNotes): string[] {
   if (n.stockControlled.size > 0) {
     texts.push(
       many(n.stockControlled)
-        ? `${swedishList(n.stockControlled)} är lagerstyrda — fylls på i Behovsberäkningen, inga tillverkningsordrar för ordern`
-        : `${swedishList(n.stockControlled)} är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern`
+        ? `${swedishList(n.stockControlled)} är lagerstyrda — fylls på i Tillverkningsförslag, inga tillverkningsordrar för ordern`
+        : `${swedishList(n.stockControlled)} är lagerstyrd — fylls på i Tillverkningsförslag, ingen tillverkningsorder för ordern`
     );
   }
   if (n.undated.size > 0) {

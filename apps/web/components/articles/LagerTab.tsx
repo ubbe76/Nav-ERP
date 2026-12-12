@@ -255,8 +255,8 @@ export function LagerTab({
             // Styrning decides (the user's definition 2026-12-01): an
             // orderstyrd article is bought/made against firm demands only.
             <FormHint attached>
-              Säkerhetslager och Beställningspunkt gäller lagerstyrda artiklar. Artikeln är orderstyrd, så behovsberäkningen
-              föreslår bara mot skarpa behov och använder inte fälten.
+              Säkerhetslager och Beställningspunkt gäller lagerstyrda artiklar. Artikeln är orderstyrd, så inköps- och
+              tillverkningsförslagen föreslår bara mot skarpa behov och använder inte fälten.
             </FormHint>
           )}
           {article.type === "manufactured" && (
@@ -269,7 +269,7 @@ export function LagerTab({
             Prognosstyrd
           </label>
           <FormHint attached>
-            Prognosstyrd: behovsberäkningen planerar ett månadsbehov (snitt eller eget antal) för artikeln. Passar slutprodukter och
+            Prognosstyrd: inköps- och tillverkningsförslagen planerar ett månadsbehov (snitt eller eget antal) för artikeln. Passar slutprodukter och
             reservdelar. Prognoskortet visas under Planering när artikeln är sparad som Prognosstyrd.
           </FormHint>
           {showBatchToggle && (
@@ -404,7 +404,7 @@ export function LagerTab({
             Inställningar (ABC — period). — betyder att artikeln står utanför klassningen.
           </FormHint>
           <FormHint attached>
-            Används av behovsberäkningen. Styrning avgör hur artikeln försörjs: Orderstyrd köps eller tillverkas mot skarpa
+            Används av inköps- och tillverkningsförslagen. Styrning avgör hur artikeln försörjs: Orderstyrd köps eller tillverkas mot skarpa
             behov (kundorderrader och material på tillverkningsordrar), Lagerstyrd fylls på mot säkerhetslagret och
             beställningspunkten och tillverkas eller köps aldrig per order. För en lagerstyrd artikel jämförs Beställningspunkt och
             Säkerhetslager mot projicerat saldo — det större av dem är golvet, och förslaget fyller upp till det. Förslag avrundas upp till

@@ -1744,6 +1744,13 @@
       "when": 1796827679170,
       "tag": "0248_report_log",
       "breakpoints": true
+    },
+    {
+      "idx": 249,
+      "version": "7",
+      "when": 1797063333036,
+      "tag": "0249_rename_requirements_page",
+      "breakpoints": true
     }
   ]
 }

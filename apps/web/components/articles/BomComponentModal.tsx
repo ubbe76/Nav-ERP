@@ -259,7 +259,7 @@ function ComponentForm({
         Kalkyl
       </label>
       <FormHint attached>
-        Raden räknas i kalkylen men dras inte vid tillverkning och ger inget behov i behovsberäkningen.
+        Raden räknas i kalkylen men dras inte vid tillverkning och ger inget behov i inköps- och tillverkningsförslagen.
       </FormHint>
 
       <FormActions>

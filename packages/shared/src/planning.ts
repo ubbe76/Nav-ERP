@@ -38,6 +38,10 @@ export const listRequirementsQuerySchema = listQuerySchema.extend({
   // Filtered BEFORE paging so total follows it — the web used to filter one
   // limit=1000 page itself, and the lego rows (sorted last) fell off it.
   kind: z.enum(["article", "lego"]).optional(),
+  // The two routines on the one calculation (2026-12-12): Inköpsförslag =
+  // bought articles and lego, Tillverkningsförslag = made articles and
+  // configured sales-order rows (requirementArea). Filtered before paging.
+  area: z.enum(["purchase", "manufacture"]).optional(),
 });
 export type ListRequirementsQuery = z.infer<typeof listRequirementsQuerySchema>;
 

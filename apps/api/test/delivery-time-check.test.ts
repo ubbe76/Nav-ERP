@@ -1472,7 +1472,7 @@ describe("Leveranstidskontroll — Styrning", () => {
     expect(stockDriven.rows[0]!.readyDate).toBe(orderDriven.rows[0]!.readyDate);
     expect(stockDriven.shipDate).toBe(orderDriven.shipDate);
     expect(stockDriven.batches.map((b) => [b.articleNumber, b.level])).toEqual([["NR-m", 1]]);
-    expect(stockDriven.rows[0]!.notes).toEqual(["NR-h är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern"]);
+    expect(stockDriven.rows[0]!.notes).toEqual(["NR-h är lagerstyrd — fylls på i Tillverkningsförslag, ingen tillverkningsorder för ordern"]);
     expect(orderDriven.rows[0]!.notes).toEqual([]);
   });
 
@@ -1480,7 +1480,7 @@ describe("Leveranstidskontroll — Styrning", () => {
     const result = checkDeliveryTime(tree(article("h", "manufactured"), { ...article("m", "manufactured"), stockControlled: true }));
     expect(result.rows[0]!.readyDate).not.toBeNull();
     expect(result.batches).toEqual([]);
-    expect(result.rows[0]!.notes).toEqual(["NR-m är lagerstyrd — fylls på i Behovsberäkningen, ingen tillverkningsorder för ordern"]);
+    expect(result.rows[0]!.notes).toEqual(["NR-m är lagerstyrd — fylls på i Tillverkningsförslag, ingen tillverkningsorder för ordern"]);
   });
 
   it("two lagerstyrda parts are one note; a covered one is no note", () => {
@@ -1512,7 +1512,7 @@ describe("Leveranstidskontroll — Styrning", () => {
       })
     );
     expect(result.batches.map((b) => b.articleNumber)).toEqual(["NR-m"]);
-    expect(result.rows[0]!.notes).toEqual(["NR-h1 och NR-h2 är lagerstyrda — fylls på i Behovsberäkningen, inga tillverkningsordrar för ordern"]);
+    expect(result.rows[0]!.notes).toEqual(["NR-h1 och NR-h2 är lagerstyrda — fylls på i Tillverkningsförslag, inga tillverkningsordrar för ordern"]);
   });
 
   it("a configured row is always made for its order, even from a lagerstyrd template", () => {

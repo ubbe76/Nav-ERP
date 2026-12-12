@@ -311,7 +311,7 @@ function PanelFrame({
             type="button"
             className={styles.headerButton}
             onClick={onOwnWindow}
-            title="Visa översikten i ett eget fönster som följer det du klickar på i Behovsberäkningen och Dagplan"
+            title="Visa översikten i ett eget fönster som följer det du klickar på i Inköpsförslag, Tillverkningsförslag och Dagplan"
           >
             Eget fönster
           </button>

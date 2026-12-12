@@ -180,7 +180,7 @@ export const ALERT_KIND_CATALOG: readonly AlertKindDef[] = [
     label: "Behöver beställas",
     severity: "yellow",
     rule: ["inkop"],
-    listHref: "/tillverkning/behovsberakning",
+    listHref: "/inkop/inkopsforslag",
     area: "inkop",
   },
   // Fakturaskanning: files in the Fakturainkorg still to review (new +
@@ -198,7 +198,7 @@ export const ALERT_KIND_CATALOG: readonly AlertKindDef[] = [
     label: "Behöver tillverkas",
     severity: "yellow",
     rule: ["tillverkning"],
-    listHref: "/tillverkning/behovsberakning",
+    listHref: "/tillverkning/tillverkningsforslag",
     area: "tillverkning",
   },
   // Bankavstämning: statement entries older than BANK_UNRECONCILED_DAYS

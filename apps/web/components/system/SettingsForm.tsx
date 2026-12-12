@@ -893,7 +893,7 @@ export function SettingsForm({
           <div className={styles.description}>
             Tillverkningens ledtid i arbetsdagar för en tillverkad artikel som varken har <strong>Ledtid (dagar)</strong>{" "}
             ifyllt eller någon rutt. Har artikeln en rutt räknas ledtiden ur operationerna. Styr senaste startdatum i
-            behovsberäkningen, tillverkningsorderns startdatum och det föreslagna färdigdatumet. 0 = ingen standardledtid.
+            Tillverkningsförslag, tillverkningsorderns startdatum och det föreslagna färdigdatumet. 0 = ingen standardledtid.
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

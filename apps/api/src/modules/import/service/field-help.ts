@@ -298,7 +298,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Beställningspunkt",
       required: false,
       header: "Beställningspunkt",
-      description: `Nivån i grundenhet som behovsberäkningen fyller upp till för en lagerstyrd artikel: den jämför med det beräknade saldot (lager + inkommande − behov) och föreslår skillnaden när saldot ligger under. En orderstyrd artikel använder den inte (se Styrning). ${DECIMAL_CAP}, aldrig negativ. 0 betyder ingen beställningspunkt och tömmer fältet; tom cell lämnar det orört.`,
+      description: `Nivån i grundenhet som inköps- och tillverkningsförslagen fyller upp till för en lagerstyrd artikel: den jämför med det beräknade saldot (lager + inkommande − behov) och föreslår skillnaden när saldot ligger under. En orderstyrd artikel använder den inte (se Styrning). ${DECIMAL_CAP}, aldrig negativ. 0 betyder ingen beställningspunkt och tömmer fältet; tom cell lämnar det orört.`,
       example: "10",
     },
     {
@@ -333,7 +333,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Säkerhetslager",
       required: false,
       header: "Säkerhetslager",
-      description: `Lägsta beräknade saldo i grundenheten, ${DECIMAL}, aldrig negativt. Faller saldot under det föreslår behovsberäkningen påfyllning upp till säkerhetslagret — bara för en lagerstyrd artikel (se Styrning). 0 tömmer fältet. ${UNTOUCHED}`,
+      description: `Lägsta beräknade saldo i grundenheten, ${DECIMAL}, aldrig negativt. Faller saldot under det föreslår inköps- och tillverkningsförslagen påfyllning upp till säkerhetslagret — bara för en lagerstyrd artikel (se Styrning). 0 tömmer fältet. ${UNTOUCHED}`,
       example: "20",
     },
     {
@@ -349,7 +349,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Prognosstyrd",
       required: false,
       header: "Prognosstyrd",
-      description: `Ja eller Nej (även 1/0). Ja gör att behovsberäkningen planerar artikeln mot en prognos — snittförbrukningen eller de egna antalen på kortet Prognos — utöver de skarpa behoven. Gäller aktiva köpta och tillverkade artiklar. En ny artikel utan värde blir Nej. ${UNTOUCHED}`,
+      description: `Ja eller Nej (även 1/0). Ja gör att inköps- och tillverkningsförslagen planerar artikeln mot en prognos — snittförbrukningen eller de egna antalen på kortet Prognos — utöver de skarpa behoven. Gäller aktiva köpta och tillverkade artiklar. En ny artikel utan värde blir Nej. ${UNTOUCHED}`,
       example: "Ja",
     },
     {
@@ -669,7 +669,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Kalkyl",
       required: false,
       header: "Kalkyl",
-      description: `${YES_NO_X}; tom cell betyder Nej på en ny rad och lämnar värdet orört med Uppdatera befintliga strukturrader. Ja gör raden till en kalkylrad (kolumnen End. kal. i en materiallista): materialet räknas med i förkalkylen men hamnar aldrig på en tillverkningsorder — det dras inte ur lagret, ger ingen materialbrist och inget behov i behovsberäkningen. En fantomartikel på en kalkylrad räknas med hela sin struktur i kalkylen men ger inget behov.`,
+      description: `${YES_NO_X}; tom cell betyder Nej på en ny rad och lämnar värdet orört med Uppdatera befintliga strukturrader. Ja gör raden till en kalkylrad (kolumnen End. kal. i en materiallista): materialet räknas med i förkalkylen men hamnar aldrig på en tillverkningsorder — det dras inte ur lagret, ger ingen materialbrist och inget behov i inköps- och tillverkningsförslagen. En fantomartikel på en kalkylrad räknas med hela sin struktur i kalkylen men ger inget behov.`,
       example: "Nej",
     },
     {
@@ -759,7 +759,7 @@ export const IMPORT_FIELD_HELP: Record<ImportEntity, FieldHelpEntry[]> = {
       label: "Ledtid (dagar)",
       required: false,
       header: "Ledtid (dagar)",
-      description: `Leverantörens ledtid i hela dagar, aldrig negativt — behovsberäkningen läser huvudleverantörens. Står i den stafflade filen på flera rader gäller den första ifyllda. 0 tömmer fältet. ${UNTOUCHED}`,
+      description: `Leverantörens ledtid i hela dagar, aldrig negativt — inköps- och tillverkningsförslagen läser huvudleverantörens. Står i den stafflade filen på flera rader gäller den första ifyllda. 0 tömmer fältet. ${UNTOUCHED}`,
       example: "10",
     },
     {

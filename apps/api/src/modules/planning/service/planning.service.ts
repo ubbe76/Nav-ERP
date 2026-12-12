@@ -1135,7 +1135,17 @@ function latestHorizonEnd(latest: NonNullable<ListRequirementsQuery["latest"]>, 
 }
 
 // Skapa ordrar: a proposal the fresh recomputation no longer has.
-export const STALE_PROPOSAL_MESSAGE = "Förslaget finns inte längre — uppdatera behovsberäkningen";
+export const STALE_PROPOSAL_MESSAGE = "Förslaget finns inte längre — uppdatera förslagen";
+
+// Inköpsförslag / Tillverkningsförslag (2026-12-12): which routine a row of
+// the one calculation belongs to. A proposal decides (lego and bought ⇒
+// purchase, made and configured ⇒ manufacture); a row without one (Visa
+// alla artiklar) goes by the article's type.
+export function requirementArea(row: Pick<RequirementRow, "proposalKind" | "type">): "purchase" | "manufacture" {
+  if (row.proposalKind === "purchase" || row.proposalKind === "subcontract") return "purchase";
+  if (row.proposalKind === "manufacture" || row.proposalKind === "configured") return "manufacture";
+  return row.type === "purchased" ? "purchase" : "manufacture";
+}
 
 // A lego operation's prices (mo_operations.unit_price / the one-off) are
 // kronor. On an IO in another currency they are divided by the order's own
@@ -4330,6 +4340,7 @@ export function createPlanningService(
       // filter treats them as such without a special case.
       if (query.type) rows = rows.filter((r) => r.type === query.type);
       if (query.groupId) rows = rows.filter((r) => r.groupId === query.groupId);
+      if (query.area) rows = rows.filter((r) => requirementArea(r) === query.area);
       if (query.kind) {
         const lego = query.kind === "lego";
         rows = rows.filter((r) => (r.proposalKind === "subcontract") === lego);
@@ -6057,7 +6068,7 @@ export function createPlanningService(
               {
                 articleId: proposal.articleId,
                 quantity: proposal.quantity,
-                note: "Skapad från behovsberäkning",
+                note: "Skapad från tillverkningsförslag",
                 ...(suggestion ? { dueDate: suggestion.dueDate } : {}),
               },
               createdBy
