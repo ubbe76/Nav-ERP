@@ -1611,3 +1611,149 @@ describe("Leveranstidskontroll — bought lines for Skapa det som saknas", () =>
     expect(result.purchases.map((p) => [p.rowKey, p.level, p.quantity, p.needDate, p.parentBatchKey])).toEqual([["a", 1, 4, result.shipDate, null]]);
   });
 });
+
+// Leveranstid mot kundens datum (2026-12-12): Håller / Håller inte against the
+// row's promised delivery date, with the customer's delivery days. A made row
+// m (11 h) is ready Tue 20 and ships Wed 21; one transit day ⇒ Thu 22.
+describe("Leveranstidskontroll — Håller / Håller inte (promised date)", () => {
+  const customer = { weekdays: [], mode: "arrival" as const, transitDays: 1 };
+  const promised = (rows: DtcRowInput[], extra: Partial<DeliveryTimeCheckInput> = {}) =>
+    input({
+      articles: articles(article("m", "manufactured"), article("p"), article("s")),
+      overviews: new Map([
+        ["p", { onHand: 100, rows: [] }],
+        ["s", { onHand: 100, rows: [] }],
+      ]),
+      bomEdges: [{ parentArticleId: "m", componentArticleId: "p", quantity: 2 }],
+      routings: new Map([["m", [{ ...op(10, 1), runTimePerUnit: 60 }]]]),
+      customer,
+      rows,
+      ...extra,
+    });
+
+  it("holds with the margin in the company's working days", () => {
+    const result = checkDeliveryTime(promised([row("m", 10, { promisedDate: "2026-10-28" })]));
+    expect(result.deliveryDate).toBe("2026-10-22");
+    expect(result.promise).toEqual({
+      date: "2026-10-28",
+      holds: true,
+      // Fri 23, Mon 26, Tue 27, Wed 28.
+      marginDays: 4,
+      daysLate: null,
+      lateRows: 0,
+      rows: [{ key: "r-m", date: "2026-10-28", earliest: "2026-10-22", holds: true, marginDays: 4, daysLate: null, limitStep: null }],
+    });
+  });
+
+  it("the earliest day itself holds precisely (margin 0); a day before is late", () => {
+    expect(checkDeliveryTime(promised([row("m", 10, { promisedDate: "2026-10-22" })])).promise).toMatchObject({
+      holds: true,
+      marginDays: 0,
+    });
+    expect(checkDeliveryTime(promised([row("m", 10, { promisedDate: "2026-10-21" })])).promise).toMatchObject({
+      date: "2026-10-21",
+      holds: false,
+      marginDays: null,
+      daysLate: 1,
+      lateRows: 1,
+    });
+  });
+
+  it("a holiday between is not a working day of margin", () => {
+    const result = checkDeliveryTime(promised([row("m", 10, { promisedDate: "2026-10-27" })], { offDays: new Set(["2026-10-26"]) }));
+    // Fri 23 and Tue 27 — Mon 26 is off (the check's own days move with it).
+    expect(result.promise!.rows[0]).toMatchObject({ earliest: "2026-10-22", holds: true, marginDays: 2 });
+  });
+
+  it("each row against its own date: a stock row ships today on its own, the made row decides the order", () => {
+    const result = checkDeliveryTime(
+      promised([row("s", 5, { promisedDate: "2026-10-20" }), row("m", 10, { promisedDate: "2026-10-21" })])
+    );
+    expect(result.promise).toEqual({
+      date: null,
+      holds: false,
+      marginDays: null,
+      daysLate: 1,
+      lateRows: 1,
+      rows: [
+        // From stock: ships Mon 19, delivered Tue 20.
+        { key: "r-s", date: "2026-10-20", earliest: "2026-10-20", holds: true, marginDays: 0, daysLate: null, limitStep: null },
+        // Nothing waited and the material was in stock: only the work itself.
+        { key: "r-m", date: "2026-10-21", earliest: "2026-10-22", holds: false, marginDays: null, daysLate: 1, limitStep: null },
+      ],
+    });
+    // The latest row's earliest delivery is the order's.
+    expect(result.deliveryDate).toBe("2026-10-22");
+  });
+
+  it("the rows' common date is the order's; a row without a date gets no verdict", () => {
+    const result = checkDeliveryTime(
+      promised([row("s", 5, { promisedDate: "2026-10-23" }), row("m", 10, { promisedDate: "2026-10-23" }), row("p", 1)])
+    );
+    expect(result.promise).toMatchObject({ date: "2026-10-23", holds: true, marginDays: 1, lateRows: 0 });
+    expect(result.promise!.rows.map((r) => r.key)).toEqual(["r-s", "r-m"]);
+  });
+
+  it("a row without a date at all is late without a number", () => {
+    const result = checkDeliveryTime(
+      promised([row("m", 10, { promisedDate: "2026-10-28", error: "Konfigurationen är inte giltig" })])
+    );
+    expect(result.promise).toMatchObject({ holds: false, daysLate: null, lateRows: 1 });
+    expect(result.promise!.rows[0]).toMatchObject({ earliest: null, holds: false, daysLate: null });
+  });
+
+  it("no verdict without a customer or without any promised date", () => {
+    expect(checkDeliveryTime(promised([row("m", 10, { promisedDate: "2026-10-28" })], { customer: null })).promise).toBeUndefined();
+    expect(checkDeliveryTime(promised([row("m", 10)])).promise).toBeUndefined();
+  });
+
+  it("Begränsas av: the operation the load pushed, else the bought material", () => {
+    // 110 is full all week: op 10 waits until Monday the 26th.
+    const busy = checkDeliveryTime(
+      promised([row("m", 10, { promisedDate: "2026-10-23" })], { existingOperations: [existing("wc-1", "2026-10-19", 40)] })
+    );
+    expect(busy.promise!.rows[0]).toMatchObject({ holds: false, limitStep: 0 });
+    expect(busy.rows[0]!.chain[0]).toMatchObject({ kind: "operation", fromDate: "2026-10-26" });
+    // No stock of p: bought with 5 days' lead time, the press is free.
+    const bought = checkDeliveryTime(
+      promised([row("m", 10, { promisedDate: "2026-10-23" })], {
+        overviews: new Map(),
+        suppliers: new Map([["p", supplier(5)]]),
+      })
+    );
+    expect(bought.rows[0]!.chain.map((s) => s.kind)).toEqual(["purchase", "operation"]);
+    expect(bought.promise!.rows[0]).toMatchObject({ holds: false, limitStep: 0 });
+    // Both: the press waits after the material came — the press limits.
+    const both = checkDeliveryTime(
+      promised([row("m", 10, { promisedDate: "2026-10-23" })], {
+        overviews: new Map(),
+        suppliers: new Map([["p", supplier(1)]]),
+        existingOperations: [existing("wc-1", "2026-10-19", 40)],
+      })
+    );
+    expect(both.rows[0]!.chain.map((s) => s.kind)).toEqual(["purchase", "operation"]);
+    expect(both.promise!.rows[0]).toMatchObject({ holds: false, limitStep: 1 });
+  });
+
+  it("the answer carries the ordinarie's verdict beside the alternatives' (Håller med alternativa resurser)", () => {
+    const wc2: DtcWorkCenter = { ...wc1, workCenterId: "wc-2", code: "120", name: "Kantpress 2" };
+    const result = deliveryTimeAnswer(
+      runDeliveryTimeChecks(
+        promised([row("m", 10, { promisedDate: "2026-10-23" })], {
+          workCenters: new Map([
+            ["wc-1", wc1],
+            ["wc-2", wc2],
+          ]),
+          // 110 is full all week (40 h past due rolls from today): on the
+          // alternative m is ready Tue 20 (delivered Thu 22), on the ordinarie
+          // not before Tue 27.
+          existingOperations: [existing("wc-1", "2026-10-19", 40)],
+          routings: new Map([["m", [{ ...op(10, 1), runTimePerUnit: 60, alternatives: [{ workCenterId: "wc-2", setupTime: 60, runTimePerUnit: 60 }] }]]]),
+        })
+      )
+    );
+    expect(result.usesAlternatives).toBe(true);
+    expect(result.promise).toMatchObject({ holds: true });
+    expect(result.ordinaryPromise).toMatchObject({ holds: false });
+  });
+});

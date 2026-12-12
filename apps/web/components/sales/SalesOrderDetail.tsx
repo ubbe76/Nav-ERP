@@ -886,7 +886,9 @@ export function SalesOrderDetail({
           refreshKey={JSON.stringify([
             order.customerId,
             order.revision,
-            rows.map((r) => [r.id, r.articleId, r.quantityOrdered, r.unitId ?? null, r.configuration ?? null]),
+            // Håller / Håller inte: the server answers against the saved dates.
+            order.expectedDeliveryDate ?? null,
+            rows.map((r) => [r.id, r.articleId, r.quantityOrdered, r.unitId ?? null, r.configuration ?? null, r.expectedDeliveryDate ?? null]),
           ])}
         />
       )}

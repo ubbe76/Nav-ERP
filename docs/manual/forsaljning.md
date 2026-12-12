@@ -633,13 +633,15 @@ Samma ordrar visas i aviseringen **Kundordrar med leverans i fara** under [Avise
 
 Leveranstidskontrollen räknar fram den **tidigaste avsändningsdagen** och det **tidigaste leveransdatumet** för en kundorder — utifrån vad som finns i lager, vad som redan är på väg in, ledtiden på material som måste köpas och produktionens lediga tid. Saldo på [spärrade lagerplatser](/hjalp/lager#sparrade-lagerplatser) räknas inte som lager. Den kan köras på en kundorder, på raderna i **Ny kundorder** eller på en fristående sida för artiklar och antal.
 
+Står det ett leveransdatum på ordern svarar kontrollen dessutom om datumet **håller** — se [Håller datumet?](#haller-datumet).
+
 Själva kontrollen är en beräkning som läser och räknar — den ändrar ingenting. Datumet sätts, och tillverkningsordrar skapas, först när du själv klickar **Använd datumet** (se [Skapa tillverkningsordrar för det som saknas](#skapa-tillverkningsordrar-for-det-som-saknas)).
 
 ### Starta en kontroll
 
 - **På kundorderkortet:** knappen **Leveranstidskontroll** finns när ordern är i status Offert, Bekräftad eller Under tillverkning. Dialogen visar resultatet för orderns rader.
 - **I Ny kundorder:** samma knapp räknar formulärets rader (och vald kund) innan ordern är sparad.
-- **Fristående:** **Försäljning → Leveranstidskontroll**. Lägg in rader med **Lägg till rad** — artikel och antal; en konfigurerbar mall konfigureras med **Konfigurera**, som på en orderrad — välj om du vill en **Kund** och klicka **Kontrollera**.
+- **Fristående:** **Försäljning → Leveranstidskontroll**. Lägg in rader med **Lägg till rad** — artikel och antal; en konfigurerbar mall konfigureras med **Konfigurera**, som på en orderrad — välj om du vill en **Kund** och ett **Leveransdatum (valfritt)**, och klicka **Kontrollera**.
 
 Ger [alternativa resurser](/hjalp/artiklar#alternativa-resurser) ett tidigare datum visar dialogen båda datumen och låter dig välja — se [Alternativa resurser i kontrollen](#alternativa-resurser-i-kontrollen).
 
@@ -647,13 +649,30 @@ Ger [alternativa resurser](/hjalp/artiklar#alternativa-resurser) ett tidigare da
 
 I **Ny offert**, **Ny kundorder** och på offertkortet (status Offert) räknas kontrollen också automatiskt, utan att du behöver öppna dialogen. Rutan **Leveranstid** under raderna visar till exempel *Tidigast leverans 12 dec (avsändning 10 dec)*, eller *Tidigast avsändning 10 dec* när ingen kund är vald.
 
-- Rutan räknar om en stund efter att du slutat ändra raderna, antalet eller kunden. Medan den räknar står det förra svaret kvar, nedtonat, med *Räknar…* under.
-- **Använd datumet** sätter leveransdatumet till det föreslagna. Rutan fyller aldrig i datumet själv.
+- Har du skrivit in ett leveransdatum svarar rutan i stället om det håller, till exempel *Håller 18 dec · tidigast 12 dec, 4 arbetsdagars marginal* — se [Håller datumet?](#haller-datumet).
+- Rutan räknar om en stund efter att du slutat ändra raderna, antalet, kunden eller datumet. Medan den räknar står det förra svaret kvar, nedtonat, med *Räknar…* under.
+- **Använd datumet** sätter leveansdatumet till det föreslagna. Håller inte ditt datum heter knappen i stället till exempel **Använd 23 dec**, och håller datumet finns ingen knapp — det finns inget att ändra. Rutan fyller aldrig i datumet själv.
 - **Visa hur** öppnar dialogen Leveranstidskontroll med hela kedjan: lager, inköp och operationer per rad.
 - Rutan är en beräkning och bokar ingenting. På en bekräftad order visar kortet i stället [leveransläget](#leveranslage).
 - Rutan visas för den som har behörighet till Försäljning eller Tillverkning, precis som knappen **Leveranstidskontroll**.
 
 Knappen **Använd datumet** i dialogen sätter orderns **Förväntat leveransdatum**; i **Ny kundorder** fylls fältet i. Knappen visas bara när kontrollen räknats med en kund — utan kund är datumet avsändningsdagen och dialogen visar i stället texten "Välj kund för att räkna med kundens transportdagar." Raderna på ordern ändras aldrig — har några rader ett [eget leveransdatum](#leveransdatum-per-rad) behåller de det, och dialogen säger hur många de är. Kräver behörigheten Försäljning eller Tillverkning.
+
+### Håller datumet?
+
+Det vanligaste är att kunden har ett önskemål: du skriver in kundens datum i **Förväntat leveransdatum** och vill veta om det håller. Står det ett datum på ordern, och ordern har en kund, jämför kontrollen sitt tidigaste leveransdatum med det:
+
+- *Håller 18 dec · tidigast 12 dec, 4 arbetsdagars marginal* — datumet håller, och marginalen är antalet arbetsdagar mellan det tidigaste leveransdatumet och ditt.
+- *Håller precis 18 dec* — det tidigaste leveransdatumet är ditt datum.
+- *Håller inte 18 dec · tidigast 23 dec, 3 arbetsdagar sent* — datumet håller inte. Under står vad som sätter datumet, till exempel *Begränsas av: 1001 op 10 Bocka — Kantpress (110), 21–22 dec, klar 2026-12-22* när en resurs är full, eller inköpet när det är materialet som dröjer. Knappen **Använd 23 dec** sätter det tidigaste datumet.
+- *Håller inte 18 dec · ingen leveransdag inom två år* — kontrollen hittar inget datum.
+- *Håller 18 dec med alternativa resurser · …* — datumet håller bara om operationerna läggs på [alternativa resurser](#alternativa-resurser-i-kontrollen).
+
+Arbetsdagarna är företagets: måndag–fredag utom helgdagar. Har raderna **eget leveransdatum** svarar kontrollen för varje rad mot dess datum — dialogen visar *Håller 30 dec, 9 arbetsdagars marginal* eller *Håller inte 18 dec, 2 arbetsdagar sent* på raden, och rutan *Alla rader håller sina leveransdatum* eller *1 rad håller inte sitt leveransdatum · upp till 2 arbetsdagar sent*.
+
+- **På kundorderkortet och offertkortet** jämförs med orderns sparade datum, radernas egna först.
+- **I Ny offert och Ny kundorder** jämförs bara med ett datum du själv har skrivit in (eller tagit med **Använd datumet**). Förslaget som fylls i från kundens leveransdagar är inget löfte och jämförs inte.
+- **Utan kund** finns inget leveransdatum att jämföra med: rutan visar *Tidigast avsändning …* och *Välj kund för att jämföra med leveransdatumet*.
 
 ### Skapa tillverkningsordrar för det som saknas
 

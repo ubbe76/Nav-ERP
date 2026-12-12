@@ -3743,6 +3743,8 @@ export function createPlanningService(
       // A saved order row's key: its stored choices must still resolve to
       // it (null for the form's rows, which are evaluated as typed).
       storedKey?: string | null;
+      // Håller / Håller inte: the date the row is answered against.
+      promisedDate?: string;
       coverage?: {
         quantityOrdered: number;
         quantityDelivered: number;
@@ -3754,6 +3756,7 @@ export function createPlanningService(
       articleId: r.articleId,
       quantity: r.quantity,
       selection: r.configuration ? r.configuration.selection : null,
+      promisedDate: r.promisedDate ?? request.promisedDate,
     }));
     if (request.salesOrderId) {
       const order = await repo.deliveryCheckOrder(request.salesOrderId, dbc);
@@ -3775,10 +3778,14 @@ export function createPlanningService(
             selection: r.configuration ? selectionFromEntries(r.configuration.selection) : null,
             storedKey: r.configuration?.key ?? null,
             coverage: { quantityOrdered: r.quantityOrdered, quantityDelivered: r.quantityDelivered, linkedOrders: r.linkedOrders },
+            // The row's effective date (its own, else the order's) — the
+            // date Leveransläget promises (salesRowDeliveryDate).
+            promisedDate: r.expectedDeliveryDate ?? order.expectedDeliveryDate ?? undefined,
           }));
       }
     }
 
+    const promisedByKey = new Map(requestRows.flatMap((r) => (r.promisedDate ? [[r.key, r.promisedDate] as const] : [])));
     const rowArticles = new Map(
       (await repo.deliveryCheckArticles([...new Set(requestRows.map((r) => r.articleId))], dbc)).map((a) => [a.articleId, a])
     );
@@ -3995,7 +4002,12 @@ export function createPlanningService(
         ])
       ),
       customer: customerFields ? effectiveDeliverySettings(customerFields, "customer", delivery.defaults) : null,
-      rows: dtcRows,
+      // Håller / Håller inte: each row with the date it is answered against
+      // (the pure check gives a verdict only with a customer).
+      rows: dtcRows.map((r) => {
+        const promisedDate = promisedByKey.get(r.key);
+        return promisedDate ? { ...r, promisedDate } : r;
+      }),
     });
     return {
       runs,

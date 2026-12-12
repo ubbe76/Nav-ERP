@@ -42,6 +42,15 @@
   color: var(--status-delayed-text);
 }
 
+/* Håller / Håller inte against the promised date. */
+.main[data-verdict="holds"] {
+  color: var(--status-running-text);
+}
+
+.main[data-verdict="late"] {
+  color: var(--status-stopped-text);
+}
+
 .hint {
   font-size: 13px;
   color: var(--color-text-muted);

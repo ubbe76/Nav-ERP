@@ -1195,6 +1195,48 @@ describe("planning service — leveranstidskontroll", () => {
     await expect(pinned.checkDeliveryTime({ salesOrderId: quote.order.id })).rejects.toBeInstanceOf(SalesOrderNotOpenError);
   });
 
+  // Leveranstid mot kundens datum (2026-12-12): the form's date and a row's
+  // own date, or the saved order's dates when only the order is sent.
+  it("Håller / Håller inte against the form's date; a row's own date wins", async () => {
+    const { m, customer } = await world();
+    const late = await pinned.checkDeliveryTime({ customerId: customer.id, promisedDate: "2030-03-15", rows: [{ articleId: m.id, quantity: 3 }] });
+    expect(late.deliveryDate).toBe("2030-03-19");
+    // Mon 18 and Tue 19 after Fri 15.
+    expect(late.promise).toMatchObject({ date: "2030-03-15", holds: false, daysLate: 2, lateRows: 1 });
+    const own = await pinned.checkDeliveryTime({
+      customerId: customer.id,
+      promisedDate: "2030-03-15",
+      rows: [{ articleId: m.id, quantity: 3, promisedDate: "2030-03-25" }],
+    });
+    // Wed 20, Thu 21, Fri 22, Mon 25.
+    expect(own.promise).toMatchObject({ date: "2030-03-25", holds: true, marginDays: 4 });
+    // Without a customer there is no delivery date to compare.
+    expect((await pinned.checkDeliveryTime({ promisedDate: "2030-03-15", rows: [{ articleId: m.id, quantity: 3 }] })).promise).toBeUndefined();
+  });
+
+  it("the saved order is answered against its own dates: the row's, else the order's", async () => {
+    const { m, customer } = await world();
+    const user = await makeUser();
+    const order = await salesService.createQuote(
+      parsed(createQuoteSchema, {
+        customerId: customer.id,
+        confirm: true,
+        expectedDeliveryDate: "2030-03-15",
+        rows: [
+          { articleId: m.id, quantity: 1, unitPrice: 100, expectedDeliveryDate: "2030-04-30" },
+          { articleId: m.id, quantity: 1, unitPrice: 100 },
+        ],
+      }),
+      user.id
+    );
+    const result = await pinned.checkDeliveryTime({ salesOrderId: order.order.id });
+    expect(result.promise).toMatchObject({ date: null, holds: false, lateRows: 1 });
+    expect(result.promise!.rows.map((r) => [r.date, r.holds])).toEqual([
+      ["2030-04-30", true],
+      ["2030-03-15", false],
+    ]);
+  });
+
   it("unknown article and customer are refused", async () => {
     await expect(pinned.checkDeliveryTime({ rows: [{ articleId: crypto.randomUUID(), quantity: 1 }] })).rejects.toBeInstanceOf(
       ArticleNotFoundError

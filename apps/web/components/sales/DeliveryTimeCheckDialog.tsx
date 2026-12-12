@@ -11,6 +11,7 @@ import { applyDeliveryTime, chosenDtcDate, runDeliveryTimeCheck, type DeliveryTi
 import { ApiError } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import type { ApplyDeliveryTimeResult, DeliveryTimeCheckResult as Result } from "../../lib/types";
+import { shortDate } from "../../lib/planning";
 import styles from "./DeliveryTimeCheckDialog.module.css";
 
 // Runs Leveranstidskontroll when it opens and shows the result. "Använd
@@ -223,7 +224,7 @@ export function DeliveryTimeCheckDialog({
       <FormActions>
         {withCustomer && chosenDate && !applied && (
           <Button type="button" variant="primary" disabled={busy} onClick={() => useDate(chosenDate)}>
-            {busy ? "Sparar…" : "Använd datumet"}
+            {busy ? "Sparar…" : result?.promise ? `Använd ${shortDate(chosenDate)}` : "Använd datumet"}
           </Button>
         )}
         <Button type="button" variant="secondary" onClick={onClose}>

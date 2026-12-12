@@ -226,11 +226,15 @@ export function NewQuoteForm({
         articleId: r.article.id,
         quantity: toBaseQuantity(quantity, r.unitFactor),
         ...(r.configuration ? { configuration: { selection: r.configuration.selection } } : {}),
+        ...(perRowDates && r.deliveryDate ? { promisedDate: r.deliveryDate } : {}),
       },
     ];
   });
+  // Håller / Håller inte: only a date someone set — the customer's delivery-day
+  // suggestion fills the field by itself and is no promise to answer against.
   const checkRequest: DeliveryTimeCheckRequest = {
     ...(customer ? { customerId: customer.id } : {}),
+    ...(dateTouched && expectedDeliveryDate ? { promisedDate: expectedDeliveryDate } : {}),
     rows: checkRows,
   };
 
