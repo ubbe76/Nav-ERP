@@ -416,7 +416,14 @@ export const salesOrders = pgTable("sales_orders", {
   costCenterId: uuid("cost_center_id").references(() => costCenters.id, { onDelete: "restrict" }),
   projectId: uuid("project_id").references(() => projects.id, { onDelete: "restrict" }),
   status: salesOrderStatusEnum("status").notNull().default("quote"),
+  // Leveransdatum — the date promised to the customer.
   expectedDeliveryDate: date("expected_delivery_date"),
+  // Önskat leveransdatum (leveranstid mot kundens datum, etapp 3, migration
+  // 0250): the date the customer asked for. A new order's Leveransdatum
+  // follows it unless another is given; the check's Använd X changes only
+  // Leveransdatum, so the wish stays. Never printed (the PDFs print the
+  // promise); read by Leveranstidskontrollen as "Kundens önskade datum".
+  requestedDeliveryDate: date("requested_delivery_date"),
   note: text("note"),
   // Uppföljning av offerter: `quoted` = created as a quote (Ny kundorder
   // confirms at once and is NOT a quote — only quoted orders count in the
@@ -516,6 +523,10 @@ export const salesOrderRows = pgTable(
     // follow sales_orders.expected_delivery_date. Effective date =
     // coalesce(row, header), the day the customer gets the goods.
     expectedDeliveryDate: date("expected_delivery_date"),
+    // Önskat leveransdatum for THIS row (0250) — null = the order's. A new
+    // row with its own wish and no own Leveransdatum gets the wish as its
+    // Leveransdatum too.
+    requestedDeliveryDate: date("requested_delivery_date"),
     // Konfigurator 4b: a beställningsvara row keeps the template as article
     // and its choices, labels and price split here (OrderRowConfiguration in
     // @navet/shared). null = ordinary row.

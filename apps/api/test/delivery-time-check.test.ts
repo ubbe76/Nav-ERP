@@ -1757,3 +1757,65 @@ describe("Leveranstidskontroll — Håller / Håller inte (promised date)", () =
     expect(result.ordinaryPromise).toMatchObject({ holds: false });
   });
 });
+
+// Önskat leveransdatum (etapp 3, the user's choice 2026-12-12): the check
+// answers against Leveransdatum (promisedDate) and judges the customer's wish
+// beside it — only when a wish differs from its promised date.
+describe("Leveranstidskontroll — Kundens önskade datum (wish)", () => {
+  const customer = { weekdays: [], mode: "arrival" as const, transitDays: 1 };
+  const check = (rows: DtcRowInput[], withCustomer = true) =>
+    checkDeliveryTime(
+      input({
+        articles: articles(article("m", "manufactured"), article("p"), article("s")),
+        overviews: new Map([
+          ["p", { onHand: 100, rows: [] }],
+          ["s", { onHand: 100, rows: [] }],
+        ]),
+        bomEdges: [{ parentArticleId: "m", componentArticleId: "p", quantity: 2 }],
+        routings: new Map([["m", [{ ...op(10, 1), runTimePerUnit: 60 }]]]),
+        customer: withCustomer ? customer : null,
+        rows,
+      })
+    );
+
+  it("a wish before the promised date: the promise holds, the wish does not", () => {
+    // Earliest Thu 22: Leveransdatum Wed 28 holds, the wish Wed 21 is 1 day late.
+    const result = check([row("m", 10, { promisedDate: "2026-10-28", requestedDate: "2026-10-21" })]);
+    expect(result.promise).toMatchObject({ date: "2026-10-28", holds: true, marginDays: 4 });
+    expect(result.wish).toMatchObject({
+      date: "2026-10-21",
+      holds: false,
+      marginDays: null,
+      daysLate: 1,
+      lateRows: 1,
+      rows: [{ key: "r-m", date: "2026-10-21", earliest: "2026-10-22", holds: false, marginDays: null, daysLate: 1 }],
+    });
+  });
+
+  it("a wish equal to the promised date repeats nothing (no wish in the answer)", () => {
+    const result = check([row("m", 10, { promisedDate: "2026-10-28", requestedDate: "2026-10-28" })]);
+    expect(result.promise).toMatchObject({ holds: true });
+    expect(result.wish).toBeUndefined();
+  });
+
+  it("a wish without a promised date is answered on its own", () => {
+    const result = check([row("m", 10, { requestedDate: "2026-10-23" })]);
+    expect(result.promise).toBeUndefined();
+    expect(result.wish).toMatchObject({ date: "2026-10-23", holds: true, marginDays: 1 });
+  });
+
+  it("only rows with a wish are judged; one row differing is enough", () => {
+    const result = check([
+      row("s", 5, { promisedDate: "2026-10-28" }),
+      row("m", 10, { promisedDate: "2026-10-28", requestedDate: "2026-10-30" }),
+    ]);
+    expect(result.wish!.rows.map((r) => r.key)).toEqual(["r-m"]);
+    expect(result.wish).toMatchObject({ date: "2026-10-30", holds: true, marginDays: 6 });
+  });
+
+  it("without a customer there is no wish to judge", () => {
+    const result = check([row("m", 10, { promisedDate: "2026-10-28", requestedDate: "2026-10-21" })], false);
+    expect(result.promise).toBeUndefined();
+    expect(result.wish).toBeUndefined();
+  });
+});

@@ -12,11 +12,13 @@ import {
 import {
   appliedDateText,
   chosenPromise,
+  chosenWish,
   defaultLockPlans,
   LOCK_MARGIN_DAYS,
   promiseHeadline,
   promiseLimitText,
   rowPromiseText,
+  wishLine,
   type DeliveryTimeCheckRequest,
 } from "../../web/lib/deliveryTimeCheck.js";
 import type { DeliveryTimeCheckResult, DtcPromise, DtcRowPromise } from "../../web/lib/types.js";
@@ -79,6 +81,7 @@ describe("estimateLine", () => {
       date: "2026-12-12",
       verdict: null,
       limit: null,
+      wish: null,
       useLabel: "Använd datumet",
     });
   });
@@ -100,6 +103,7 @@ describe("estimateLine", () => {
       date: null,
       verdict: null,
       limit: null,
+      wish: null,
       useLabel: "Använd datumet",
     });
     expect(ESTIMATE_NO_DATE).toBe("Ingen leveransdag inom två år");
@@ -213,6 +217,7 @@ describe("Håller / Håller inte", () => {
       date: "2026-12-23",
       verdict: "late",
       limit: "Begränsas av: 1001 op 10 Bocka — Kantpress (110), 21–22 dec, klar 2026-12-22",
+      wish: null,
       useLabel: "Använd 23 dec",
     });
     // A date that holds needs no button.
@@ -273,7 +278,8 @@ describe("source guards", () => {
     expect(form).toContain("checkRows.length > 0 ? checkRequest : null");
   });
   it("the form answers only against a date someone set, never the delivery-day suggestion", () => {
-    expect(form).toContain("dateTouched && expectedDeliveryDate ? { promisedDate: expectedDeliveryDate } : {}");
+    expect(form).toContain('const promisedSet = (dateTouched || requestedDeliveryDate !== "") && expectedDeliveryDate !== "";');
+    expect(form).toContain("...(promisedSet ? { promisedDate: expectedDeliveryDate } : {}),");
     expect(form).toContain("perRowDates && r.deliveryDate ? { promisedDate: r.deliveryDate } : {}");
   });
 });
@@ -311,5 +317,48 @@ describe("Ordrarna mot datumet — the defaults", () => {
     const supply = read("../../web/components/sales/SupplyDialog.tsx");
     expect(supply).toContain("defaultLockPlans(preview?.promise, setDate)");
     expect(supply).toContain("promiseHeadline(preview.promise, preview.usesAlternatives)");
+  });
+});
+
+// Önskat leveransdatum (etapp 3): the check answers against Leveransdatum and
+// says on its own line whether the customer's wish holds.
+describe("Kundens önskade datum — the wish line", () => {
+  const form = read("../../web/components/sales/NewQuoteForm.tsx");
+  it("one common wish: holds, holds precisely, late, no day", () => {
+    expect(wishLine(promise([rowPromise({ date: "2026-12-14", marginDays: 2 })]))).toBe("Kundens önskade datum 14 dec håller · 2 arbetsdagars marginal");
+    expect(wishLine(promise([rowPromise({ date: "2026-12-12", marginDays: 0 })]))).toBe("Kundens önskade datum 12 dec håller precis");
+    expect(wishLine(promise([rowPromise({ date: "2026-12-09", holds: false, marginDays: null, daysLate: 3 })]))).toBe(
+      "Kundens önskade datum 9 dec håller inte · 3 arbetsdagar sent"
+    );
+    expect(wishLine(promise([rowPromise({ date: "2026-12-09", earliest: null, holds: false, marginDays: null, daysLate: null })]))).toBe(
+      "Kundens önskade datum 9 dec håller inte · ingen leveransdag inom två år"
+    );
+  });
+  it("rows with their own wishes", () => {
+    expect(wishLine(promise([rowPromise(), rowPromise({ key: "r2", date: "2026-12-20" })]))).toBe("Kundens önskade datum håller på alla rader");
+    expect(
+      wishLine(promise([rowPromise(), rowPromise({ key: "r2", date: "2026-12-10", holds: false, marginDays: null, daysLate: 1 })]))
+    ).toBe("Kundens önskade datum håller inte på 1 rad");
+  });
+  it("follows the chosen resources and reaches the box", () => {
+    const wish = promise([rowPromise({ date: "2026-12-09", holds: false, marginDays: null, daysLate: 3 })]);
+    const ordinaryWish = promise([rowPromise({ date: "2026-12-09", holds: false, marginDays: null, daysLate: 5 })]);
+    const r = result({ usesAlternatives: true, ordinaryDeliveryDate: "2026-12-20", wish, ordinaryWish });
+    expect(chosenWish(r)).toBe(wish);
+    expect(chosenWish(r, false)).toBe(ordinaryWish);
+    expect(chosenWish(result())).toBeNull();
+    expect(estimateLine(result({ promise: promise([rowPromise()]), wish }), true).wish).toBe("Kundens önskade datum 9 dec håller inte · 3 arbetsdagar sent");
+    // Without a customer there is no wish to show.
+    expect(estimateLine(result({ wish }), false).wish).toBeNull();
+  });
+  it("the key changes with the wish", () => {
+    expect(estimateKey(request({ requestedDate: "2026-12-09" }))).not.toBe(estimateKey(request()));
+  });
+  it("the form sends the wish and Skapa det som saknas shows it", () => {
+    expect(form).toContain("...(requestedDeliveryDate ? { requestedDate: requestedDeliveryDate } : {}),");
+    expect(form).toContain("requestedDeliveryDate: requestedDeliveryDate || undefined,");
+    const supply = read("../../web/components/sales/SupplyDialog.tsx");
+    expect(supply).toContain("wishLine(preview.wish)");
+    expect(read("../../web/components/sales/DeliveryTimeCheckResult.tsx")).toContain("wishLine(wish)");
   });
 });

@@ -2071,6 +2071,8 @@ export interface SalesOrder extends DocumentTermsFields {
   deliveryOutlook?: SalesOrderListOutlook | null;
   nextDeliveryDate?: string | null;
   expectedDeliveryDate: string | null;
+  // Önskat leveransdatum (0250): the date the customer asked for.
+  requestedDeliveryDate: string | null;
   // Offertuppföljning: created as a quote (not a direct order), Giltig t.o.m.
   // and the loss registration (status lost).
   quoted?: boolean;
@@ -2231,6 +2233,8 @@ export interface SalesOrderRow {
   articleBatchTracked?: boolean;
   articleTracking?: ArticleTracking;
   expectedDeliveryDate: string | null;
+  // The row's own Önskat leveransdatum; null = follows the order's.
+  requestedDeliveryDate: string | null;
   // E3: only manufactured articles offer "Skapa tillverkningsorder".
   articleType: ArticleType;
   // Always stored in the article's base unit; unitCode/unitFactor say which
@@ -7166,6 +7170,10 @@ export interface DeliveryTimeCheckResult {
   // a date); ordinaryPromise = with only the ordinarie, when usesAlternatives.
   promise?: DtcPromise;
   ordinaryPromise?: DtcPromise;
+  // Kundens önskade datum (Önskat leveransdatum, etapp 3): the same verdict
+  // against the rows' wishes — only when a wish differs from Leveransdatum.
+  wish?: DtcPromise;
+  ordinaryWish?: DtcPromise;
 }
 
 // Leveranstid mot kundens datum (2026-12-12) — mirror of the API's

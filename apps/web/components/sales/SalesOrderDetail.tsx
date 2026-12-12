@@ -1,6 +1,12 @@
 "use client";
 
 import { confirmDelete, confirmDialog } from "../../lib/confirm";
+import {
+  deliveryDateFollowsRequested,
+  deliveryDateQuestion,
+  deliveryTouchedAfter,
+  rowFollowedDeliveryDate,
+} from "../../lib/requestedDeliveryDate";
 import { useUnsavedGuard } from "../../lib/unsavedGuard";
 import { openDocument } from "../../lib/tabNavigation";
 import { outflowLocationChoices } from "../../lib/stockLocations";
@@ -252,6 +258,11 @@ export function SalesOrderDetail({
   const [editDiscountPercent, setEditDiscountPercent] = useState("0");
   const [editUnitId, setEditUnitId] = useState("");
   const [editDeliveryDate, setEditDeliveryDate] = useState("");
+  // Önskat leveransdatum on the row (etapp 3): the row's own Leveransdatum
+  // follows it in the editor while the row's saved dates followed (and the
+  // Leveransdatum field is untouched) — both fields are in view.
+  const [editRequestedDate, setEditRequestedDate] = useState("");
+  const [editDeliveryFollows, setEditDeliveryFollows] = useState(false);
   // C3: mirrors AddRowForm's priceTouched — set once the operator types in
   // the price/discount field for the row being edited, so a quantity edit
   // afterwards never silently overwrites it ("manuellt vinner"). Reset
@@ -259,11 +270,15 @@ export function SalesOrderDetail({
   const [editPriceTouched, setEditPriceTouched] = useState(false);
   // Osparade ändringar: the row's values when Ändra was opened. Price and
   // discount count through editPriceTouched (the quote may refill them).
-  const [editStart, setEditStart] = useState<{ quantity: string; unitId: string; date: string } | null>(null);
+  const [editStart, setEditStart] = useState<{ quantity: string; unitId: string; date: string; requested: string } | null>(null);
   const rowEditDirty =
     editingRowId !== null &&
     editStart !== null &&
-    (editPriceTouched || editQuantity !== editStart.quantity || editUnitId !== editStart.unitId || editDeliveryDate !== editStart.date);
+    (editPriceTouched ||
+      editQuantity !== editStart.quantity ||
+      editUnitId !== editStart.unitId ||
+      editDeliveryDate !== editStart.date ||
+      editRequestedDate !== editStart.requested);
   useUnsavedGuard(rowEditDirty);
   // A row open in Ändra blocks the flow buttons (Bekräfta, Leverera, Avbryt
   // …): Bekräfta confirmed the offert with the unsaved quantity and dropped
@@ -499,7 +514,14 @@ export function SalesOrderDetail({
     setEditQuote(null);
     setEditUnitId(row.unitId ?? "");
     setEditDeliveryDate(row.expectedDeliveryDate ?? "");
-    setEditStart({ quantity: initialQuantity, unitId: row.unitId ?? "", date: row.expectedDeliveryDate ?? "" });
+    setEditRequestedDate(row.requestedDeliveryDate ?? "");
+    setEditDeliveryFollows(deliveryDateFollowsRequested(row));
+    setEditStart({
+      quantity: initialQuantity,
+      unitId: row.unitId ?? "",
+      date: row.expectedDeliveryDate ?? "",
+      requested: row.requestedDeliveryDate ?? "",
+    });
     setEditArticle(null);
     apiFetch<Article>(`/api/v1/articles/${row.articleId}`).then(setEditArticle).catch(() => {});
   }
@@ -570,11 +592,12 @@ export function SalesOrderDetail({
       quote: editQuote,
     });
     const dateChanged = editDeliveryDate !== editStart.date;
+    const wishChanged = editRequestedDate !== editStart.requested;
     // Antal ner: the stored base quantity against the entered one.
     const quantityDown =
       quantityTouched && enteredBaseQuantity(Number(editQuantity), editFactor, Number(row.quantityOrdered)) < Number(row.quantityOrdered);
     const hasOrders = row.manufacturingOrders.length > 0;
-    if (!quantityTouched && !sendPrice && !dateChanged) {
+    if (!quantityTouched && !sendPrice && !dateChanged && !wishChanged) {
       setEditingRowId(null);
       setEditStart(null);
       return;
@@ -590,6 +613,7 @@ export function SalesOrderDetail({
           ...(unitChanged ? { unitId: editUnitId === "" ? null : editUnitId } : {}),
           ...(sendPrice ? { unitPrice: Number(editPrice), discountPercent: Number(editDiscountPercent) } : {}),
           ...(dateChanged ? { expectedDeliveryDate: editDeliveryDate || null } : {}),
+          ...(wishChanged ? { requestedDeliveryDate: editRequestedDate || null } : {}),
           bumpRevision,
         }),
       });
@@ -874,7 +898,7 @@ export function SalesOrderDetail({
       {canSupply && <SupplyHint salesOrderId={order.id} refreshKey={rows} onOpen={() => setSupplyOpen(true)} />}
 
       {/* Leveranstid on the quote card (S23): an estimate that books nothing;
-          Använd datumet sets Förväntat leveransdatum like the dialog does. */}
+          Använd datumet sets Leveransdatum like the dialog does. */}
       {order.status === "quote" && rows.length > 0 && (
         <DeliveryTimeBox
           request={{ salesOrderId: order.id }}
@@ -886,9 +910,19 @@ export function SalesOrderDetail({
           refreshKey={JSON.stringify([
             order.customerId,
             order.revision,
-            // Håller / Håller inte: the server answers against the saved dates.
+            // Håller / Håller inte: the server answers against the saved dates
+            // (Leveransdatum, and the customer's wish beside it).
             order.expectedDeliveryDate ?? null,
-            rows.map((r) => [r.id, r.articleId, r.quantityOrdered, r.unitId ?? null, r.configuration ?? null, r.expectedDeliveryDate ?? null]),
+            order.requestedDeliveryDate ?? null,
+            rows.map((r) => [
+              r.id,
+              r.articleId,
+              r.quantityOrdered,
+              r.unitId ?? null,
+              r.configuration ?? null,
+              r.expectedDeliveryDate ?? null,
+              r.requestedDeliveryDate ?? null,
+            ]),
           ])}
         />
       )}
@@ -921,6 +955,10 @@ export function SalesOrderDetail({
           onDone={() => router.refresh()}
           onReload={() => router.refresh()}
           onReset={() => setHeaderReset((n) => n + 1)}
+          // Leveransdatum moved with Önskat: the TOs' follow-up as after Använd.
+          onDeliveryDateChanged={() => {
+            if (rows.some((r) => r.manufacturingOrders.length > 0)) void askRowChange(undefined, { quantityDown: false, dateChanged: true });
+          }}
         />
       ) : (
         <DocumentHeaderCard
@@ -940,6 +978,7 @@ export function SalesOrderDetail({
             ...(foreign
               ? [{ label: "Kurs", value: `1 ${order.currency} = ${formatRate(order.exchangeRate)} kr` }]
               : []),
+            ...(order.requestedDeliveryDate ? [{ label: "Önskat leveransdatum", value: order.requestedDeliveryDate }] : []),
             { label: "Leveransdatum", value: order.expectedDeliveryDate },
             ...(order.generalMarkupPercent != null
               ? [{ label: "Generellt påslag", value: `${Number(order.generalMarkupPercent).toLocaleString("sv-SE")} %` }]
@@ -1108,8 +1147,15 @@ export function SalesOrderDetail({
                           </div>
                         ) : null;
                       })()}
-                    {/* The row's own leveransdatum — only shown when it differs
-                        from the order's (otherwise the row follows the header). */}
+                    {/* The row's own dates — only shown when they differ from
+                        the order's (otherwise the row follows the header). */}
+                    {editingRowId !== row.id &&
+                      row.requestedDeliveryDate &&
+                      row.requestedDeliveryDate !== order.requestedDeliveryDate && (
+                        <div style={{ color: "var(--color-text-muted)", fontSize: 12, marginTop: 2 }}>
+                          Önskat leveransdatum {row.requestedDeliveryDate}
+                        </div>
+                      )}
                     {editingRowId !== row.id &&
                       row.expectedDeliveryDate &&
                       row.expectedDeliveryDate !== order.expectedDeliveryDate && (
@@ -1119,6 +1165,22 @@ export function SalesOrderDetail({
                       )}
                     {editingRowId === row.id && (
                       <div style={{ marginTop: 4, display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <label htmlFor={`requestedDate-${row.id}`} style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                          Önskat leveransdatum
+                        </label>
+                        <DateInput
+                          id={`requestedDate-${row.id}`}
+                          size="sm"
+                          value={editRequestedDate}
+                          onValueChange={(value) => {
+                            setEditRequestedDate(value);
+                            if (editDeliveryFollows) setEditDeliveryDate(rowFollowedDeliveryDate(value, order.requestedDeliveryDate));
+                          }}
+                        />
+                      </div>
+                    )}
+                    {editingRowId === row.id && (
+                      <div style={{ marginTop: 4, display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <label htmlFor={`deliveryDate-${row.id}`} style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Leveransdatum
                         </label>
@@ -1126,7 +1188,10 @@ export function SalesOrderDetail({
                           id={`deliveryDate-${row.id}`}
                           size="sm"
                           value={editDeliveryDate}
-                          onValueChange={setEditDeliveryDate}
+                          onValueChange={(value) => {
+                            setEditDeliveryDate(value);
+                            setEditDeliveryFollows(false);
+                          }}
                         />
                         <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                           Tomt = som ordern{order.expectedDeliveryDate ? ` (${order.expectedDeliveryDate})` : ""}
@@ -1466,6 +1531,7 @@ export function SalesOrderDetail({
           exchangeRate={orderRate}
           revision={order.revision}
           orderDeliveryDate={order.expectedDeliveryDate}
+          orderRequestedDate={order.requestedDeliveryDate}
           existingRows={rows}
           documentWord={salesDocumentKind(order) === "quote" ? "offerten" : "ordern"}
           onDone={refresh}
@@ -1578,7 +1644,9 @@ function customerNumberFields(order: SalesOrder) {
 // --- Order header (kundens ordernummer/förfrågan/referens/leveransadress/villkor) ---
 // One PATCH /sales-orders/:id covers the whole header including the three
 // terms, so the card asks about a new revision exactly once. Leveransdatum
-// and anteckning are set when the quote is created and stay read-only.
+// and anteckning are set when the quote is created and stay read-only —
+// Leveransdatum changes through Leveranstidskontrollen (Använd X) or by
+// following a new Önskat leveransdatum (etapp 3).
 
 // The placeholder of a markup field: the customer's own value, else "Ärvs".
 function markupPlaceholder(customerValue: string | null | undefined): string {
@@ -1604,6 +1672,7 @@ function SalesHeaderEditor({
   onDone,
   onReload,
   onReset,
+  onDeliveryDateChanged,
 }: {
   order: SalesOrder;
   rowCount: number;
@@ -1613,7 +1682,12 @@ function SalesHeaderEditor({
   registers: TermsRegisters;
   onDone: () => void;
   onReset: () => void;
+  onDeliveryDateChanged: () => void;
 }) {
+  // Önskat leveransdatum (etapp 3): the customer's wish, editable here.
+  // Leveransdatum stays the check's (read-only) but follows a new wish when
+  // it followed the old one, and is otherwise offered to follow (a question).
+  const [requestedDate, setRequestedDate] = useState(order.requestedDeliveryDate ?? "");
   const [customerOrderNumber, setCustomerOrderNumber] = useState(order.customerOrderNumber ?? "");
   const [customerInquiryNumber, setCustomerInquiryNumber] = useState(order.customerInquiryNumber ?? "");
   // Fakturakund: the customer the order is invoiced to; empty = the orderer.
@@ -1678,6 +1752,7 @@ function SalesHeaderEditor({
     rate: headerForeign ? headerRate.rate : "",
     generalMarkup,
     materialMarkup,
+    requestedDate,
   });
   const [baseline, setBaseline] = useState(snapshot);
   const dirty = snapshot !== baseline;
@@ -1747,6 +1822,15 @@ function SalesHeaderEditor({
     const invoiceCustomerChanged = (invoiceCustomer?.id ?? null) !== (order.invoiceCustomerId ?? null);
     const termsSent: Record<string, unknown> = { ...termsPayload(terms) };
     if (invoiceCustomerChanged && (termsSent.paymentTermId ?? null) === (order.paymentTermId ?? null)) delete termsSent.paymentTermId;
+    // Önskat leveransdatum: Leveransdatum moves along when it followed the
+    // old wish (or was empty); a chosen one only when the user says so.
+    const wishChanged = requestedDate !== (order.requestedDeliveryDate ?? "");
+    let moveDeliveryDate = false;
+    if (wishChanged && requestedDate !== "" && requestedDate !== order.expectedDeliveryDate) {
+      moveDeliveryDate =
+        deliveryDateFollowsRequested(order) ||
+        (await confirmDialog(deliveryDateQuestion(order.expectedDeliveryDate!, requestedDate), { confirmLabel: "Ändra leveransdatum" }));
+    }
     const bumpRevision = await askBumpRevision(order.revision);
     setPending(true);
     try {
@@ -1767,6 +1851,8 @@ function SalesHeaderEditor({
           // Giltig t.o.m. only exists on a quote (the API refuses it otherwise).
           ...(order.status === "quote" || order.status === "ordered" ? { quoteValidUntil: quoteValidUntil || null } : {}),
           ...markups,
+          ...(wishChanged ? { requestedDeliveryDate: requestedDate || null } : {}),
+          ...(moveDeliveryDate ? { expectedDeliveryDate: requestedDate } : {}),
           ...(withConfirm ? { confirmRepricing: true } : {}),
           bumpRevision,
         }),
@@ -1788,6 +1874,7 @@ function SalesHeaderEditor({
       // the editor is mounted afresh once the new values arrive).
       setBaseline(snapshot);
       onDone();
+      if (moveDeliveryDate) onDeliveryDateChanged();
     } catch (err) {
       setError(apiErrorMessage(err, "Kunde inte spara"));
       // The order moved under the save: read it again so the card is current.
@@ -1959,6 +2046,11 @@ function SalesHeaderEditor({
           />
         </Field>
       </HeaderCell>
+      <HeaderCell>
+        <Field label="Önskat leveransdatum" htmlFor="headerRequestedDeliveryDate">
+          <DateInput id="headerRequestedDeliveryDate" value={requestedDate} onValueChange={setRequestedDate} />
+        </Field>
+      </HeaderCell>
       <HeaderValue label="Leveransdatum" value={order.expectedDeliveryDate} />
       {(order.status === "quote" || order.status === "ordered") && (
         <HeaderCell hint={isQuoteExpired(order.status, quoteValidUntil || null) ? <QuoteExpiredBadge /> : undefined}>
@@ -2025,6 +2117,7 @@ function headerSignature(order: SalesOrder): string {
     order.exchangeRate,
     order.generalMarkupPercent,
     order.materialMarkupPercent,
+    order.requestedDeliveryDate,
   ]);
 }
 
@@ -2039,6 +2132,7 @@ function AddRowForm({
   exchangeRate,
   revision,
   orderDeliveryDate,
+  orderRequestedDate,
   existingRows,
   documentWord,
   onDone,
@@ -2055,6 +2149,7 @@ function AddRowForm({
   exchangeRate: number;
   revision: number;
   orderDeliveryDate: string | null;
+  orderRequestedDate: string | null;
   existingRows: SalesOrderRow[];
   documentWord: "offerten" | "ordern";
   onDone: () => void;
@@ -2068,6 +2163,9 @@ function AddRowForm({
   const [discountPercent, setDiscountPercent] = useState("0");
   const [unitId, setUnitId] = useState(""); // "" = the article's base unit
   const [deliveryDate, setDeliveryDate] = useState(""); // "" = the order's
+  // Önskat leveransdatum ("" = the order's); Leveransdatum follows it until typed.
+  const [requestedDate, setRequestedDate] = useState("");
+  const [deliveryTouched, setDeliveryTouched] = useState(false);
   // C3: set once the operator types in the price/discount field themselves —
   // the price-chain prefill below never overwrites a touched field
   // ("manuellt vinner"). Reset when the article changes.
@@ -2273,6 +2371,7 @@ function AddRowForm({
             : { unitPrice: Number(unitPrice), discountPercent: Number(discountPercent) }),
           unitId: unitId === "" ? null : unitId,
           ...(deliveryDate ? { expectedDeliveryDate: deliveryDate } : {}),
+          ...(requestedDate ? { requestedDeliveryDate: requestedDate } : {}),
           ...(rowConfiguration ? { configuration: { selection: rowConfiguration.selection } } : {}),
           bumpRevision,
         }),
@@ -2372,17 +2471,39 @@ function AddRowForm({
         </Field>
       </FormRow>
 
-      <Field label="Leveransdatum (valfritt)" htmlFor="rowDeliveryDate">
-        <DateInput
-          id="rowDeliveryDate"
-          size="sm"
-          value={deliveryDate}
-          onValueChange={setDeliveryDate}
-        />
-        <FormHint attached>
-          Tomt = samma som ordern{orderDeliveryDate ? ` (${orderDeliveryDate})` : ""}.
-        </FormHint>
-      </Field>
+      <FormRow>
+        <Field label="Önskat leveransdatum (valfritt)" htmlFor="rowRequestedDate">
+          <DateInput
+            id="rowRequestedDate"
+            size="sm"
+            value={requestedDate}
+            onValueChange={(value) => {
+              setRequestedDate(value);
+              if (!deliveryTouched) setDeliveryDate(rowFollowedDeliveryDate(value, orderRequestedDate));
+            }}
+          />
+        </Field>
+        <Field label="Leveransdatum (valfritt)" htmlFor="rowDeliveryDate">
+          <DateInput
+            id="rowDeliveryDate"
+            size="sm"
+            value={deliveryDate}
+            onValueChange={(value) => {
+              // Emptied while the row has a wish: it follows the wish again.
+              const touched = deliveryTouchedAfter(value, requestedDate);
+              setDeliveryDate(touched ? value : rowFollowedDeliveryDate(requestedDate, orderRequestedDate));
+              setDeliveryTouched(touched);
+            }}
+          />
+        </Field>
+      </FormRow>
+      <FormHint attached>
+        Tomt = samma som ordern
+        {orderRequestedDate || orderDeliveryDate
+          ? ` (${[orderRequestedDate && `önskat ${orderRequestedDate}`, orderDeliveryDate && `leveransdatum ${orderDeliveryDate}`].filter(Boolean).join(", ")})`
+          : ""}
+        .
+      </FormHint>
 
       {!priceTouched && calculatedPriceText(quote ?? { price: null }, formatStockholmDate) && (
         <FormHint>{calculatedPriceText(quote ?? { price: null }, formatStockholmDate)}</FormHint>

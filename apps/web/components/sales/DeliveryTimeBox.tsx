@@ -68,6 +68,7 @@ export function DeliveryTimeBox({
               {line.text}
             </span>
             {line.limit && <span className={styles.hint}>{line.limit}</span>}
+            {line.wish && <span className={styles.hint}>{line.wish}</span>}
             {line.alternative && <span className={styles.hint}>{line.alternative}</span>}
             {!withCustomer && hasFormDate && <span className={styles.hint}>{ESTIMATE_PICK_CUSTOMER}</span>}
           </>

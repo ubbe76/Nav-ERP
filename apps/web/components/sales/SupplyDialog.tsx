@@ -12,7 +12,7 @@ import { useCan } from "../PermissionsProvider";
 import { apiFetch, ApiError } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatQuantity } from "../../lib/format";
-import { defaultLockPlans, promiseHeadline, UNLOCKED_HINT } from "../../lib/deliveryTimeCheck";
+import { defaultLockPlans, promiseHeadline, UNLOCKED_HINT, wishLine } from "../../lib/deliveryTimeCheck";
 import {
   SUPPLY_ROW_LABELS,
   defaultSetDeliveryDate,
@@ -152,6 +152,8 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
               )}
             </p>
           )}
+          {/* Kundens önskade datum, when it differs from Leveransdatum. */}
+          {preview.wish && <p className={`${styles.muted} ${preview.wish.holds ? "" : styles.late}`}>{wishLine(preview.wish)}</p>}
 
           <SectionHeading>Orderns rader</SectionHeading>
           <ul className={styles.list}>

@@ -3,6 +3,7 @@ import {
   holdsOnlyWithAlternatives,
   promiseHeadline,
   promiseLimitText,
+  wishLine,
   type DeliveryTimeCheckRequest,
 } from "./deliveryTimeCheck";
 import { shortDate } from "./planning";
@@ -12,9 +13,9 @@ import type { DeliveryTimeCheckResult } from "./types";
 // key that decides when the estimate is recomputed, and the texts.
 
 // A stable key of what the check depends on: the customer, the promised
-// date and the rows (article, quantity in base units, the configuration's
-// choices, the row's own date). Row order, whitespace and object key order
-// do not change it; null request = "".
+// date, the customer's wish and the rows (article, quantity in base units,
+// the configuration's choices, the row's own dates). Row order, whitespace and
+// object key order do not change it; null request = "".
 export function estimateKey(request: DeliveryTimeCheckRequest | null): string {
   if (!request) return "";
   const rows = (request.rows ?? []).map((r) => {
@@ -24,10 +25,16 @@ export function estimateKey(request: DeliveryTimeCheckRequest | null): string {
           .map((k) => [k.trim(), typeof selection[k] === "string" ? (selection[k] as string).trim() : selection[k]] as const)
           .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       : null;
-    return JSON.stringify([r.articleId.trim(), Number(r.quantity), choices, r.promisedDate ?? null]);
+    return JSON.stringify([r.articleId.trim(), Number(r.quantity), choices, r.promisedDate ?? null, r.requestedDate ?? null]);
   });
   rows.sort();
-  return JSON.stringify([request.customerId?.trim() ?? null, request.salesOrderId?.trim() ?? null, request.promisedDate ?? null, rows]);
+  return JSON.stringify([
+    request.customerId?.trim() ?? null,
+    request.salesOrderId?.trim() ?? null,
+    request.promisedDate ?? null,
+    request.requestedDate ?? null,
+    rows,
+  ]);
 }
 
 export interface EstimateLine {
@@ -44,6 +51,8 @@ export interface EstimateLine {
   verdict: "holds" | "late" | null;
   // Begränsas av: … when it does not hold.
   limit: string | null;
+  // Kundens önskade datum …: when the wish differs from Leveransdatum.
+  wish: string | null;
   // The button: "Använd datumet", "Använd 23 dec" when the date does not
   // hold; null = no button (the promised date holds — nothing to change).
   useLabel: string | null;
@@ -58,6 +67,7 @@ export const USE_DATE_LABEL = "Använd datumet";
 export function estimateLine(result: DeliveryTimeCheckResult, withCustomer: boolean): EstimateLine {
   const date = result.deliveryDate;
   const promise = withCustomer ? (result.promise ?? null) : null;
+  const wish = withCustomer && result.wish ? wishLine(result.wish) : null;
   if (promise) {
     const holds = promise.holds;
     return {
@@ -69,17 +79,18 @@ export function estimateLine(result: DeliveryTimeCheckResult, withCustomer: bool
       date,
       verdict: holds ? "holds" : "late",
       limit: promiseLimitText(result, promise),
+      wish,
       useLabel: holds ? null : date ? `Använd ${shortDate(date)}` : USE_DATE_LABEL,
     };
   }
-  if (!date) return { text: ESTIMATE_NO_DATE, alternative: null, date: null, verdict: null, limit: null, useLabel: USE_DATE_LABEL };
+  if (!date) return { text: ESTIMATE_NO_DATE, alternative: null, date: null, verdict: null, limit: null, wish, useLabel: USE_DATE_LABEL };
   const text = withCustomer
     ? `Tidigast leverans ${shortDate(date)}${result.shipDate ? ` (avsändning ${shortDate(result.shipDate)})` : ""}`
     : `Tidigast avsändning ${shortDate(result.shipDate ?? date)}`;
   const alternative = result.usesAlternatives
     ? formatDtcAlternativeSummary(shortDate(date), result.ordinaryDeliveryDate ? shortDate(result.ordinaryDeliveryDate) : null)
     : null;
-  return { text, alternative, date, verdict: null, limit: null, useLabel: USE_DATE_LABEL };
+  return { text, alternative, date, verdict: null, limit: null, wish, useLabel: USE_DATE_LABEL };
 }
 
 // Without a customer there is no delivery date to compare the form's date

@@ -2,6 +2,7 @@ import { FormNotice } from "../ui/Form";
 import {
   chosenDtcDate,
   chosenPromise,
+  chosenWish,
   formatDtcAlternativeSummary,
   formatDtcQuantity,
   formatDtcStep,
@@ -9,6 +10,7 @@ import {
   promiseHeadline,
   promiseLimitText,
   rowPromiseText,
+  wishLine,
 } from "../../lib/deliveryTimeCheck";
 import type { DeliveryTimeCheckResult as Result } from "../../lib/types";
 import styles from "./DeliveryTimeCheckResult.module.css";
@@ -24,7 +26,8 @@ import styles from "./DeliveryTimeCheckResult.module.css";
 // page, Ny kundorder) the two dates are only listed.
 //
 // With a promised date (and a customer) the check answers Håller / Håller
-// inte above the dates and per row — for the chosen resources.
+// inte above the dates and per row — for the chosen resources — and, when the
+// customer asked for another day (Önskat leveransdatum), whether that holds.
 export function DeliveryTimeCheckResult({
   result,
   withCustomer,
@@ -42,18 +45,26 @@ export function DeliveryTimeCheckResult({
   const showOrdinary = usesAlt && !withAlternatives && onAlternativeModeChange !== undefined;
   const primaryDate = withCustomer ? result.deliveryDate : result.shipDate;
   const promise = withCustomer ? chosenPromise(result, !showOrdinary) : null;
+  const wish = withCustomer ? chosenWish(result, !showOrdinary) : null;
   const rowVerdicts = new Map((promise?.rows ?? []).map((r) => [r.key, r]));
   // Begränsas av points into the chains shown — the run with alternatives;
   // with Med ordinarie resurser chosen there is no such chain to name.
   const limit = promise && !showOrdinary ? promiseLimitText(result, promise) : null;
   return (
     <div>
-      {promise && (
+      {(promise || wish) && (
         <div className={styles.verdict}>
-          <div className={styles.verdictMain} data-verdict={promise.holds ? "holds" : "late"}>
-            {promiseHeadline(promise, !showOrdinary && holdsOnlyWithAlternatives(result))}
-          </div>
+          {promise && (
+            <div className={styles.verdictMain} data-verdict={promise.holds ? "holds" : "late"}>
+              {promiseHeadline(promise, !showOrdinary && holdsOnlyWithAlternatives(result))}
+            </div>
+          )}
           {limit && <div className={styles.verdictLimit}>{limit}</div>}
+          {wish && (
+            <div className={styles.verdictWish} data-verdict={wish.holds ? "holds" : "late"}>
+              {wishLine(wish)}
+            </div>
+          )}
         </div>
       )}
       {hasDate && usesAlt && (

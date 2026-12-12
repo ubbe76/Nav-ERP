@@ -63,6 +63,9 @@ export interface SupplyPreview {
   usesAlternatives: boolean;
   // Håller / Håller inte on the rows' dates, null without one.
   promise: DtcPromise | null;
+  // Kundens önskade datum — null when the order has no wish or it equals
+  // Leveransdatum (planning/service/supply.ts).
+  wish: DtcPromise | null;
   rows: { rowKey: string; articleId: string; articleNumber: string; articleName: string; quantity: number; readyDate: string | null; supply: SupplyRowState }[];
   manufacture: { key: string; rowKey: string; level: number; articleId: string; articleNumber: string; articleName: string; quantity: number; readyDate: string }[];
   groups: SupplyGroup[];

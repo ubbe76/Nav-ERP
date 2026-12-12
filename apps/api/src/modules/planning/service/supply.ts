@@ -95,7 +95,7 @@ export interface SupplyPreview {
   salesOrderId: string;
   orderNumber: string;
   orderStatus: string;
-  // What the order promises now (Förväntat leveransdatum, null = none).
+  // What the order promises now (Leveransdatum, null = none).
   promisedDeliveryDate: string | null;
   deliveryDate: string | null;
   shipDate: string | null;
@@ -104,6 +104,9 @@ export interface SupplyPreview {
   // rows' dates, null when the order has none. The dialog shows it at the
   // top and defaults Sätt orderns leveransdatum and Lås dagarna from it.
   promise: DtcPromise | null;
+  // Kundens önskade datum (etapp 3) — the check's `wish`, null when the
+  // order has no wish or it equals Leveransdatum.
+  wish: DtcPromise | null;
   rows: {
     rowKey: string;
     articleId: string;
@@ -373,6 +376,7 @@ export function buildSupplyPreview(input: SupplyPreviewInput): SupplyPreview {
     shipDate: answer.shipDate,
     usesAlternatives: answer.usesAlternatives,
     promise: answer.promise ?? null,
+    wish: answer.wish ?? null,
     rows,
     manufacture,
     groups: groupList,

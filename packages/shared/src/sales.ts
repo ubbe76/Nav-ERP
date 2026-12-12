@@ -374,6 +374,9 @@ const quoteRowSchema = z.object({
   configuration: orderRowConfigurationInputSchema.optional(),
   // The row's own Leveransdatum; omitted/null = the order's date.
   expectedDeliveryDate: businessDateSchema.nullable().optional(),
+  // The row's own Önskat leveransdatum; omitted/null = the order's. A new
+  // row without its own Leveransdatum gets this one (promisedFollowsRequested).
+  requestedDeliveryDate: businessDateSchema.nullable().optional(),
 });
 
 // Creates the order and all its rows atomically, per architecture.md §5's
@@ -441,6 +444,9 @@ export const updateSalesOrderHeaderSchema = z
     // Set by "Använd datumet" in Leveranstidskontroll on the order card.
     // businessDateSchema: the date feeds the planning's date arithmetic.
     expectedDeliveryDate: businessDateSchema.nullable().optional(),
+    // Önskat leveransdatum (0250). A PATCH never moves Leveransdatum with
+    // it — the card sends both when its Leveransdatum follows the wish.
+    requestedDeliveryDate: businessDateSchema.nullable().optional(),
     // Giltig t.o.m. (quote only — 409 in any other status); null clears it.
     quoteValidUntil: businessDateSchema.nullable().optional(),
     // Valuta: the order's currency — only while the order has no rows (409
@@ -556,7 +562,11 @@ export const createQuoteSchema = z.object({
   // kreditfaktura/ersättningsorder/inköpsorder/tillverkningsorder) — linked in
   // deviation_links in the document's own create transaction; needs Kvalitet.
   deviationId: z.string().uuid().optional(),
+  // Leveransdatum, the date promised. Omitted = the Önskat leveransdatum
+  // below (promisedFollowsRequested).
   expectedDeliveryDate: businessDateSchema.optional(),
+  // Önskat leveransdatum — the date the customer asked for (0250).
+  requestedDeliveryDate: businessDateSchema.optional(),
   note: z.string().optional(),
   rows: z.array(quoteRowSchema).min(1),
   // The customer's own PO number, their inquiry/RFQ reference (Kundens
@@ -586,6 +596,30 @@ export const createQuoteSchema = z.object({
 }).refine((data) => !(data.deliveryAddressId && data.newDeliveryAddress), oneDeliveryAddressChoice);
 export type CreateQuoteInput = z.infer<typeof createQuoteSchema>;
 
+// Önskat leveransdatum (leveranstid mot kundens datum, etapp 3, the user's
+// choice 2026-12-12): Leveransdatum follows the customer's wish until another
+// date is chosen. A new order — or a new row with its own wish — without a
+// Leveransdatum of its own gets its Önskat as Leveransdatum, so an order
+// entered with only the wish is planned, checked and printed against it. A
+// PATCH never applies this (the card's form follows the wish and sends both).
+export function promisedFollowsRequested<T extends { expectedDeliveryDate?: string | null; requestedDeliveryDate?: string | null }>(
+  input: T
+): T {
+  return input.expectedDeliveryDate == null && input.requestedDeliveryDate != null
+    ? { ...input, expectedDeliveryDate: input.requestedDeliveryDate }
+    : input;
+}
+
+// A row: its own wish moves its Leveransdatum only when the wish is its own
+// — a row repeating the order's Önskat follows the order (an API client that
+// sends the wish on every row must not override the order's Leveransdatum).
+export function rowPromisedFollowsRequested<T extends { expectedDeliveryDate?: string | null; requestedDeliveryDate?: string | null }>(
+  row: T,
+  orderRequested: string | null | undefined
+): T {
+  return row.requestedDeliveryDate != null && row.requestedDeliveryDate === orderRequested ? row : promisedFollowsRequested(row);
+}
+
 // For adding further rows to a quote before it's confirmed. Extends (not
 // mutates) quoteRowSchema — bumpRevision must not leak into createQuoteSchema.
 export const createSalesOrderRowSchema = quoteRowSchema.extend({
@@ -605,6 +639,9 @@ export const updateSalesOrderRowSchema = z
     unitId: z.string().uuid().nullable().optional(),
     // null clears the row's own date (the row follows the order again).
     expectedDeliveryDate: businessDateSchema.nullable().optional(),
+    // The row's own Önskat leveransdatum; null = the order's. Never moves
+    // the row's Leveransdatum (the card sends both when it follows).
+    requestedDeliveryDate: businessDateSchema.nullable().optional(),
     bumpRevision: z.boolean().optional(),
   })
   .refine(
