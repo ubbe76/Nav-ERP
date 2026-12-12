@@ -265,11 +265,18 @@ export type MoveOperationInput = z.infer<typeof moveOperationSchema>;
 // alternative are written Vald för hand), false = Med ordinarie resurser.
 // The server runs the check in that mode and compares deliveryDate with it.
 // Left out = true.
+// setDeliveryDate (etapp 2 of leveranstid mot datum, left out = true): set
+// the order's Förväntat leveransdatum to deliveryDate. false keeps the
+// order's date, and the TOs of the rows that hold their date are dated
+// against it (promise-due-dates.ts) — deliveryDate is then only the guard.
+// lockPlans (left out = true): lock the TOs' planned days.
 export const applyDeliveryTimeSchema = z.object({
   salesOrderId: z.string().uuid(),
   deliveryDate: businessDateSchema,
   expectedOrders: z.number().int().min(0).max(INT4_MAX).optional(),
   useAlternatives: z.boolean().optional(),
+  setDeliveryDate: z.boolean().optional(),
+  lockPlans: z.boolean().optional(),
 });
 export type ApplyDeliveryTimeInput = z.infer<typeof applyDeliveryTimeSchema>;
 

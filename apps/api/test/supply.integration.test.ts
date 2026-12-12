@@ -281,6 +281,28 @@ describe("Skapa det som saknas — the one transaction", () => {
     expect(ops.some((o) => o.planLocked)).toBe(false);
   });
 
+  it("keeps the order's date (Sätt orderns leveransdatum off): the verdict in the preview, the TOs dated against the date", async () => {
+    const w = await world();
+    const earliest = (await preview(w.admin.cookie, w.ko.id)).deliveryDate!;
+    // Four weeks after the earliest: the same weekday, a working day.
+    const promised = new Date(Date.parse(`${earliest}T00:00:00Z`) + 28 * 86_400_000).toISOString().slice(0, 10);
+    await db.update(salesOrders).set({ expectedDeliveryDate: promised }).where(eq(salesOrders.id, w.ko.id));
+    const shown = await preview(w.admin.cookie, w.ko.id);
+    expect(shown.promise).toMatchObject({ date: promised, holds: true });
+    const res = await create(w.admin.cookie, w.ko.id, shown, { lockPlans: false });
+    expect(res.statusCode).toBe(201);
+    const mos = await db.select().from(manufacturingOrders);
+    const pMo = mos.find((m) => m.articleId === w.p.id)!;
+    const hMo = mos.find((m) => m.articleId === w.h.id)!;
+    // P finishes on the row's ship date (no transit: the date itself), H
+    // before P starts — both well after the check's ready days.
+    expect(pMo.dueDate).toBe(promised);
+    const hReady = shown.manufacture.find((m) => m.articleId === w.h.id)!.readyDate;
+    expect(hMo.dueDate! > hReady && hMo.dueDate! < promised).toBe(true);
+    const [ko] = await db.select().from(salesOrders).where(eq(salesOrders.id, w.ko.id));
+    expect(ko!.expectedDeliveryDate).toBe(promised);
+  });
+
   it("409 supply-changed with the fresh preview when the outcome moved — nothing written", async () => {
     const w = await world();
     const shown = await preview(w.admin.cookie, w.ko.id);

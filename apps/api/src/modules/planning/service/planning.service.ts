@@ -106,7 +106,7 @@ import {
   type DatingMoOperation,
   type LeadTimeContext,
 } from "./requirements-dating.js";
-import { legoReturnDate, NO_LEAD_TIME_DEFAULTS } from "./manufacturing-lead-time.js";
+import { legoReturnDate, manufacturingLeadDays, NO_LEAD_TIME_DEFAULTS } from "./manufacturing-lead-time.js";
 import {
   mondayOf,
   capacityHorizon,
@@ -249,8 +249,10 @@ import {
   // first hours after midnight (summer time).
   stockholmToday,
   type DeliveryDefaults,
+  type DeliverySettings,
   type PartnerDeliveryFields,
 } from "../../system/service/delivery-days.js";
+import { promiseDueDates } from "./promise-due-dates.js";
 import { resolveSupplierPrice } from "../../purchase/service/supplier-price.js";
 import { configurationLines } from "../../configurator/service/configuration-lines.js";
 import { selectionFromEntries } from "../../configurator/service/variant-identity.js";
@@ -938,6 +940,11 @@ export interface DeliveryCheckContext {
   delivery: { defaults: DeliveryDefaults; offDays: ReadonlySet<string> };
   routingLego: Map<string, string | null>;
   configuredRowKeys: Set<string>;
+  // Ordrarna mot datumet (etapp 2): the customer's effective delivery
+  // settings (null = no customer) and the order rows with a leveransdatum
+  // of their own — a write of the order's date leaves those.
+  customer: DeliverySettings | null;
+  ownDateRowKeys: Set<string>;
 }
 
 // Skapa det som saknas: the purchase module's parts of the ONE transaction
@@ -1041,8 +1048,12 @@ export interface ReservedResourceSwitch {
 
 // What POST /delivery-time-check/apply answers with.
 export interface ApplyDeliveryTimeResult {
+  // The check's delivery date the client was shown (the guard).
   deliveryDate: string;
   shipDate: string;
+  // The order's Förväntat leveransdatum was set to deliveryDate (false =
+  // kept; the TOs are dated against the rows' dates — etapp 2).
+  deliveryDateSet: boolean;
   // The TOs were made on the date with alternatives (the check's
   // usesAlternatives in the mode the client chose).
   usesAlternatives: boolean;
@@ -3741,6 +3752,7 @@ export function createPlanningService(
     let checkedOrder: { id: string; orderNumber: string } | null = null;
     // Skapa det som saknas reads the checked order's status and promised date.
     let checkedOrderInfo: { status: string; expectedDeliveryDate: string | null } | null = null;
+    const ownDateRowKeys = new Set<string>();
     // coverage: an order row's linked TOs (a configured row's own TOs are
     // netted by uncoveredConfiguredQuantity below — the one implementation
     // behovsberäkningen uses — so a row that already has its TO is never
@@ -3778,6 +3790,7 @@ export function createPlanningService(
       checkedOrder = { id: order.id, orderNumber: order.orderNumber };
       checkedOrderInfo = { status: order.status, expectedDeliveryDate: order.expectedDeliveryDate };
       customerId ??= order.customerId;
+      for (const r of order.rows) if (r.expectedDeliveryDate) ownDateRowKeys.add(r.rowId);
       if (!request.rows) {
         requestRows = order.rows
           .filter((r) => r.rest > 0)
@@ -3910,6 +3923,7 @@ export function createPlanningService(
       () => (customerId ? repo.customerDeliveryFields(customerId, dbc) : Promise.resolve(null)),
     ]);
     if (customerId && !customerFields) throw new CustomerNotFoundError(customerId);
+    const customerSettings = customerFields ? effectiveDeliverySettings(customerFields, "customer", delivery.defaults) : null;
 
     const articles = new Map<string, DtcArticle>(
       treeArticles.map((a) => [
@@ -4011,7 +4025,7 @@ export function createPlanningService(
           },
         ])
       ),
-      customer: customerFields ? effectiveDeliverySettings(customerFields, "customer", delivery.defaults) : null,
+      customer: customerSettings,
       // Håller / Håller inte: each row with the date it is answered against
       // (the pure check gives a verdict only with a customer).
       rows: dtcRows.map((r) => {
@@ -4032,8 +4046,52 @@ export function createPlanningService(
         delivery,
         routingLego: new Map(routingRows.map((r) => [`${r.articleId}:${r.sequenceNo}`, r.subcontractSupplierId])),
         configuredRowKeys: new Set(dtcRows.filter((r) => r.structure).map((r) => r.key)),
+        customer: customerSettings,
+        ownDateRowKeys,
       },
     };
+  }
+
+  // Ordrarna mot kundens datum (etapp 2, beslut B1 b): the färdigdatum of
+  // the batches' TOs (promise-due-dates.ts). A row is planned against its
+  // date when the write KEEPS that date — a row's own leveransdatum always,
+  // the order's when Sätt orderns leveransdatum is off — and the check says
+  // the row holds it (the chosen run's verdict). Undefined = no row is, and
+  // every TO gets its readyDate as before. The lead times are read only
+  // then, inside the caller's transaction.
+  async function promiseDueDatesFor(
+    answer: DeliveryTimeAnswer,
+    context: DeliveryCheckContext,
+    opts: { setDeliveryDate: boolean; lockPlans: boolean; dbc?: Tx }
+  ): Promise<Map<string, string> | undefined> {
+    const customer = context.customer;
+    if (!customer || !answer.promise) return undefined;
+    const shipDates = new Map<string, string>();
+    for (const row of answer.promise.rows) {
+      const kept = !opts.setDeliveryDate || context.ownDateRowKeys.has(row.key);
+      if (kept && row.holds) shipDates.set(row.key, shipDateFor(row.date, customer, context.delivery.offDays));
+    }
+    if (!answer.batches.some((b) => shipDates.has(b.rowKey))) return undefined;
+    const lead = await leadTimeInputsFor({ orderIds: [], articleIds: [...new Set(answer.batches.map((b) => b.articleId))] }, opts.dbc);
+    return promiseDueDates(answer.batches, {
+      shipDates,
+      // As the article overview will measure the new TO (moLeadDays over
+      // its operations): the field Ledtid (dagar) wins, else the batch's own
+      // operations — the minutes the check placed on the resource it chose
+      // — plus the Standardkötid, else the Standardledtid.
+      leadDaysOf: (b) =>
+        manufacturingLeadDays(
+          lead.articleLeadTimes.get(b.articleId),
+          b.operations.map((o) => ({
+            minutes: o.days.reduce((sum, d) => sum + d.minutes, 0),
+            resource: lead.context.resourceOf(o.workCenterId),
+          })),
+          lead.defaults
+        ),
+      lockPlans: opts.lockPlans,
+      today: context.today,
+      offDays: context.delivery.offDays,
+    });
   }
 
   // The reservation's TOs — and Skapa det som saknas' (the same batches, the
@@ -4045,7 +4103,15 @@ export function createPlanningService(
   async function createBatchOrdersInTx(
     tx: Tx,
     batches: DeliveryTimeAnswer["batches"],
-    opts: { usesAlternatives: boolean; lockPlans: boolean; note: string; userId: string | null }
+    opts: {
+      usesAlternatives: boolean;
+      lockPlans: boolean;
+      note: string;
+      userId: string | null;
+      // Ordrarna mot datumet: the färdigdatum per batch key (promiseDueDatesFor);
+      // a batch left out gets its readyDate.
+      dueDates?: ReadonlyMap<string, string>;
+    }
   ) {
     const manufacturingOrders: (ApplyDeliveryTimeResult["manufacturingOrders"][number] & { batchKey: string })[] = [];
     // Each new TO's `created` entry, logged after the commit (never part of the answer).
@@ -4053,11 +4119,12 @@ export function createPlanningService(
     const warnings: string[] = [];
     for (const batch of batches) {
       const linked = batch.level === 1;
+      const dueDate = opts.dueDates?.get(batch.key) ?? batch.readyDate;
       const created = await deps.manufacturing.createManufacturingOrderInTx(
         tx,
         linked
-          ? { salesOrderRowId: batch.rowKey, quantity: batch.quantity, dueDate: batch.readyDate }
-          : { articleId: batch.articleId, quantity: batch.quantity, dueDate: batch.readyDate, note: opts.note },
+          ? { salesOrderRowId: batch.rowKey, quantity: batch.quantity, dueDate }
+          : { articleId: batch.articleId, quantity: batch.quantity, dueDate, note: opts.note },
         opts.userId,
         // By (sequence number, resource): an operation the check put on
         // an alternative is switched to it, Vald för hand, before its
@@ -4587,7 +4654,7 @@ export function createPlanningService(
         // The lock FIRST, before the check reads: what it sees is what the
         // TOs are planned against (same order as every other plan write).
         await lockProductionPlan(tx);
-        const { order, runs } = await runDeliveryTimeCheck({ salesOrderId: input.salesOrderId }, { dbc: tx, action: "reserve" });
+        const { order, runs, context } = await runDeliveryTimeCheck({ salesOrderId: input.salesOrderId }, { dbc: tx, action: "reserve" });
         // The run in the mode the client chose (useAlternatives, förval
         // true: the alternatives when they give the earlier date) — the
         // same pure composition the check answered with, on what the
@@ -4616,20 +4683,28 @@ export function createPlanningService(
           tx,
           result.batches.filter((b) => b.level === 1).map((b) => b.rowKey)
         );
+        // Left out (integrations): the date is set and the days locked, as
+        // before etapp 2.
+        const setDeliveryDate = input.setDeliveryDate ?? true;
+        const lockPlans = input.lockPlans ?? true;
+        const dueDates = await promiseDueDatesFor(result, context, { setDeliveryDate, lockPlans, dbc: tx });
         const { manufacturingOrders, createdAudits, warnings } = await createBatchOrdersInTx(tx, result.batches, {
           usesAlternatives: result.usesAlternatives,
-          lockPlans: true,
+          lockPlans,
           note: `Skapad från leveranstidskontroll för ${orderNumber}`,
           userId,
+          dueDates,
         });
-        const dateWrite = await dates.setExpectedDeliveryDateInTx(tx, input.salesOrderId, input.deliveryDate);
+        const dateWrite = setDeliveryDate ? await dates.setExpectedDeliveryDateInTx(tx, input.salesOrderId, input.deliveryDate) : null;
         return {
           orderNumber,
-          previousDeliveryDate: dateWrite.previous,
+          previousDeliveryDate: dateWrite?.previous ?? null,
           createdAudits,
+          lockPlans,
           result: {
             deliveryDate: input.deliveryDate,
             shipDate: result.shipDate,
+            deliveryDateSet: setDeliveryDate,
             usesAlternatives: result.usesAlternatives,
             manufacturingOrders: manufacturingOrders.map(({ batchKey: _batchKey, ...mo }) => mo),
             warnings,
@@ -4655,7 +4730,10 @@ export function createPlanningService(
         detail: {
           deliveryDate: applied.result.deliveryDate,
           shipDate: applied.result.shipDate,
-          previousDeliveryDate: applied.previousDeliveryDate,
+          // Ordrarna mot datumet: the order's date kept (the TOs dated
+          // from it), the days left unlocked.
+          ...(applied.result.deliveryDateSet ? { previousDeliveryDate: applied.previousDeliveryDate } : { deliveryDateKept: true }),
+          ...(applied.lockPlans ? {} : { lockPlans: false }),
           manufacturingOrders: applied.result.manufacturingOrders.map((mo) => ({
             orderNumber: mo.orderNumber,
             articleNumber: mo.articleNumber,
@@ -4721,6 +4799,12 @@ export function createPlanningService(
               lockPlans: input.lockPlans,
               note: `Skapad för ${orderNumber} (Skapa det som saknas)`,
               userId,
+              dueDates: await promiseDueDatesFor(answer, locked.context, {
+                // Only a date that is written replaces the promise.
+                setDeliveryDate: input.setDeliveryDate && answer.deliveryDate !== null,
+                lockPlans: input.lockPlans,
+                dbc: tx,
+              }),
             });
             const moByBatch = new Map(made.manufacturingOrders.map((mo) => [mo.batchKey, mo]));
             const legoOps = await repo.legoOperationsOfOrdersInTx(

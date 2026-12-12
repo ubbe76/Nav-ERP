@@ -7,7 +7,16 @@ import { FormActions, FormError, FormHint, FormNotice } from "../ui/Form";
 import { GatedLink } from "../ui/GatedLink";
 import { Modal } from "../ui/Modal";
 import { DeliveryTimeCheckResult } from "./DeliveryTimeCheckResult";
-import { applyDeliveryTime, chosenDtcDate, runDeliveryTimeCheck, type DeliveryTimeCheckRequest } from "../../lib/deliveryTimeCheck";
+import {
+  appliedDateText,
+  applyDeliveryTime,
+  chosenDtcDate,
+  chosenPromise,
+  defaultLockPlans,
+  runDeliveryTimeCheck,
+  UNLOCKED_HINT,
+  type DeliveryTimeCheckRequest,
+} from "../../lib/deliveryTimeCheck";
 import { ApiError } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import type { ApplyDeliveryTimeResult, DeliveryTimeCheckResult as Result } from "../../lib/types";
@@ -20,9 +29,12 @@ import styles from "./DeliveryTimeCheckDialog.module.css";
 //
 // From a saved order card (request.salesOrderId) a result with shortage
 // batches also offers "Skapa tillverkningsordrar för det som saknas": the
-// date is then applied by the reservation endpoint, which creates the
-// manufacturing orders in the weeks the check counted and sets the order's
-// expected delivery date in one transaction — onUseDate is not called.
+// reservation endpoint creates the manufacturing orders on the days the
+// check counted and, in the same transaction, sets the order's expected
+// delivery date — onUseDate is not called. Ordrarna mot datumet (etapp 2):
+// when the order has a date, "Sätt orderns leveransdatum till …" is a
+// choice (ticked when the date does not hold); kept, the TOs are dated
+// against the order's date. "Lås dagarna" follows B2 (defaultLockPlans).
 export function DeliveryTimeCheckDialog({
   open,
   onClose,
@@ -62,6 +74,10 @@ export function DeliveryTimeCheckDialog({
   const [applyError, setApplyError] = useState<string | null>(null);
   const [changedNotice, setChangedNotice] = useState<string | null>(null);
   const [applied, setApplied] = useState<ApplyDeliveryTimeResult | null>(null);
+  // Ordrarna mot datumet: the user's own choices win over the defaults
+  // (null = not touched — the default follows the shown result).
+  const [setDateChoice, setSetDateChoice] = useState<boolean | null>(null);
+  const [lockChoice, setLockChoice] = useState<boolean | null>(null);
   const requestRef = useRef(request);
   requestRef.current = request;
 
@@ -76,6 +92,8 @@ export function DeliveryTimeCheckDialog({
     setApplyError(null);
     setChangedNotice(null);
     setApplied(null);
+    setSetDateChoice(null);
+    setLockChoice(null);
     runDeliveryTimeCheck(requestRef.current)
       .then((r) => {
         if (active) setResult(r);
@@ -99,7 +117,12 @@ export function DeliveryTimeCheckDialog({
   const effectiveAlt = usesAlt && withAlternatives && chosenDtcDate(result!, true) !== null;
   // The shown batches are the alternative run's; with ordinary resources the
   // count can differ, so the count guard is only sent for the shown run.
-  async function applyReservation(orderId: string, deliveryDate: string, expectedOrders: number | undefined) {
+  async function applyReservation(
+    orderId: string,
+    deliveryDate: string,
+    expectedOrders: number | undefined,
+    dates: { setDeliveryDate: boolean; lockPlans: boolean }
+  ) {
     setApplyError(null);
     setChangedNotice(null);
     setApplying(true);
@@ -109,6 +132,8 @@ export function DeliveryTimeCheckDialog({
         deliveryDate,
         expectedOrders,
         ...(usesAlt ? { useAlternatives: effectiveAlt } : {}),
+        setDeliveryDate: dates.setDeliveryDate,
+        lockPlans: dates.lockPlans,
       });
       setApplied(res);
       onApplied?.();
@@ -119,6 +144,8 @@ export function DeliveryTimeCheckDialog({
         // user decide again.
         setResult(newResult);
         setWithAlternatives(true);
+        setSetDateChoice(null);
+        setLockChoice(null);
         setChangedNotice(
           newResult.deliveryDate
             ? `Läget har ändrats sedan kontrollen — det nya datumet är ${newResult.deliveryDate}${newResult.usesAlternatives ? " med alternativa resurser" : ""}`
@@ -133,6 +160,14 @@ export function DeliveryTimeCheckDialog({
   }
 
   const chosenDate = result ? chosenDtcDate(result, withAlternatives) : null;
+  // The verdict on the order's dates for the chosen resources (null = the
+  // order has no date: the reservation sets the checked one, as before).
+  const promise = result ? chosenPromise(result, withAlternatives) : null;
+  const reserving = canReserve && reserve && !applied;
+  // Offered only when there is a date to keep that is not already the checked one.
+  const offerSetDate = reserving && promise !== null && chosenDate !== null && promise.date !== chosenDate;
+  const setDate = promise === null || chosenDate === null || promise.date === chosenDate ? true : (setDateChoice ?? !promise.holds);
+  const lockPlans = lockChoice ?? defaultLockPlans(promise, setDate);
   const noOrdersWarning =
     usesAlt && effectiveAlt && !(canReserve && reserve)
       ? "Datumet bygger på alternativ resurs. Tillverkningsordrar som skapas senare planeras på ordinarie resurs — skapa dem här för att hålla datumet."
@@ -140,7 +175,7 @@ export function DeliveryTimeCheckDialog({
 
   function useDate(date: string) {
     if (canReserve && reserve && salesOrderId) {
-      void applyReservation(salesOrderId, date, usesAlt && !effectiveAlt ? undefined : batchCount);
+      void applyReservation(salesOrderId, date, usesAlt && !effectiveAlt ? undefined : batchCount, { setDeliveryDate: setDate, lockPlans });
       return;
     }
     onUseDate(date);
@@ -169,6 +204,19 @@ export function DeliveryTimeCheckDialog({
           <span>Skapa tillverkningsordrar för det som saknas ({batchCount} st)</span>
         </label>
       )}
+      {reserving && offerSetDate && (
+        <label className={styles.reserve}>
+          <Checkbox checked={setDate} disabled={busy} onChange={(e) => setSetDateChoice(e.target.checked)} />
+          <span>Sätt orderns leveransdatum till {shortDate(chosenDate!)}</span>
+        </label>
+      )}
+      {reserving && (
+        <label className={styles.reserve}>
+          <Checkbox checked={lockPlans} disabled={busy} onChange={(e) => setLockChoice(e.target.checked)} />
+          <span>Lås dagarna så att leveransdatumet håller</span>
+        </label>
+      )}
+      {reserving && !lockPlans && !setDate && <FormHint attached>{UNLOCKED_HINT}</FormHint>}
       {/* KO → TO → inköp: the card's own action also buys (one transaction). */}
       {canReserve && !applied && (
         <FormHint attached>Inköp och lego för ordern skapas med Skapa det som saknas… på kundordern.</FormHint>
@@ -179,7 +227,7 @@ export function DeliveryTimeCheckDialog({
       {applied && (
         <>
           <p className={styles.appliedTitle}>
-            Leveransdatum satt till {applied.deliveryDate}.{" "}
+            {appliedDateText(applied)}{" "}
             {applied.manufacturingOrders.length > 0
               ? applied.manufacturingOrders.length === 1
                 ? "1 tillverkningsorder skapad:"
@@ -211,7 +259,7 @@ export function DeliveryTimeCheckDialog({
         </>
       )}
 
-      {withCustomer && chosenDate && !applied && rowsWithOwnDate > 0 && (
+      {withCustomer && chosenDate && !applied && rowsWithOwnDate > 0 && (!reserving || setDate) && (
         <FormHint>
           {rowsWithOwnDate === 1
             ? "1 rad har ett eget leveransdatum och behåller det."
@@ -224,7 +272,13 @@ export function DeliveryTimeCheckDialog({
       <FormActions>
         {withCustomer && chosenDate && !applied && (
           <Button type="button" variant="primary" disabled={busy} onClick={() => useDate(chosenDate)}>
-            {busy ? "Sparar…" : result?.promise ? `Använd ${shortDate(chosenDate)}` : "Använd datumet"}
+            {busy
+              ? "Sparar…"
+              : reserving && !setDate
+                ? "Skapa tillverkningsordrar"
+                : result?.promise
+                  ? `Använd ${shortDate(chosenDate)}`
+                  : "Använd datumet"}
           </Button>
         )}
         <Button type="button" variant="secondary" onClick={onClose}>

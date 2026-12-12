@@ -21,7 +21,7 @@
 // legoReturnDate). The groups, the drafts, `expected` and the counts are
 // this file's shared helpers — one implementation for both.
 import { round4, type SupplyExpected } from "@navet/shared";
-import type { DeliveryTimeAnswer } from "./delivery-time-check.js";
+import type { DeliveryTimeAnswer, DtcPromise } from "./delivery-time-check.js";
 import type { MissingComponentsPreview, MissingOrderRow } from "./missing-components.js";
 import {
   legoOperationDates,
@@ -100,6 +100,10 @@ export interface SupplyPreview {
   deliveryDate: string | null;
   shipDate: string | null;
   usesAlternatives: boolean;
+  // Håller / Håller inte (leveranstid mot datum): the check's verdict on the
+  // rows' dates, null when the order has none. The dialog shows it at the
+  // top and defaults Sätt orderns leveransdatum and Lås dagarna from it.
+  promise: DtcPromise | null;
   rows: {
     rowKey: string;
     articleId: string;
@@ -368,6 +372,7 @@ export function buildSupplyPreview(input: SupplyPreviewInput): SupplyPreview {
     deliveryDate: answer.deliveryDate,
     shipDate: answer.shipDate,
     usesAlternatives: answer.usesAlternatives,
+    promise: answer.promise ?? null,
     rows,
     manufacture,
     groups: groupList,

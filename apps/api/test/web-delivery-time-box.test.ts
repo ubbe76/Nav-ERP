@@ -10,7 +10,10 @@ import {
   estimateLine,
 } from "../../web/lib/deliveryTimeBox.js";
 import {
+  appliedDateText,
   chosenPromise,
+  defaultLockPlans,
+  LOCK_MARGIN_DAYS,
   promiseHeadline,
   promiseLimitText,
   rowPromiseText,
@@ -272,5 +275,41 @@ describe("source guards", () => {
   it("the form answers only against a date someone set, never the delivery-day suggestion", () => {
     expect(form).toContain("dateTouched && expectedDeliveryDate ? { promisedDate: expectedDeliveryDate } : {}");
     expect(form).toContain("perRowDates && r.deliveryDate ? { promisedDate: r.deliveryDate } : {}");
+  });
+});
+
+// Ordrarna mot datumet (leveranstid mot datum, etapp 2, beslut B2 b): Lås
+// dagarna is ticked unless the order keeps a date it holds with more than
+// two working days to spare.
+describe("Ordrarna mot datumet — the defaults", () => {
+  const verdict = (over: Partial<DtcPromise> = {}): DtcPromise => ({ date: "2026-12-18", holds: true, marginDays: 4, daysLate: null, lateRows: 0, rows: [], ...over });
+  it("Lås dagarna: off only for a kept date with a margin above two working days", () => {
+    expect(LOCK_MARGIN_DAYS).toBe(2);
+    expect(defaultLockPlans(verdict(), false)).toBe(false);
+    expect(defaultLockPlans(verdict({ marginDays: 3 }), false)).toBe(false);
+    expect(defaultLockPlans(verdict({ marginDays: 2 }), false)).toBe(true);
+    expect(defaultLockPlans(verdict({ marginDays: 0 }), false)).toBe(true);
+    // Setting the order's date (the earliest), a date that does not hold, no date.
+    expect(defaultLockPlans(verdict(), true)).toBe(true);
+    expect(defaultLockPlans(verdict({ holds: false, marginDays: null, daysLate: 3 }), false)).toBe(true);
+    expect(defaultLockPlans(null, false)).toBe(true);
+    expect(defaultLockPlans(undefined, false)).toBe(true);
+  });
+  it("the reservation's result says whether the date was written or kept", () => {
+    expect(appliedDateText({ deliveryDate: "2026-12-12", deliveryDateSet: true })).toBe("Leveransdatum satt till 2026-12-12.");
+    // An older API without the flag set the date.
+    expect(appliedDateText({ deliveryDate: "2026-12-12" })).toBe("Leveransdatum satt till 2026-12-12.");
+    expect(appliedDateText({ deliveryDate: "2026-12-12", deliveryDateSet: false })).toBe("Orderns leveransdatum behålls.");
+  });
+  it("both dialogs send the choices and default them from the verdict", () => {
+    const dialog = read("../../web/components/sales/DeliveryTimeCheckDialog.tsx");
+    expect(dialog).toContain("setDeliveryDate: dates.setDeliveryDate");
+    expect(dialog).toContain("lockPlans: dates.lockPlans");
+    expect(dialog).toContain("defaultLockPlans(promise, setDate)");
+    // Sätt orderns leveransdatum: ticked when the date does not hold.
+    expect(dialog).toContain("setDateChoice ?? !promise.holds");
+    const supply = read("../../web/components/sales/SupplyDialog.tsx");
+    expect(supply).toContain("defaultLockPlans(preview?.promise, setDate)");
+    expect(supply).toContain("promiseHeadline(preview.promise, preview.usesAlternatives)");
   });
 });

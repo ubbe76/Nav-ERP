@@ -52,6 +52,7 @@ const id = () => crypto.randomUUID();
 const result: ApplyDeliveryTimeResult = {
   deliveryDate: "2030-03-11",
   shipDate: "2030-03-11",
+  deliveryDateSet: true,
   usesAlternatives: true,
   manufacturingOrders: [
     { id: id(), orderNumber: "TO-100", articleNumber: "BARN", quantity: 10, level: 2, salesOrderRowId: null, resourceSwitches: [] },
@@ -121,9 +122,27 @@ describe("POST /delivery-time-check/apply (route, inject)", () => {
     expect("useAlternatives" in seen[2]!).toBe(false);
   });
 
+  it("passes setDeliveryDate and lockPlans (ordrarna mot datumet) through; left out they are not sent on", async () => {
+    const salesOrderId = id();
+    const seen: Record<string, unknown>[] = [];
+    const app = buildApp(async (input) => {
+      seen.push(input as unknown as Record<string, unknown>);
+      return { ...result, deliveryDateSet: false };
+    });
+    for (const payload of [{ setDeliveryDate: false, lockPlans: false }, {}]) {
+      const res = await app.inject({ method: "POST", url: "/delivery-time-check/apply", payload: { salesOrderId, deliveryDate: "2030-03-11", ...payload } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().deliveryDateSet).toBe(false);
+    }
+    // Left out: no key, so the service's förval (set and locked) decides.
+    expect(seen).toEqual([{ salesOrderId, deliveryDate: "2030-03-11", setDeliveryDate: false, lockPlans: false }, { salesOrderId, deliveryDate: "2030-03-11" }]);
+  });
+
   it.each([
     {},
     { salesOrderId: id(), deliveryDate: "2030-03-11", useAlternatives: "ja" },
+    { salesOrderId: id(), deliveryDate: "2030-03-11", setDeliveryDate: "nej" },
+    { salesOrderId: id(), deliveryDate: "2030-03-11", lockPlans: 0 },
     { salesOrderId: id() },
     { deliveryDate: "2030-03-11" },
     { salesOrderId: "nope", deliveryDate: "2030-03-11" },
