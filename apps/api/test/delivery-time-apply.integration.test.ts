@@ -1,7 +1,7 @@
 import { createArticleSchema, createCustomerSchema, createWeekScheduleSchema, createWorkCenterSchema, listRequirementsQuerySchema } from "@navet/shared";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { db, manufacturingOrders, moOperationPlanDays, salesOrders, systemSettings } from "@navet/db";
+import { db, manufacturingOrders, moOperationPlanDays, salesOrderRows, salesOrders, systemSettings } from "@navet/db";
 import { testArticleService, testDocumentPdfService } from "./helpers/services.js";
 import { createArticleRepository } from "../src/modules/article/repository/article.repository.js";
 import { createArticleService } from "../src/modules/article/service/article.service.js";
@@ -307,6 +307,7 @@ describe("reservationen — Skapa tillverkningsordrar för det som saknas", () =
     expect(applied).toEqual({
       deliveryDate: DELIVERY,
       shipDate: DELIVERY,
+      deliveryDateSet: true,
       // No operation has an alternative (#15): the ordinarie run.
       usesAlternatives: false,
       manufacturingOrders: [
@@ -401,6 +402,89 @@ describe("reservationen — Skapa tillverkningsordrar för det som saknas", () =
     await planningService.unlockOperation(afterPlan[0]!.id, world.user.id);
     await planningService.planProductionRun(world.user.id);
     expect((await mfgService.listOperations(parentMo!.id))[0]).toMatchObject({ plannedStartDate: "2030-03-04", plannedEndDate: "2030-03-05", planLocked: false });
+  });
+
+  // Ordrarna mot kundens datum (leveranstid mot datum, etapp 2): the
+  // order's 15 mar holds with 6 working days to spare (earliest 7 mar).
+  const PROMISED = "2030-03-15";
+
+  it("keeps the order's date: the TOs are dated against it and left unlocked — the check's days, no replan asked for", async () => {
+    const world = await seedWorld();
+    const { order } = await confirmedOrder(world, world.parent.id, 10);
+    await db.update(salesOrders).set({ expectedDeliveryDate: PROMISED }).where(eq(salesOrders.id, order.id));
+    const before = await salesOrderRow(order.id);
+    const check = await planningService.checkDeliveryTime({ salesOrderId: order.id });
+    expect(check.deliveryDate).toBe(DELIVERY);
+    expect(check.promise).toMatchObject({ date: PROMISED, holds: true, marginDays: 6 });
+
+    const applied = await planningService.applyDeliveryTime(
+      { salesOrderId: order.id, deliveryDate: DELIVERY, setDeliveryDate: false, lockPlans: false },
+      world.user.id
+    );
+    expect(applied).toMatchObject({ deliveryDate: DELIVERY, deliveryDateSet: false });
+    const [childMo, parentMo] = applied.manufacturingOrders;
+    // Level 1 finishes on the row's ship date (the customer has no transit:
+    // the date itself). The parent starts 15 mar − 2 working days (10 h at
+    // 8 h/day) = 13 mar, so the child is due the working day before.
+    expect((await mfgService.getManufacturingOrder(parentMo!.id))!.dueDate).toBe(PROMISED);
+    expect((await mfgService.getManufacturingOrder(childMo!.id))!.dueDate).toBe("2030-03-12");
+    // The days are still the check's — only the färdigdatum moved — and
+    // not locked (Lås dagarna off).
+    const childOps = await mfgService.listOperations(childMo!.id);
+    const parentOps = await mfgService.listOperations(parentMo!.id);
+    expect(await planRows(childOps[0]!.id)).toEqual(TEN_HOURS_FROM_TODAY);
+    expect(await planRows(parentOps[0]!.id)).toEqual(PARENT_DAYS);
+    expect(childOps[0]).toMatchObject({ planLocked: false });
+    expect(parentOps[0]).toMatchObject({ planLocked: false });
+    // The order keeps its date (and its revision).
+    expect(await salesOrderRow(order.id)).toEqual({ status: "in_production", expectedDeliveryDate: PROMISED, revision: before.revision });
+    expect(auditEntries.find((e) => e.action === "delivery_time_applied")?.detail).toMatchObject({ deliveryDateKept: true, lockPlans: false });
+    expect(auditEntries.find((e) => e.action === "delivery_time_applied")?.detail).not.toHaveProperty("previousDeliveryDate");
+
+    // The TO's färdigdatum is the row's ship date: the follow-up asks for
+    // no replan. And the TO card's Flytta halvfabrikaten has no move — the
+    // child is due exactly where it would suggest.
+    expect((await planningService.getSalesFollowUp(order.id, null)).replans).toEqual([]);
+    expect((await planningService.getManufacturingOrderCoverage(parentMo!.id)).moves).toEqual([]);
+  });
+
+  it("with Lås dagarna the parts are needed on the parent's locked first day; a row's own date stays when the order's date is set", async () => {
+    const world = await seedWorld();
+    const { order, row } = await confirmedOrder(world, world.parent.id, 10);
+    await db.update(salesOrderRows).set({ expectedDeliveryDate: PROMISED }).where(eq(salesOrderRows.id, row.id));
+    const check = await planningService.checkDeliveryTime({ salesOrderId: order.id });
+    expect(check.promise).toMatchObject({ holds: true });
+
+    // Left out: the order's date is set and the days locked, as before.
+    const applied = await planningService.applyDeliveryTime({ salesOrderId: order.id, deliveryDate: DELIVERY }, world.user.id);
+    expect(applied.deliveryDateSet).toBe(true);
+    const [childMo, parentMo] = applied.manufacturingOrders;
+    // The row's own date is not the order's: it stays and the parent is
+    // dated against it.
+    expect((await mfgService.getManufacturingOrder(parentMo!.id))!.dueDate).toBe(PROMISED);
+    // The parent's locked plan starts on 5 mar, so the child is needed
+    // then; the working day before (4 mar) is under the floor today + 2
+    // working days of lead time ⇒ 6 mar, as Flytta halvfabrikaten says.
+    expect((await mfgService.getManufacturingOrder(childMo!.id))!.dueDate).toBe("2030-03-06");
+    expect((await mfgService.listOperations(parentMo!.id))[0]).toMatchObject({ planLocked: true });
+    expect(await salesOrderRow(order.id)).toMatchObject({ expectedDeliveryDate: DELIVERY });
+    expect((await planningService.getManufacturingOrderCoverage(parentMo!.id)).moves).toEqual([]);
+  });
+
+  it("a date the row does not hold keeps the earlier rule: every TO due on its ready day", async () => {
+    const world = await seedWorld();
+    const { order } = await confirmedOrder(world, world.parent.id, 10);
+    await db.update(salesOrders).set({ expectedDeliveryDate: "2030-03-06" }).where(eq(salesOrders.id, order.id));
+    const check = await planningService.checkDeliveryTime({ salesOrderId: order.id });
+    expect(check.promise).toMatchObject({ holds: false, daysLate: 1 });
+    const applied = await planningService.applyDeliveryTime(
+      { salesOrderId: order.id, deliveryDate: DELIVERY, setDeliveryDate: false },
+      world.user.id
+    );
+    const [childMo, parentMo] = applied.manufacturingOrders;
+    expect((await mfgService.getManufacturingOrder(parentMo!.id))!.dueDate).toBe(PARENT_READY);
+    expect((await mfgService.getManufacturingOrder(childMo!.id))!.dueDate).toBe(CHILD_READY);
+    expect(await salesOrderRow(order.id)).toMatchObject({ expectedDeliveryDate: "2030-03-06" });
   });
 
   it("refuses with delivery-time-changed when the number of TOs is not the one the client showed (expectedOrders)", async () => {

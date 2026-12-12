@@ -37,6 +37,10 @@ export function applyDeliveryTime(body: {
   expectedOrders?: number;
   // false = the date with ordinary resources; omitted = with alternatives.
   useAlternatives?: boolean;
+  // Ordrarna mot datumet (etapp 2): false keeps the order's date and dates
+  // the TOs against it; omitted = set (as before). lockPlans omitted = locked.
+  setDeliveryDate?: boolean;
+  lockPlans?: boolean;
 }): Promise<ApplyDeliveryTimeResult> {
   return apiFetch<ApplyDeliveryTimeResult>("/api/v1/delivery-time-check/apply", {
     method: "POST",
@@ -151,6 +155,27 @@ export function promiseHeadline(promise: DtcPromise, alternatives = false): stri
   }
   const head = promise.lateRows === 1 ? "1 rad håller inte sitt leveransdatum" : `${promise.lateRows} rader håller inte sina leveransdatum`;
   return promise.daysLate !== null ? `${head} · upp till ${lateText(promise.daysLate)}` : head;
+}
+
+// --- Ordrarna mot datumet (etapp 2, beslut B2 b) ---------------------------
+// Lås dagarna is ticked unless the TOs are dated against a date the order
+// keeps and holds with more than LOCK_MARGIN_DAYS working days to spare —
+// then Planera may move them within the margin. Setting the order's date
+// (the earliest), a date that does not hold or no date at all: locked. Both
+// dialogs (the reservation's and Skapa det som saknas) use it.
+export const LOCK_MARGIN_DAYS = 2;
+
+export function defaultLockPlans(promise: DtcPromise | null | undefined, setDeliveryDate: boolean): boolean {
+  if (setDeliveryDate || !promise || !promise.holds) return true;
+  return (promise.marginDays ?? 0) <= LOCK_MARGIN_DAYS;
+}
+
+// The line under an unticked Lås dagarna when the order's date is kept.
+export const UNLOCKED_HINT = "Planera får flytta tillverkningsordrarna inom marginalen — färdigdatumen räknas bakåt från kundens datum.";
+
+// The reservation's result: the date written, or the order's kept.
+export function appliedDateText(applied: Pick<ApplyDeliveryTimeResult, "deliveryDate" | "deliveryDateSet">): string {
+  return applied.deliveryDateSet === false ? "Orderns leveransdatum behålls." : `Leveransdatum satt till ${applied.deliveryDate}.`;
 }
 
 // One row's verdict (the dialog's row cards).

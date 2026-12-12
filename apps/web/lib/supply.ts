@@ -4,6 +4,7 @@
 // and this file only words it and builds the payload from what was SHOWN
 // (`expected` is the preview's own, never rebuilt here). Mirrors the API's
 // planning/service/supply.ts.
+import type { DtcPromise } from "./types";
 
 export type SupplyKind = "purchase" | "subcontract";
 
@@ -60,6 +61,8 @@ export interface SupplyPreview {
   deliveryDate: string | null;
   shipDate: string | null;
   usesAlternatives: boolean;
+  // Håller / Håller inte on the rows' dates, null without one.
+  promise: DtcPromise | null;
   rows: { rowKey: string; articleId: string; articleNumber: string; articleName: string; quantity: number; readyDate: string | null; supply: SupplyRowState }[];
   manufacture: { key: string; rowKey: string; level: number; articleId: string; articleNumber: string; articleName: string; quantity: number; readyDate: string }[];
   groups: SupplyGroup[];

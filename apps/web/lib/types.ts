@@ -7125,6 +7125,9 @@ export interface DtcBatch {
 export interface ApplyDeliveryTimeResult {
   deliveryDate: string;
   shipDate: string;
+  // The order's leveransdatum was set to deliveryDate (false = kept, the TOs
+  // dated against it — leveranstid mot datum, etapp 2).
+  deliveryDateSet?: boolean;
   manufacturingOrders: {
     id: string;
     orderNumber: string;

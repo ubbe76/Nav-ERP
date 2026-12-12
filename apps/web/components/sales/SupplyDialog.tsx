@@ -12,6 +12,7 @@ import { useCan } from "../PermissionsProvider";
 import { apiFetch, ApiError } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/errorMessages";
 import { formatQuantity } from "../../lib/format";
+import { defaultLockPlans, promiseHeadline, UNLOCKED_HINT } from "../../lib/deliveryTimeCheck";
 import {
   SUPPLY_ROW_LABELS,
   defaultSetDeliveryDate,
@@ -56,7 +57,9 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [changedNotice, setChangedNotice] = useState(false);
   const [pending, setPending] = useState(false);
-  const [lockPlans, setLockPlans] = useState(true);
+  // Lås dagarna: the user's own choice wins over the default, which follows
+  // the verdict and Sätt orderns leveransdatum (B2, defaultLockPlans).
+  const [lockChoice, setLockChoice] = useState<boolean | null>(null);
   const [setDate, setSetDate] = useState(false);
   const [refillKeys, setRefillKeys] = useState<Set<string>>(new Set());
   const [created, setCreated] = useState<CreateSupplyResult | null>(null);
@@ -67,6 +70,7 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
   function adopt(next: SupplyPreview) {
     setPreview(next);
     setSetDate(defaultSetDeliveryDate(next));
+    setLockChoice(null);
     setRefillKeys(new Set());
   }
 
@@ -83,6 +87,8 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
       cancelled = true;
     };
   }, [salesOrderId]);
+
+  const lockPlans = lockChoice ?? defaultLockPlans(preview?.promise, setDate);
 
   async function submit() {
     if (!preview || inFlight.current) return;
@@ -134,13 +140,18 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
 
       {preview && (
         <>
-          <p className={styles.surplus}>
-            <span className={styles.label}>Beräknad leverans </span>
-            {preview.deliveryDate ?? "inget datum inom två år"}
-            {preview.promisedDeliveryDate && (
-              <span className={lateDate ? styles.late : styles.muted}> · lovat {preview.promisedDeliveryDate}</span>
-            )}
-          </p>
+          {/* Håller / Håller inte when the order has a date (the check's own words). */}
+          {preview.promise ? (
+            <p className={`${styles.surplus} ${preview.promise.holds ? "" : styles.late}`}>{promiseHeadline(preview.promise, preview.usesAlternatives)}</p>
+          ) : (
+            <p className={styles.surplus}>
+              <span className={styles.label}>Beräknad leverans </span>
+              {preview.deliveryDate ?? "inget datum inom två år"}
+              {preview.promisedDeliveryDate && (
+                <span className={lateDate ? styles.late : styles.muted}> · lovat {preview.promisedDeliveryDate}</span>
+              )}
+            </p>
+          )}
 
           <SectionHeading>Orderns rader</SectionHeading>
           <ul className={styles.list}>
@@ -215,9 +226,12 @@ function SupplyForm({ onClose, salesOrderId, onCreated }: Props) {
             <div style={{ display: "flex", flexDirection: "column", gap: 8, margin: "var(--space-3) 0" }}>
               {preview.manufacture.length > 0 && (
                 <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Checkbox checked={lockPlans} disabled={pending} onChange={(e) => setLockPlans(e.target.checked)} />
+                  <Checkbox checked={lockPlans} disabled={pending} onChange={(e) => setLockChoice(e.target.checked)} />
                   Lås dagarna så att leveransdatumet håller
                 </label>
+              )}
+              {preview.manufacture.length > 0 && !lockPlans && !setDate && preview.promise?.holds && (
+                <span className={styles.muted}>{UNLOCKED_HINT}</span>
               )}
               {preview.deliveryDate !== null && preview.deliveryDate !== preview.promisedDeliveryDate && (
                 <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
